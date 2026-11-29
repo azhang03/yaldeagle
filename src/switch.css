@@ -1,4 +1,4 @@
-/* The view toggle at the top of the page, and the slab of the elevator lift. */
+/* The view toggle at the top of the page and the slab of the elevator lift. */
 
 #view-toggle {
   position: fixed;
@@ -7,7 +7,8 @@
   z-index: 40;
   display: flex;
   box-sizing: border-box;
-  width: 200px;
+  width: 270px;
+  max-width: calc(100vw - 20px);
   height: 40px;
   padding: 4px;
   border-radius: 20px;
@@ -34,7 +35,20 @@
   color: #4a505a;
   font: inherit;
   cursor: pointer;
-  transition: color 0.35s ease;
+  transition:
+    color 0.35s ease,
+    transform 0.12s ease;
+}
+
+/* A press gives way a little under the finger. */
+#view-toggle button:active {
+  transform: scale(0.94);
+}
+
+@media (hover: hover) {
+  #view-toggle button[aria-pressed='false']:hover {
+    color: #1d2128;
+  }
 }
 
 #view-toggle button:focus-visible {
@@ -42,34 +56,62 @@
   outline-offset: 2px;
 }
 
-#view-toggle button[data-view='nick'][aria-pressed='true'] {
-  color: #2a2208;
-}
-
+#view-toggle button[data-view='yaldawn'][aria-pressed='true'],
 #view-toggle button[data-view='yaldaq'][aria-pressed='true'] {
   color: #ffffff;
 }
 
-/* The knob sits under the button of the shown view. */
+/* White on the dawn colour needs a soft shadow to read well. */
+#view-toggle button[data-view='yaldawn'][aria-pressed='true'] {
+  text-shadow: 0 1px 2px rgba(150, 50, 40, 0.45);
+}
+
+#view-toggle button[data-view='nick'][aria-pressed='true'] {
+  color: #2a2208;
+}
+
+/* The knob sits under the button of the shown view. It slides with a small settle, as the lifts
+   do, and stays inside the padding of the toggle. */
 #view-toggle .knob {
   position: absolute;
   top: 4px;
   left: 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 8px) / 3);
   height: 32px;
   border-radius: 16px;
-  background: #e0a010;
+  background-color: #e0a010;
+  transform: translateX(100%);
   transition:
-    transform 0.35s ease,
+    transform 0.45s cubic-bezier(0.3, 1.15, 0.5, 1),
     background-color 0.35s ease;
 }
 
-#view-toggle:has(button[data-view='yaldaq'][aria-pressed='true']) .knob {
-  background: #121a33;
-  transform: translateX(100%);
+/* The dawn colour of the sky. The gradient lies over the colour, so it fades in and out. */
+#view-toggle .knob::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #f08a5d, #e86a7a);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  content: '';
 }
 
-/* The firm's code loads. */
+#view-toggle:has(button[data-view='yaldawn'][aria-pressed='true']) .knob {
+  background-color: #ec7a6b;
+  transform: none;
+}
+
+#view-toggle:has(button[data-view='yaldawn'][aria-pressed='true']) .knob::before {
+  opacity: 1;
+}
+
+#view-toggle:has(button[data-view='yaldaq'][aria-pressed='true']) .knob {
+  background-color: #121a33;
+  transform: translateX(200%);
+}
+
+/* A view's code loads. */
 #view-toggle[aria-busy='true'] .knob {
   animation: view-knob-pulse 0.9s ease-in-out infinite;
 }
@@ -116,7 +158,9 @@ body.visiting-view #view-toggle {
 /* No taps during the lift. Some parts of the views set pointer-events themselves. */
 body.lifting #nick,
 body.lifting #yaldaq,
+body.lifting #yaldawn,
 body.lifting #nick *,
-body.lifting #yaldaq * {
+body.lifting #yaldaq *,
+body.lifting #yaldawn * {
   pointer-events: none !important;
 }

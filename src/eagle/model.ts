@@ -82,9 +82,11 @@ export function buildEagle(): Eagle {
     const hip = group(root, side === 1 ? 'legL' : 'legR', [side * 0.13, HIP, 0.04]);
     box(hip, [0.2, 0.05, 0.26], [0, 0.025 - HIP, 0.06], 'feet');
     for (const k of [-1, 0, 1]) {
-      box(hip, [0.045, 0.04, 0.05], [k * 0.07, 0.02 - HIP, 0.205], 'talon');
+      // A little above the ground, so the talons and the foot share no bottom plane.
+      box(hip, [0.045, 0.04, 0.05], [k * 0.07, 0.025 - HIP, 0.205], 'talon');
     }
-    box(hip, [0.08, 0.16, 0.08], [0, 0.08 - HIP, 0.02], 'feet');
+    // Its bottom is inside the foot, a little above the ground, so the two share no plane.
+    box(hip, [0.08, 0.15, 0.08], [0, 0.085 - HIP, 0.02], 'feet');
     box(hip, [0.15, 0.15, 0.15], [0, 0.21 - HIP, 0], 'brown');
     return hip;
   }
@@ -118,7 +120,8 @@ export function buildEagle(): Eagle {
   box(head, [0.46, 0.16, 0.46], [0, 0.02, -0.02], 'white');
   box(head, [0.48, 0.42, 0.52], [0, 0.28, 0.04], 'white');
   box(head, [0.18, 0.13, 0.28], [0, 0.25, 0.43], 'beak');
-  box(head, [0.18, 0.18, 0.07], [0, 0.15, 0.58], 'hook');
+  // A little narrower than the beak, so the two share no side plane.
+  box(head, [0.17, 0.18, 0.07], [0, 0.15, 0.58], 'hook');
   for (const side of [-1, 1]) {
     box(head, [0.02, 0.08, 0.08], [side * 0.245, 0.33, 0.16], 'eye');
   }

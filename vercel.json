@@ -1,4 +1,10 @@
 {
-  "rewrites": [{ "source": "/yaldaq", "destination": "/index.html" }],
-  "redirects": [{ "source": "/yaldaq/", "destination": "/yaldaq", "permanent": true }]
+  "rewrites": [
+    { "source": "/yaldaq", "destination": "/index.html" },
+    { "source": "/yaldawn", "destination": "/index.html" }
+  ],
+  "redirects": [
+    { "source": "/yaldaq/", "destination": "/yaldaq", "permanent": true },
+    { "source": "/yaldawn/", "destination": "/yaldawn", "permanent": true }
+  ]
 }

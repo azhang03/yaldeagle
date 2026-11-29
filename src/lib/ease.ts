@@ -22,3 +22,20 @@ export function easeOutBack(x: number): number {
   const c3 = c1 + 1;
   return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2;
 }
+
+// Motion helpers for acts. u is the progress of a step, 0 to 1.
+
+/** 0 up to a, then slow at both ends up to 1 at b. */
+export function ramp(u: number, a: number, b: number): number {
+  return smoothstep((u - a) / (b - a));
+}
+
+/** 0 before a, up to 1 at b, 1 until c, down to 0 at d. */
+export function env(u: number, a: number, b: number, c: number, d: number): number {
+  return ramp(u, a, b) * (1 - ramp(u, c, d));
+}
+
+/** A half sine from a to b: 0 at both ends, 1 in the middle, 0 outside. */
+export function bump(u: number, a: number, b: number): number {
+  return u > a && u < b ? Math.sin((Math.PI * (u - a)) / (b - a)) : 0;
+}

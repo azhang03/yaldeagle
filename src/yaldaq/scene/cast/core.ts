@@ -19,8 +19,9 @@ import {
 } from 'three';
 import type { Material, Object3D } from 'three';
 import type { Actor } from '../../data/contract';
-import { clamp, clamp01, ease, kit, lerpAngle, painter, rand, smooth, texture } from '../kit';
+import { clamp, clamp01, ease, kit, lerpAngle, painter, rand, texture } from '../kit';
 import type { Kit, Vec3 } from '../kit';
+import { bump, env, ramp } from '../../../lib/ease';
 
 export interface CastInfo {
   name: string;
@@ -197,13 +198,8 @@ export const WAX = '#b3261e';
 /** An act waits in the queue only if fewer than this many acts wait. Extra copies are dropped. */
 const MAX_WAITING = 3;
 
-// Motion helpers. u is the progress of a step, 0 to 1.
-export const ramp = (u: number, a: number, b: number): number => smooth((u - a) / (b - a));
-/** 0 before a, up to 1 at b, 1 until c, down to 0 at d. */
-export const env = (u: number, a: number, b: number, c: number, d: number): number =>
-  ramp(u, a, b) * (1 - ramp(u, c, d));
-export const bump = (u: number, a: number, b: number): number =>
-  u > a && u < b ? Math.sin((Math.PI * (u - a)) / (b - a)) : 0;
+// Motion helpers. u is the progress of a step, 0 to 1. ramp, env, and bump live in lib/ease.
+export { bump, env, ramp };
 export const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 // The pose. y and sy (the squash) are exact. The turns go through a short smoothing, so the
