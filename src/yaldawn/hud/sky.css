@@ -1,0 +1,358 @@
+/* The YALDAWN sky: Delphi above the clouds. Marble cards with a gold meander at the top, serif
+   capitals for the names, and a clean sans for the text. Every rule is inside #yaldawn, so
+   nothing here touches the other views. No rule sets visibility: visible, because that would
+   show through the hidden #yaldawn container. */
+#yaldawn {
+  --yd-marble: #fbf8f2;
+  --yd-vein: rgba(150, 140, 160, 0.12);
+  --yd-ink: #2f2730;
+  --yd-soft: #6d6370;
+  --yd-gold: #d39b2a;
+  --yd-blue: #3f6e9e;
+  --yd-rose: #c0583f;
+  --yd-serif: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --yd-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --yd-meander: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'%3E%3Cpath d='M0 11h10V3H4v5h3V6' fill='none' stroke='%23d39b2a' stroke-width='1.6'/%3E%3Cpath d='M12 11h10V3h-6v5h3V6' fill='none' stroke='%23d39b2a' stroke-width='1.6'/%3E%3Cpath d='M10 11h2' stroke='%23d39b2a' stroke-width='1.6'/%3E%3C/svg%3E");
+  /* The top of the overlays: under the view toggle (40 px high, 10 px from the top). */
+  --yd-top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+
+  overflow: hidden;
+  background: #fff3ea;
+  color: var(--yd-ink);
+  font:
+    14px/1.45 var(--yd-sans),
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+
+  &,
+  & * {
+    box-sizing: border-box;
+  }
+
+  .yd-stage {
+    position: absolute;
+    inset: 0;
+  }
+
+  .yd-tags,
+  .yd-hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+  }
+
+  .yd-tags {
+    z-index: 5;
+  }
+
+  .yd-hud {
+    z-index: 10;
+  }
+
+  /* A lift hides the overlays. They come back when the camera settles. */
+  &.yd-lifting .yd-tags,
+  &.yd-lifting .yd-hud {
+    opacity: 0;
+    transition-duration: 0.2s;
+  }
+
+  /* The stone look: marble with soft veins and a gold meander strip at the top. */
+  .yd-stone {
+    background:
+      var(--yd-meander) top left / 24px 12px repeat-x,
+      linear-gradient(115deg, transparent 40%, var(--yd-vein) 42%, transparent 46%),
+      linear-gradient(160deg, transparent 62%, var(--yd-vein) 64%, transparent 67%),
+      var(--yd-marble);
+    border: 1px solid #e8dfcd;
+    border-radius: 6px;
+    box-shadow:
+      0 10px 30px rgba(90, 50, 70, 0.16),
+      inset 0 -3px 0 #ebe2d1;
+  }
+
+  /* The title card. */
+  .yd-title {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    left: 14px;
+    width: 300px;
+    padding: 20px 16px 12px;
+    pointer-events: auto;
+
+    h1 {
+      margin: 0;
+      font: 700 26px/1 var(--yd-serif);
+      letter-spacing: 0.16em;
+      color: #a8532c;
+    }
+  }
+
+  .yd-sub {
+    margin: 4px 0 8px;
+    font: italic 15px var(--yd-serif);
+    color: var(--yd-soft);
+  }
+
+  .yd-intro {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .yd-short {
+    display: none;
+  }
+
+  .yd-state {
+    margin: 8px 0 0;
+    padding-top: 7px;
+    border-top: 1px solid #ebe2d1;
+    font: italic 14px var(--yd-serif);
+    color: var(--yd-ink);
+  }
+
+  /* The hint. */
+  .yd-hint {
+    position: absolute;
+    right: 14px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    margin: 0;
+    padding: 3px 9px;
+    border-radius: 12px;
+    background: rgba(255, 252, 246, 0.72);
+    font: italic 13px var(--yd-serif);
+    color: #5d3f52;
+    transition: opacity 0.3s ease;
+  }
+
+  .yd-visiting .yd-hint {
+    opacity: 0;
+  }
+
+  /* The card of a visit. It eases in from the side and settles. */
+  .yd-card {
+    position: absolute;
+    top: var(--yd-top);
+    right: 14px;
+    width: 340px;
+    max-height: calc(100% - var(--yd-top) - 14px);
+    overflow-y: auto;
+    padding: 24px 20px 18px;
+    border-top: 4px solid var(--yd-accent, var(--yd-gold));
+    background-position:
+      0 2px,
+      0 0,
+      0 0,
+      0 0;
+    text-align: center;
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+    transition:
+      opacity 0.22s ease,
+      transform 0.22s ease;
+    overscroll-behavior: contain;
+
+    &.yd-open {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      transition:
+        opacity 0.3s ease,
+        transform 0.45s cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+  }
+
+  .yd-close {
+    position: absolute;
+    top: 16px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    border: 1px solid #ddd2bd;
+    border-radius: 50%;
+    background: #fffdf8;
+    color: var(--yd-ink);
+    font-size: 14px;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid #4a7bd0;
+      outline-offset: 2px;
+    }
+  }
+
+  .yd-kicker {
+    margin: 4px 30px 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--yd-soft);
+  }
+
+  .yd-name {
+    margin: 4px 30px 8px;
+    font: 700 24px/1.15 var(--yd-serif);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7a3f5f;
+  }
+
+  .yd-line {
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid #e8dfcd;
+    font: italic 15px/1.5 var(--yd-serif);
+    color: #4f4350;
+  }
+
+  /* The tags over the figures. Each tag scales from its top left corner. */
+  .yd-tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3px 8px 4px;
+    border: 1px solid #e6d8b8;
+    border-bottom: 3px solid var(--yd-gold);
+    border-radius: 4px;
+    background: rgba(253, 250, 244, 0.94);
+    box-shadow: 0 3px 10px rgba(90, 50, 70, 0.12);
+    color: var(--yd-ink);
+    font-family: var(--yd-sans);
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+    transform-origin: 0 0;
+    will-change: transform;
+
+    b {
+      font: 700 12px var(--yd-serif);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    span {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--yd-soft);
+      font-variant-numeric: tabular-nums;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #4a7bd0;
+      outline-offset: 2px;
+    }
+  }
+
+  .yd-tag-god {
+    border-bottom-color: var(--yd-blue);
+
+    span {
+      font-weight: 500;
+      font-style: italic;
+    }
+  }
+
+  .yd-tag-unknown {
+    border-bottom-color: var(--yd-tint, #999);
+  }
+
+  /* A phone: the title card goes under the toggle, and the card of a visit comes up from the
+     bottom. */
+  @media (max-width: 760px) {
+    .yd-title {
+      top: var(--yd-top);
+      left: 8px;
+      right: 8px;
+      width: auto;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: baseline;
+      column-gap: 10px;
+      padding: 16px 12px 9px;
+
+      h1 {
+        font-size: 19px;
+      }
+    }
+
+    .yd-sub {
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .yd-intro,
+    .yd-state {
+      grid-column: 1 / -1;
+      font-size: 12px;
+    }
+
+    .yd-intro {
+      margin-top: 4px;
+    }
+
+    .yd-state {
+      margin-top: 5px;
+      padding-top: 4px;
+      font-size: 13px;
+    }
+
+    .yd-long {
+      display: none;
+    }
+
+    .yd-short {
+      display: inline;
+    }
+
+    .yd-visiting .yd-title {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .yd-hint {
+      left: 8px;
+      right: 8px;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .yd-card {
+      top: auto;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: auto;
+      max-height: 46%;
+      padding: 22px 16px max(16px, env(safe-area-inset-bottom));
+      border-radius: 14px 14px 0 0;
+      transform: translateY(32px);
+
+      &.yd-open {
+        transform: none;
+      }
+    }
+
+    .yd-close {
+      top: 14px;
+    }
+
+    .yd-name {
+      font-size: 21px;
+    }
+
+    .yd-tag {
+      padding: 2px 6px 3px;
+
+      b,
+      span {
+        font-size: 10px;
+      }
+    }
+  }
+}
