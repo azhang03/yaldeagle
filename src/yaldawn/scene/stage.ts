@@ -218,10 +218,13 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     homeShift.x += (fitBox.x0 + fitBox.x1) / 2;
     homeShift.y += fitBox.y1 - (height - free.top - free.bottom) / 2 + 8;
   }
-  /** At home, a new fit eases in, unless the visitor moved the camera a moment ago. */
+  /**
+   * At home, a new fit eases in. Once the visitor turned or zoomed the camera, it stays where
+   * the visitor left it until the next goHome or jumpHome.
+   */
   function settleHome(): void {
-    if (!atHome || (flight && flight.to === homeView)) return;
-    if (flight || clock - lastInput < IDLE_S) return;
+    if (!atHome || moved || (flight && flight.to === homeView)) return;
+    if (flight) return;
     flyTo(homeView, HOME_EASE_S, true);
   }
 
@@ -243,6 +246,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
 
   let flight: Flight | null = null;
   let atHome = true;
+  /** The visitor turned or zoomed the camera since it last went home. */
+  let moved = false;
   let lastInput = -1e9;
   let clock = 0;
   const stage: SkyStage<T> = {
@@ -268,11 +273,13 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     home: () => homeView,
     goHome(seconds = 1.1) {
       atHome = true;
+      moved = false;
       flyTo(homeView, seconds, true);
     },
     jumpHome() {
       flight = null;
       atHome = true;
+      moved = false;
       cam.target.copy(homeView.target);
       cam.az = homeView.az;
       cam.el = homeView.el;
@@ -461,6 +468,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   };
   function input(): void {
     lastInput = clock;
+    moved = true;
     // A drag or a zoom ends a flight where it is.
     flight = null;
   }

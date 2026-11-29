@@ -5,7 +5,14 @@
 // Feed text goes in with textContent only. A setter writes the DOM only when its text changes.
 import type { PageTarget } from '../pages/shell';
 import type { Free } from '../scene/stage';
-import { GLOW_LINE, type MenuGroup, type ReadCard, type StatusCard } from './lines';
+import {
+  GLOW_LINE,
+  REPLAY_LINE,
+  REPLAY_LINE_SHORT,
+  type MenuGroup,
+  type ReadCard,
+  type StatusCard,
+} from './lines';
 
 /** The text of a visit card. */
 export interface CardContent {
@@ -45,8 +52,10 @@ export interface Hud {
   measure(): void;
   /** The read card in the title card. */
   setRead(card: ReadCard): void;
-  /** The line at the top of the card in a replay, or null when live. */
-  setAsOf(text: string | null): void;
+  /** Shows the replay line at the top of the card (true) or hides it (live). */
+  setReplay(on: boolean): void;
+  /** Fades the hint for good: the visitor has dragged or tapped in the scene. */
+  dismissHint(): void;
   /** The status line under the read card, or null to hide it. */
   setStatus(card: StatusCard | null): void;
   /** The entries of the menu "The record". */
@@ -71,7 +80,7 @@ const HTML = `
   <h1>YALDAWN</h1>
   <p class="yd-sub">The oracle on trial</p>
   <p class="yd-intro">Research arms trade US stocks with <b>paper money</b>, $1,000 each.</p>
-  <p class="yd-asof" hidden></p>
+  <p class="yd-asof" hidden><span class="yd-asof-long"></span><span class="yd-asof-short"></span></p>
   <button class="yd-read" type="button" disabled><span class="yd-read-lines"></span></button>
   <div class="yd-status" hidden></div>
   <p class="yd-legend"></p>
@@ -133,6 +142,8 @@ export function createHud(host: HTMLElement): Hud {
   const read = q<HTMLButtonElement>('.yd-read');
   const readLines = q('.yd-read-lines');
   const asOf = q('.yd-asof');
+  q('.yd-asof-long').textContent = REPLAY_LINE;
+  q('.yd-asof-short').textContent = REPLAY_LINE_SHORT;
   const status = q('.yd-status');
   q('.yd-legend').textContent = GLOW_LINE;
   const menuBtn = q<HTMLButtonElement>('.yd-menu-btn');
@@ -185,6 +196,17 @@ export function createHud(host: HTMLElement): Hud {
     if (open && cardBox.w > 0) blockers.push(cardBox);
     if (menuOpen) blockers.push(boxOf(menu));
     if (dockBox.w > 0) blockers.push(dockBox);
+    // The hint hides where it would cover the dock's buttons. Its layout box stays measurable.
+    const d = dockBox;
+    const h = hintBox;
+    const covers =
+      d.w > 0 &&
+      h.w > 0 &&
+      h.x < d.x + d.w &&
+      d.x < h.x + h.w &&
+      h.y < d.y + d.h &&
+      d.y < h.y + h.h;
+    layer.classList.toggle('yd-hint-off', covers);
   }
 
   // ---------------------------------------------------------------- the menu
@@ -244,7 +266,8 @@ export function createHud(host: HTMLElement): Hud {
   // ---------------------------------------------------------------- the texts
   let readKey = '';
   let statusKey = '';
-  let asOfText: string | null = null;
+  let replayOn = false;
+  let hintGone = false;
 
   // The phone layout of sky.css: the title on top and the card at the bottom.
   const narrow = matchMedia('(max-width: 760px)');
@@ -270,7 +293,8 @@ export function createHud(host: HTMLElement): Hud {
     },
     free(visiting, side = 0) {
       measure();
-      let bottom = hintBox.h > 0 ? layer.clientHeight - hintBox.y + 4 : 0;
+      const hintOn = hintBox.h > 0 && !hintGone && !layer.classList.contains('yd-hint-off');
+      let bottom = hintOn ? layer.clientHeight - hintBox.y + 4 : 0;
       if (dockBox.h > 0) bottom = Math.max(bottom, layer.clientHeight - dockBox.y + 4);
       const below = titleBox.h > 0 ? titleBox.y + titleBox.h + 6 : TOGGLE_BOTTOM;
       if (narrow.matches) {
@@ -298,12 +322,16 @@ export function createHud(host: HTMLElement): Hud {
       read.classList.toggle('yd-read-note', !c.opens);
       measure();
     },
-    setAsOf(text) {
-      if (text === asOfText) return;
-      asOfText = text;
-      asOf.textContent = text ?? '';
-      asOf.hidden = text === null;
+    setReplay(on) {
+      if (on === replayOn) return;
+      replayOn = on;
+      asOf.hidden = !on;
       measure();
+    },
+    dismissHint() {
+      if (hintGone) return;
+      hintGone = true;
+      layer.classList.add('yd-hint-done');
     },
     setStatus(c) {
       const key = c ? `${c.sessions ?? ''}\n${c.feed}\n${c.stale ?? ''}` : '';

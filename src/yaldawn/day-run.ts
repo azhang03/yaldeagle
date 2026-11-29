@@ -52,6 +52,8 @@ export interface DayRun {
   step(dt: number): void;
   /** Sets the whole scene state again on the next step, with no acts (new figures came). */
   resync(): void;
+  /** True while a document or a visit is open: the bar folds aside, and comes back after. */
+  setAside(on: boolean): void;
 }
 
 export interface DayRunOptions {
@@ -190,22 +192,22 @@ export function createDayRun(o: DayRunOptions): DayRun {
   }
 
   /**
-   * Loads the files of `s`, then makes it the session in view (a jump). False when a later
-   * choice came first, or (with `needMoments`) when the session has no moments.
+   * Loads the files of `s`, then makes it the session in view (a jump). 'superseded' when a
+   * later choice came first; 'empty' (with `needMoments`) when the session has no moments.
    */
-  async function commit(s: string, needMoments: boolean): Promise<boolean> {
+  async function commit(s: string, needMoments: boolean): Promise<'ok' | 'superseded' | 'empty'> {
     const mine = ++ticket;
     pendingSession = s;
     await load(s);
-    if (mine !== ticket) return false;
+    if (mine !== ticket) return 'superseded';
     pendingSession = null;
     if (needMoments && !hasMoments(s)) {
       bar?.setNote(`The file of ${fmtSession(s)} could not be loaded.`);
-      return false;
+      return 'empty';
     }
     session = s;
     build(s, true);
-    return true;
+    return 'ok';
   }
 
   // ---------------------------------------------------------------- the modes
@@ -217,7 +219,13 @@ export function createDayRun(o: DayRunOptions): DayRun {
     }
     if (live) {
       const s = liveSession(live, now());
-      if (s !== session && !(await commit(s, false))) return;
+      if (s !== session) {
+        if ((await commit(s, false)) !== 'ok') return;
+      } else {
+        // A pick that still loads must not start after this.
+        ticket++;
+        pendingSession = null;
+      }
     }
     clock.goLive();
     jump = true;
@@ -226,7 +234,9 @@ export function createDayRun(o: DayRunOptions): DayRun {
 
   /** A live switch to the next session: its new moments of the last hours play. */
   async function switchLive(s: string): Promise<void> {
-    if (!(await commit(s, false)) || !story || !clock.live) return;
+    if ((await commit(s, false)) !== 'ok' || !story || !clock.live) return;
+    // With no new moments the switch is a jump: the light still blends (dusk to night).
+    ease = LIVE_EASE_S;
     const t = now();
     for (const m of story.moments) {
       if (m.at > t - LATE_MOMENT_MS && m.at <= t) {
@@ -240,7 +250,10 @@ export function createDayRun(o: DayRunOptions): DayRun {
     s: string,
     start: { at?: number | null; speed?: Speed | null; paused?: boolean } = {},
   ): Promise<boolean> {
-    if (!(await commit(s, true)) || !story) {
+    const done = await commit(s, true);
+    // A later choice came first: it decides what shows.
+    if (done === 'superseded') return false;
+    if (done === 'empty' || !story) {
       // No moments: stay live, or go live from the arrival or another replay.
       if (!clock.live || arrival || !session) await goLive(0);
       return false;
@@ -288,6 +301,7 @@ export function createDayRun(o: DayRunOptions): DayRun {
       open: (s) => o.openSession(s),
       word: (s) => sessionWord(prepared?.sessionOf(s) ?? null, now()),
       onLayout: () => o.onDock(bar?.dock ?? null),
+      now,
     };
     bar = (o.makeBar ?? createReplayBar)(o.layer, ctl);
     o.onDock(bar.dock);
@@ -341,6 +355,9 @@ export function createDayRun(o: DayRunOptions): DayRun {
       return sceneNow;
     },
     clock,
+    setAside(on) {
+      bar?.setAside(on);
+    },
     resync() {
       jump = true;
     },
@@ -393,7 +410,7 @@ export function createDayRun(o: DayRunOptions): DayRun {
         director.clear();
         o.onJump();
         planOpts.jumped = true;
-        planOpts.ease = 0;
+        planOpts.ease = LIVE_EASE_S;
         planOpts.live = true;
         planOpts.speed = 1;
         planOpts.day = day;

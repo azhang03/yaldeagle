@@ -444,7 +444,7 @@ describe('captionOf and sessionWord', () => {
   it('says next, open, or closed for a session that is not settled', () => {
     expect(sessionWord(info, OPEN - 1)).toBe('next');
     expect(sessionWord(info, OPEN)).toBe('open');
-    expect(sessionWord(info, CLOSE)).toBe('closed, not settled');
+    expect(sessionWord(info, CLOSE)).toBe('closed');
     expect(sessionWord({ ...info, settled: true }, CLOSE)).toBe('');
   });
 });

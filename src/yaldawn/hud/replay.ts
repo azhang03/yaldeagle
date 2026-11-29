@@ -33,6 +33,8 @@ export interface BarControl {
   word(session: string): string;
   /** The dock changed its size. */
   onLayout(): void;
+  /** The wall clock (the dev option ?now fakes it). */
+  now(): number;
 }
 
 export interface ReplayBar {
@@ -48,6 +50,8 @@ export interface ReplayBar {
   setNote(text: string | null): void;
   /** The caption of the part of the story in view. */
   setCaption(text: string): void;
+  /** True while a document or a visit is open: the bar folds to its small button at the side. */
+  setAside(on: boolean): void;
   /** Call each frame. */
   update(): void;
   destroy(): void;
@@ -122,12 +126,15 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   // On a phone the dock folds to one button; it starts folded on a tall screen.
   let folded = innerWidth < innerHeight;
   let more = false;
+  /** A document or a visit is open: the bar shows only its small button, at the side. */
+  let aside = false;
   let foldKey = '';
   function foldText(): void {
-    const key = `${folded}|${clock.playing}|${clock.speed}|${clock.live}`;
+    const small = folded || aside;
+    const key = `${small}|${clock.playing}|${clock.speed}|${clock.live}`;
     if (key === foldKey) return;
     foldKey = key;
-    fold.textContent = !folded
+    fold.textContent = !small
       ? '▾ Hide'
       : clock.live
         ? '▴ Live'
@@ -142,6 +149,14 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
     foldText();
     ctl.onLayout();
   }
+  function setAside(on: boolean): void {
+    if (on === aside) return;
+    aside = on;
+    dock.classList.toggle('yd-aside', on);
+    fold.setAttribute('aria-expanded', String(!on && !folded));
+    foldText();
+    ctl.onLayout();
+  }
   function setMore(m: boolean): void {
     more = m;
     dock.classList.toggle('yd-more-open', m);
@@ -149,7 +164,8 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
     moreBtn.textContent = m ? '▾' : '▴';
     ctl.onLayout();
   }
-  fold.onclick = () => setFold(!folded);
+  // The small button of an aside bar opens it over the document, as the visitor asks.
+  fold.onclick = () => (aside ? setAside(false) : setFold(!folded));
   moreBtn.onclick = () => setMore(!more);
 
   // ---------------------------------------------------------------- the controls
@@ -277,17 +293,19 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   }
 
   let lastMinute = NaN;
+  let lastWallMinute = NaN;
   let lastKey = '';
   let lastThumb = '';
   function update(): void {
     foldText();
-    const t = clock.t;
+    // Live: the wall clock, so the label is right in the frame that the clock goes live.
+    const t = clock.live ? ctl.now() : clock.t;
     const s = story ? (clock.live ? story.toStory(t) : (clock.s ?? 0)) : 0;
     const shown = story && story.duration > 0 ? Math.min(story.duration, Math.max(0, s)) : 0;
     const pos =
       story && story.duration > 0 ? `${((shown / story.duration) * 100).toFixed(2)}%` : '0%';
     if (pos !== lastThumb) thumb.style.left = lastThumb = pos;
-    // The time label, the slider's value, and the words of the picker change by the minute.
+    // The time label and the slider's value change by the minute in view.
     const minute = Math.floor(t / 60e3);
     if (minute !== lastMinute) {
       lastMinute = minute;
@@ -295,6 +313,11 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
       time.textContent = label;
       track.setAttribute('aria-valuenow', shown.toFixed(1));
       track.setAttribute('aria-valuetext', label);
+    }
+    // The words of the picker follow the wall clock, by its minute.
+    const wallMinute = Math.floor(ctl.now() / 60e3);
+    if (wallMinute !== lastWallMinute) {
+      lastWallMinute = wallMinute;
       drawSessions();
     }
     const key = `${clock.playing}|${clock.speed}|${clock.live}|${session}`;
@@ -349,6 +372,7 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
     setCaption(text) {
       if (caption.textContent !== text) caption.textContent = text;
     },
+    setAside,
     update,
     destroy() {
       off();

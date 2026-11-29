@@ -12,7 +12,8 @@ import {
   noRecordCard,
   parsePage,
   readCard,
-  replayLine,
+  REPLAY_LINE,
+  sessionLine,
   statusCard,
   tagFact,
 } from './lines';
@@ -50,28 +51,52 @@ describe('readCard', () => {
     expect(c.lines[1]).toMatch(/^R20 net .+, hedged .+ bp: (below|above|at) zero\. Next read /);
   });
 
-  it('names the time of a replay in New York time', () => {
-    expect(replayLine(Date.parse('2026-11-24T15:30:00Z'))).toBe(
-      'Replay: as of Tue 24 Nov, 10:30 ET',
+  it('does not repeat the time of a replay', () => {
+    expect(REPLAY_LINE).toBe('Replay: the numbers are as of the time in the bar below.');
+  });
+});
+
+describe('sessionLine', () => {
+  it('follows the state of the newest session in the bar picker words', () => {
+    expect(sessionLine('2026-11-30', 'next', 7, 7)).toBe(
+      'Mon 30 Nov is next: 7 of 7 decisions are in.',
     );
+    expect(sessionLine('2026-11-30', 'open', 7, 7)).toBe(
+      'Mon 30 Nov is open: the results come with the settle.',
+    );
+    expect(sessionLine('2026-11-30', 'closed, not settled', 7, 7)).toBe(
+      'Mon 30 Nov is closed and not settled yet.',
+    );
+    expect(sessionLine('2026-11-30', '', 1, 1)).toBe('Mon 30 Nov is next: 1 of 1 decision is in.');
   });
 });
 
 describe('statusCard', () => {
   it('names the sessions, the decisions in, and the feed time in ET with its age', () => {
-    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT) + 3 * HOUR);
-    expect(c.sessions).toBe('Settled to Thu 2 Jul. Next Mon 6 Jul: 2 of 3 decisions in.');
+    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT) + 3 * HOUR, { word: 'next' });
+    expect(c.sessions).toBe('Settled to Thu 2 Jul. Mon 6 Jul is next: 2 of 3 decisions are in.');
     expect(c.feed).toBe('Feed updated 05:00 ET, Fri 3 Jul, 3 h ago.');
     expect(c.stale).toBeNull();
   });
 
   it('counts the decisions of the clock time when given', () => {
-    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), 0);
-    expect(c.sessions).toContain('0 of 3 decisions in');
+    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), { sealed: 0 });
+    expect(c.sessions).toContain('0 of 3 decisions are in');
+  });
+
+  it('says when the newest session is open or closed', () => {
+    const open = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), { word: 'open' });
+    expect(open.sessions).toBe(
+      'Settled to Thu 2 Jul. Mon 6 Jul is open: the results come with the settle.',
+    );
+    const shut = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), {
+      word: 'closed, not settled',
+    });
+    expect(shut.sessions).toBe('Settled to Thu 2 Jul. Mon 6 Jul is closed and not settled yet.');
   });
 
   it('hides the sessions in a replay and keeps the feed time', () => {
-    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), null, true);
+    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), { replay: true });
     expect(c.sessions).toBeNull();
     expect(c.feed).toContain('Feed updated');
   });

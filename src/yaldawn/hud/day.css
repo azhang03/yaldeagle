@@ -265,6 +265,7 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     will-change: transform, opacity;
+    transform-origin: 50% 100%;
     box-shadow: 0 3px 10px rgba(40, 20, 40, 0.2);
   }
 
@@ -291,6 +292,28 @@
     &.yd-on {
       opacity: 1;
       transform: translate(-50%, 0);
+    }
+  }
+
+  /* A document or a visit is open: only the small button, at the lower left (the free part of
+     the screen: a document sits on the right of a wide screen). */
+  .yd-dock.yd-aside {
+    left: 14px;
+    right: auto;
+    transform: none;
+    width: auto;
+    max-width: calc(100% - 28px);
+    padding: 12px 6px 6px;
+    .yd-dock-head {
+      display: flex;
+    }
+    .yd-dock-fold {
+      display: inline-block;
+    }
+    .yd-arrival,
+    .yd-rp-main,
+    .yd-rp-more {
+      display: none;
     }
   }
 
@@ -358,6 +381,19 @@
     .yd-banner {
       top: 38%;
       font-size: 15px;
+    }
+  }
+
+  /* A touch screen or a narrow one: each control is at least 36 px tall and wide. */
+  @media (max-width: 700px), (pointer: coarse) {
+    .yd-btn,
+    .yd-seg .yd-btn,
+    .yd-rp-jumps .yd-btn {
+      min-height: 36px;
+      min-width: 36px;
+    }
+    .yd-rp-track {
+      height: 36px;
     }
   }
 }

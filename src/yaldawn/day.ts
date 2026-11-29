@@ -167,13 +167,13 @@ export function captionOf(t: number, info: SessionInfo): string {
 
 /**
  * The word after a session that is not settled, for the session picker: "next" before its
- * open, "open" while the market is open, "closed, not settled" after the close.
+ * open, "open" while the market is open, "closed" after the close. Short, so they fit the picker.
  */
 export function sessionWord(info: SessionInfo | null, now: number): string {
   if (!info || info.settled) return '';
   if (now < info.open_at) return 'next';
   if (now < info.close_at) return 'open';
-  return 'closed, not settled';
+  return 'closed';
 }
 
 /** The calls that set the whole state with no acts and no chips. */
@@ -225,7 +225,8 @@ export function plan(
   let out: DayCall[] | null = null;
   const fast = opts.speed >= 4;
   const hold = fast ? CHIP_HOLD_S * 0.6 : CHIP_HOLD_S;
-  const ease = opts.live ? 4 : Math.max(0.8, 3 / opts.speed);
+  // Live eases slowly; a replay's fast clock needs a short ease, or dawn comes after the deadline.
+  const ease = opts.live ? 4 : 0.8 / Math.max(1, opts.speed);
 
   // ---------------------------------------------------------------- the state
   if (!sameRoster(prev, next)) out = put(out, { op: 'roster', arms: next.arms.map((a) => a.arm) });

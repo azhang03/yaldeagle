@@ -104,6 +104,7 @@ function harness(o: { now: string; late?: boolean }): Harness {
       setArrival() {},
       setNote: (t) => notes.push(t),
       setCaption() {},
+      setAside() {},
       update() {},
       destroy() {},
     };
@@ -299,6 +300,47 @@ describe('createDayRun', () => {
     h.log.length = 0;
     steps(h, day, 1);
     expect(h.log).toContain('ring deadline');
+  });
+
+  /** A live run whose first load is done, with files that load only on flush(). */
+  async function liveWithLateFiles(): Promise<{ h: Harness; day: DayRun }> {
+    const h = harness({ now: '2026-07-06T15:00:00Z', late: true });
+    const day = run(h);
+    h.setLive(FIXTURE.live);
+    for (let i = 0; i < 3; i++) {
+      h.flush();
+      await settle();
+    }
+    steps(h, day, 0.3);
+    expect(day.scene?.session.session).toBe(S3);
+    return { h, day };
+  }
+
+  it('a second pick before the first loads wins, and the first does not fall back to live', async () => {
+    const { h, day } = await liveWithLateFiles();
+    h.ctl().pick(S1);
+    h.ctl().pick(S2);
+    for (let i = 0; i < 3; i++) {
+      h.flush();
+      await settle();
+    }
+    steps(h, day, 0.3);
+    expect(day.clock.live).toBe(false);
+    expect(day.clock.session).toBe(S2);
+    expect(day.scene?.session.session).toBe(S2);
+  });
+
+  it('"Live" before a pick loads cancels the pick', async () => {
+    const { h, day } = await liveWithLateFiles();
+    h.ctl().pick(S1);
+    h.ctl().live();
+    for (let i = 0; i < 3; i++) {
+      h.flush();
+      await settle();
+    }
+    steps(h, day, 0.3);
+    expect(day.clock.live).toBe(true);
+    expect(day.scene?.session.session).toBe(S3);
   });
 });
 

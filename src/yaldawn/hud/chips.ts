@@ -56,10 +56,16 @@ interface Chip {
   w: number;
   h: number;
   last: string;
+  /** The chip's place from its tag, fixed when it first shows. */
+  dx: number;
+  dy: number;
+  placed: boolean;
 }
 
-/** The chip's rise and fade (s). */
+/** The chip's fade and scale in, and its fade out (s). */
 const IN_S = 0.3;
+/** The room for a tag above its anchor, when the tag itself is hidden (px). */
+const TAG_ROOM = 34;
 const OUT_S = 0.5;
 const GAP = 3;
 const BANNER_S = 6;
@@ -117,13 +123,28 @@ export function createChips(layer: HTMLElement): Chips {
         el.style.display = 'none';
         layer.appendChild(el);
         const free = key === 'temple' || key === 'eagle';
-        c = { key, free, el, anchor: null, y: 0, t: -1, hold: 0, w: 0, h: 0, last: '' };
+        c = {
+          key,
+          free,
+          el,
+          anchor: null,
+          y: 0,
+          t: -1,
+          hold: 0,
+          w: 0,
+          h: 0,
+          last: '',
+          dx: 0,
+          dy: 0,
+          placed: false,
+        };
         chips.set(key, c);
       }
       c.anchor = anchor;
       c.y = y;
       c.t = 0;
       c.hold = hold;
+      c.placed = false;
       if (c.el.textContent !== text) {
         c.el.textContent = text;
         c.el.style.display = '';
@@ -160,11 +181,14 @@ export function createChips(layer: HTMLElement): Chips {
           write(c, null, '');
           continue;
         }
-        // Over its own tag; a chip with no tag sits over its anchor.
-        let own: Box | null = null;
+        // The base is its own tag; a chip with no tag, or whose tag is hidden, uses its anchor.
+        let own: Box | null = c.free ? null : tags.box(c.key);
         let cx: number;
         let top: number;
-        if (c.free) {
+        if (own) {
+          cx = own.x + own.w / 2;
+          top = own.y;
+        } else {
           c.anchor.getWorldPosition(world);
           world.y += c.y;
           f.toScreen(world, scr);
@@ -173,26 +197,32 @@ export function createChips(layer: HTMLElement): Chips {
             continue;
           }
           cx = scr.x;
-          top = scr.y;
-        } else {
-          own = tags.box(c.key);
-          if (!own) {
+          top = c.free ? scr.y : scr.y - TAG_ROOM;
+          own = null;
+        }
+        let x: number;
+        let y: number;
+        if (!c.placed) {
+          // The place is chosen once: clear of the other tags and chips, then kept.
+          x = Math.min(f.width - 4 - c.w, Math.max(4, cx - c.w / 2));
+          y = top - c.h - GAP;
+          for (let n = 0; n < 10; n++) {
+            const hit = covers(x, y, c, own, tagBoxes);
+            if (!hit) break;
+            y = hit.y - c.h - GAP;
+          }
+          if (y < 4) {
             write(c, null, '');
             continue;
           }
-          cx = own.x + own.w / 2;
-          top = own.y;
+          c.dx = x - cx;
+          c.dy = y - top;
+          c.placed = true;
+        } else {
+          x = cx + c.dx;
+          y = top + c.dy;
         }
-        const k = c.t < IN_S ? c.t / IN_S : c.t > IN_S + c.hold ? (end - c.t) / OUT_S : 1;
-        const x = Math.min(f.width - 4 - c.w, Math.max(4, cx - c.w / 2));
-        let y = top - c.h - GAP;
-        // A chip that would cover another tag or a chip moves up above it.
-        for (let n = 0; n < 10; n++) {
-          const hit = covers(x, y, c, own, tagBoxes);
-          if (!hit) break;
-          y = hit.y - c.h - GAP;
-        }
-        let free = y >= 4 && !covers(x, y, c, own, tagBoxes);
+        let free = y >= 4 && x >= 0 && x + c.w <= f.width;
         for (const b of f.blockers) if (free && overlaps(x, y, c.w, c.h, b)) free = false;
         if (!free) {
           write(c, null, '');
@@ -203,8 +233,13 @@ export function createChips(layer: HTMLElement): Chips {
         box.y = y;
         box.w = c.w;
         box.h = c.h;
-        const rise = (1 - k) * 8;
-        write(c, `translate(${x.toFixed(0)}px, ${(y + rise).toFixed(0)}px)`, k.toFixed(2));
+        const k = c.t < IN_S ? c.t / IN_S : c.t > IN_S + c.hold ? (end - c.t) / OUT_S : 1;
+        const scale = c.t < IN_S ? 0.85 + 0.15 * k : 1;
+        write(
+          c,
+          `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px) scale(${scale.toFixed(2)})`,
+          k.toFixed(2),
+        );
       }
     },
     clear() {

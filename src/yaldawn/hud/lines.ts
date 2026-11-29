@@ -58,17 +58,20 @@ export function readCard(live: LiveFile, scene: Scene | null): ReadCard {
   return { lines: [first, second], opens: true };
 }
 
-/** The line at the top of the card in a replay: "Replay: as of Tue 24 Nov, 10:30 ET". */
-export function replayLine(t: number): string {
-  return `Replay: as of ${fmtETDay(t)}, ${fmtET(t)}`;
-}
+/**
+ * The line at the top of the card in a replay. It does not repeat the time: a fast replay
+ * would make a second clock lag the bar's.
+ */
+export const REPLAY_LINE = 'Replay: the numbers are as of the time in the bar below.';
+/** The same on a phone. */
+export const REPLAY_LINE_SHORT = "Replay: as of the bar's time.";
 
 /** The legend of the glow. */
 export const GLOW_LINE = 'A glow marks an arm with a hedged total above zero.';
 
 /** The status line's facts. */
 export interface StatusCard {
-  /** "Settled to Fri 27 Nov. Next Mon 30 Nov: 7 of 7 decisions in." Null in a replay. */
+  /** "Settled to Fri 27 Nov. Mon 30 Nov is next: 7 of 7 decisions are in." Null in a replay. */
   sessions: string | null;
   /** "Feed updated 04:17 ET, Sun 29 Nov, 1 h ago." */
   feed: string;
@@ -77,29 +80,40 @@ export interface StatusCard {
 }
 
 /**
- * The status line. `sealed` is the count of decisions in at the clock's time for
- * `live.next_session`, or null to count the pushes in live.json. In a replay (`replay`) the
- * sessions part hides, because it tells today's state; the feed's time stays.
+ * The state of the newest session in the bar picker's words (`sessionWord` of day.ts: 'next',
+ * 'open', 'closed, not settled', or '' when no source knows it).
+ */
+export function sessionLine(session: string, word: string, pushed: number, total: number): string {
+  const day = fmtSession(session);
+  if (word === 'open') return `${day} is open: the results come with the settle.`;
+  if (word.startsWith('closed')) return `${day} is closed and not settled yet.`;
+  return `${day} is next: ${pushed} of ${total} ${total === 1 ? 'decision is' : 'decisions are'} in.`;
+}
+
+/**
+ * The status line. `word` is the state of `live.next_session` by the wall clock. `sealed` is
+ * the count of decisions in at the clock's time for it, or null to count the pushes in
+ * live.json. In a replay (`replay`) the sessions part hides, because it tells today's state;
+ * the feed's time stays.
  */
 export function statusCard(
   live: LiveFile,
   status: FeedStatus,
   stale: StaleInfo,
   nowMs: number,
-  sealed: number | null = null,
-  replay = false,
+  opts: { word?: string; sealed?: number | null; replay?: boolean } = {},
 ): StatusCard {
   const total = live.arms.length;
   const pushed =
-    sealed ??
+    opts.sealed ??
     live.arms.filter((a) => a.next_decision.session === live.next_session && a.next_decision.pushed)
       .length;
   const last = live.last_settled_session
     ? `Settled to ${fmtSession(live.last_settled_session)}.`
     : 'No session is settled yet.';
-  const sessions = replay
+  const sessions = opts.replay
     ? null
-    : `${last} Next ${fmtSession(live.next_session)}: ${pushed} of ${total} ${total === 1 ? 'decision' : 'decisions'} in.`;
+    : `${last} ${sessionLine(live.next_session, opts.word ?? '', pushed, total)}`;
   const at = Date.parse(live.built_at);
   const feed = Number.isFinite(at)
     ? `Feed updated ${fmtET(at)}, ${fmtETDay(at)}, ${fmtAge(Math.max(0, nowMs - at))}.`

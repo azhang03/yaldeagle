@@ -312,6 +312,21 @@ describe('the stack of documents', () => {
     expect(st.closeAll()).toMatchObject({ ended: false, closed: [] });
   });
 
+  it('never hides the top document, also after a Back during the open motion', () => {
+    const st = createStack<string>();
+    st.push('A');
+    st.push('B');
+    // B opens: A stays in sight under it, then hides once B has opened.
+    expect(st.layer('A', false)).toBe('under');
+    expect(st.layer('A', true)).toBe('rest');
+    expect(st.layer('B', true)).toBe('top');
+    // Back before B's motion ends: A is the top again and is never hidden, B is gone.
+    st.back();
+    expect(st.layer('A', true)).toBe('top');
+    expect(st.layer('A', false)).toBe('top');
+    expect(st.layer('B', true)).toBe('gone');
+  });
+
   it('opens after a full close as a first open again', () => {
     const st = createStack<string>();
     st.openAlone('about');

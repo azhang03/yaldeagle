@@ -357,6 +357,12 @@ export interface StackModel<T> {
   /** The top entry closes. The last one closes the record. */
   back(): StackStep<T>;
   closeAll(): StackStep<T>;
+  /**
+   * How an entry shows: `top`, `under` (under the top one, inert, still in sight while the top
+   * one opens), `rest` (hidden, once the top one has opened), or `gone` (not on the stack). The
+   * top entry is never `rest`.
+   */
+  layer(item: T, topOpened: boolean): 'top' | 'under' | 'rest' | 'gone';
 }
 
 export function createStack<T>(): StackModel<T> {
@@ -396,6 +402,12 @@ export function createStack<T>(): StackModel<T> {
     closeAll() {
       const was = open;
       return step(items.splice(0), was);
+    },
+    layer(item, topOpened) {
+      const i = items.indexOf(item);
+      if (i < 0) return 'gone';
+      if (i === items.length - 1) return 'top';
+      return topOpened ? 'rest' : 'under';
     },
   };
 }
@@ -451,6 +463,8 @@ interface Entry {
   /** `built_at` of live.json when the content was built. */
   builtAt: string | null;
   anims: Animation[];
+  /** The open motion has ended (or there was none). */
+  opened: boolean;
 }
 
 let uid = 0;
@@ -480,6 +494,20 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
   const env = (): PageEnv => ({ live: feed.live, figureLine: deps.figureLine });
   const top = (): Entry | undefined => stack.items[stack.items.length - 1];
   const onStack = (e: Entry): boolean => stack.items.includes(e);
+
+  /**
+   * The one place that sets how each document on the stack shows, from the stack's state: the top
+   * one is live; the ones under it are inert, and hidden once the top one has opened.
+   */
+  const syncLayers = (): void => {
+    const topOpened = top()?.opened ?? false;
+    for (const e of stack.items) {
+      const layer = stack.layer(e, topOpened);
+      e.frame.classList.toggle('yd-under', layer !== 'top');
+      e.frame.classList.toggle('yd-rest', layer === 'rest');
+      e.frame.inert = layer !== 'top';
+    }
+  };
 
   const renderFoot = (e: Entry): void => {
     clear(e.foot);
@@ -615,7 +643,7 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
         ? h('div', { class: 'yd-roller yd-roller-bottom', attrs: { 'aria-hidden': 'true' } })
         : null,
     );
-    return { target, def, frame, title, content, foot, builtAt: null, anims: [] };
+    return { target, def, frame, title, content, foot, builtAt: null, anims: [], opened: false };
   };
 
   const waiting = (e: Entry): void => {
@@ -674,11 +702,8 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
   };
 
   /** Shows a new entry: its frame, the open motion, and its content. */
-  const show = async (e: Entry, under: Entry[]): Promise<void> => {
-    for (const u of under) {
-      u.frame.classList.add('yd-under');
-      u.frame.inert = true;
-    }
+  const show = async (e: Entry): Promise<void> => {
+    syncLayers();
     waiting(e);
     renderFoot(e);
     // Unseen until its motion starts (pages.css): no scroll bar or close button shows early.
@@ -700,8 +725,11 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
       settle(e.frame, e.anims);
       e.anims = [];
     }
+    e.opened = true;
+    // A Back during the motion took this document off the stack: the one under it stays shown.
+    if (!onStack(e)) return;
     // The documents under the new one hide now that it has opened. Back shows them again.
-    for (const u of under) if (onStack(u)) u.frame.classList.add('yd-rest');
+    syncLayers();
     if (!early) {
       const late = await p;
       if (!onStack(e)) return;
@@ -730,10 +758,9 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
       cur.title.focus({ preventScroll: true });
       return;
     }
-    const under = stack.items.slice();
-    const e = buildFrame(target, PAGES[target.page], under.length > 0);
+    const e = buildFrame(target, PAGES[target.page], stack.items.length > 0);
     applyStep(stack.push(e));
-    void show(e, under);
+    void show(e);
   };
 
   /** Swaps the document on top of the stack, with no new Back step. */
@@ -741,18 +768,16 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     const cur = top();
     if (!cur) return push(target);
     if (sameTarget(cur.target, target)) return;
-    const under = stack.items.slice(0, -1);
-    const e = buildFrame(target, PAGES[target.page], under.length > 0);
+    const e = buildFrame(target, PAGES[target.page], stack.items.length > 1);
     applyStep(stack.replace(e));
-    void show(e, under);
+    void show(e);
   };
 
   const back = (): void => {
     const s = stack.back();
+    syncLayers();
     const prev = top();
     if (prev) {
-      prev.frame.classList.remove('yd-under', 'yd-rest');
-      prev.frame.inert = false;
       renderFoot(prev);
       prev.title.focus({ preventScroll: true });
     }
@@ -773,7 +798,7 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
       // From the scene: the open documents close, and the new one opens alone.
       const e = buildFrame(target, PAGES[target.page], false);
       applyStep(stack.openAlone(e));
-      void show(e, []);
+      void show(e);
     },
     close: closeAll,
     isOpen: () => stack.open,

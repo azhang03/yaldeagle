@@ -6,21 +6,14 @@
 import { Box3, Object3D, Vector3 } from 'three';
 import { easeInOutCubic, smoothstep } from '../lib/ease';
 import { createFeed, type Feed } from './data/feed';
-import type { Scene } from './data/model';
+import type { LiveFile } from './data/contract';
+import { prepare, type Scene, type SessionInfo } from './data/model';
 import { createDayRun } from './day-run';
-import type { Who } from './day';
+import { sessionWord, type Who } from './day';
 import { createChips } from './hud/chips';
 import { DEV_YALDAWN_FEED_URL, YALDAWN_FEED_URL } from './data/feed-paths';
 import { createHud } from './hud/hud';
-import {
-  menuGroups,
-  noRecordCard,
-  parsePage,
-  readCard,
-  replayLine,
-  statusCard,
-  tagFact,
-} from './hud/lines';
+import { menuGroups, noRecordCard, parsePage, readCard, statusCard, tagFact } from './hud/lines';
 import { createTags } from './hud/tags';
 import { createRecord, type PageTarget } from './pages/shell';
 import { KNOWN, buildFigure, figureFor, unknownTint, type Figure } from './scene/cast';
@@ -666,20 +659,34 @@ export function mountSky(
     }
     if (!live) {
       hud.setRead(noRecordCard(feed.status));
-      hud.setAsOf(null);
+      hud.setReplay(false);
       hud.setStatus(null);
       return;
     }
     // In a replay each line tells the state as of the replay's time, and the card says so.
     const replay = !day.clock.live && sc !== null;
-    hud.setAsOf(replay ? replayLine(sc.t) : null);
+    hud.setReplay(replay);
     hud.setRead(readCard(live, sc));
     const sealed =
       sc && sc.session.session === live.next_session
         ? sc.arms.reduce((n, a) => n + (a.sealed ? 1 : 0), 0)
         : null;
-    hud.setStatus(statusCard(live, feed.status, stale, wallNow(), sealed, replay));
+    if (live !== nextInfoOf) {
+      nextInfoOf = live;
+      nextInfo = prepare({ live, arms: {}, session: live.next_session, days: [] }).sessionOf(
+        live.next_session,
+      );
+    }
+    const word = sessionWord(nextInfo, wallNow());
+    hud.setStatus(statusCard(live, feed.status, stale, wallNow(), { word, sealed, replay }));
   }
+  /** The times of the feed's newest session, for the status line's word. Made once per live file. */
+  let nextInfoOf: LiveFile | null = null;
+  let nextInfo: SessionInfo | null = null;
+  // The first drag or tap in the scene fades the hint for good.
+  const hintDone = (): void => hud.dismissHint();
+  stage.canvas.addEventListener('pointerdown', hintDone, { once: true });
+  $('.yd-tags').addEventListener('pointerdown', hintDone, { once: true });
   feed.onChange(applyFeed);
   /** The cards follow the clock and the feed's age once a second, while the view is active. */
   let cardTimer: ReturnType<typeof setInterval> | undefined;
@@ -740,6 +747,8 @@ export function mountSky(
   };
   /** A roster change waits while a visit or a document is open, so no plinth moves under it. */
   let rosterLater: string[] | null = null;
+  /** True while the bar is folded aside for a document or a visit. */
+  let barAside = false;
   const day = createDayRun({
     feed,
     now: wallNow,
@@ -805,6 +814,11 @@ export function mountSky(
   stage.start((dt, t) => {
     stepMotion(dt);
     day.step(dt);
+    const aside = docOpen || current !== null;
+    if (aside !== barAside) {
+      barAside = aside;
+      day.setAside(aside);
+    }
     sceneNow = day.scene;
     // A replay can run hours of story time in a second: its cards follow 5 times a second.
     if (!day.clock.live && sceneNow) {

@@ -358,8 +358,16 @@
     transition: opacity 0.3s ease;
   }
 
-  .yd-hud.yd-visiting .yd-hint {
+  /* The hint hides on a visit, where it would cover the dock, and for good after the first drag
+     or tap in the scene. */
+  .yd-hud.yd-visiting .yd-hint,
+  .yd-hud.yd-hint-off .yd-hint,
+  .yd-hud.yd-hint-done .yd-hint {
     opacity: 0;
+  }
+
+  .yd-hud .yd-asof-short {
+    display: none;
   }
 
   /* The card of a visit. It eases in from the side and settles. */
@@ -539,6 +547,14 @@
 
     .yd-hud .yd-asof {
       grid-row: 3;
+    }
+
+    .yd-hud .yd-asof-long {
+      display: none;
+    }
+
+    .yd-hud .yd-asof-short {
+      display: inline;
     }
 
     /* Folded: the first read line beside the menu button. */
