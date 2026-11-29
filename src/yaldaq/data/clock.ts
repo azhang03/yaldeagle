@@ -1,13 +1,14 @@
 // The replay clock. It holds the shown time and moves it with the wall time at a speed.
 // No DOM. readOptions reads the URL only when the page passes it or `location` exists.
+// The clock itself is the shared one in src/lib/clock.ts.
+import { createClock as createBaseClock, type Clock } from '../../lib/clock';
 import { ms } from './format';
 import { LIVE_DELAY_MS } from './model';
 
+export type { Clock, ClockTick } from '../../lib/clock';
+
 export const SPEEDS = [1, 10, 60] as const;
 export type Speed = (typeof SPEEDS)[number];
-
-/** In live mode, a step longer than this (and longer than twice the frame time) is a jump. */
-const LONG_STEP_MS = 5000;
 
 export interface ClockOptions {
   /** The start time, or null for live mode. */
@@ -31,31 +32,6 @@ export function readOptions(search: string = globalThis.location?.search ?? ''):
   return { t: Number.isFinite(t) ? t : null, speed, paused: p.has('paused') };
 }
 
-export interface ClockTick {
-  from: number;
-  to: number;
-  /** The first tick after a seek: set the state at `to` and play no motion. */
-  jumped: boolean;
-}
-
-export interface Clock {
-  readonly t: number;
-  readonly speed: number;
-  readonly playing: boolean;
-  /** True while the clock follows the wall clock. A seek or a speed change ends it. */
-  readonly live: boolean;
-  tick(dt: number): ClockTick;
-  seek(t: number): void;
-  setSpeed(speed: number): void;
-  play(): void;
-  pause(): void;
-  toggle(): void;
-  /** Back to live: LIVE_DELAY_MS behind the wall clock, at 1x. */
-  goLive(): void;
-  /** fn runs after each change of speed, play state, live state, or a seek. */
-  onChange(fn: (clock: Clock) => void): () => void;
-}
-
 /**
  * Makes the clock. `bounds` gives the times the clock can show (the model can grow).
  * In live mode each tick sets t to the wall clock less LIVE_DELAY_MS, kept inside the bounds.
@@ -66,92 +42,5 @@ export function createClock(
   opts: ClockOptions = readOptions(),
   now: () => number = Date.now,
 ): Clock {
-  const clampT = (x: number): number => {
-    const b = bounds();
-    return Math.min(b.end, Math.max(b.start, x));
-  };
-  const listeners = new Set<(clock: Clock) => void>();
-  let t = clampT(opts.t ?? now() - LIVE_DELAY_MS);
-  let speed: number = opts.speed ?? 1;
-  let playing = !opts.paused;
-  let live = opts.t == null && (opts.speed == null || opts.speed === 1);
-  let jumped = true;
-
-  const clock: Clock = {
-    get t() {
-      return t;
-    },
-    get speed() {
-      return speed;
-    },
-    get playing() {
-      return playing;
-    },
-    get live() {
-      return live;
-    },
-    tick(dt) {
-      const from = t;
-      const wasJump = jumped;
-      jumped = false;
-      if (live && playing) {
-        t = clampT(now() - LIVE_DELAY_MS);
-        // A long step (a hidden tab, or a stale feed that caught up) is a jump: the page sets
-        // the state at t and plays no motion for the skipped span.
-        if (!wasJump && t - from > Math.max(LONG_STEP_MS, dt * 2000)) {
-          return { from: t, to: t, jumped: true };
-        }
-      } else if (playing && !wasJump) {
-        t = clampT(t + dt * 1000 * speed);
-        if (t >= bounds().end) {
-          playing = false;
-          emit();
-        }
-      }
-      return { from: wasJump ? t : from, to: t, jumped: wasJump };
-    },
-    seek(x) {
-      t = clampT(x);
-      jumped = true;
-      live = false;
-      emit();
-    },
-    setSpeed(s) {
-      speed = s;
-      live = false;
-      emit();
-    },
-    play() {
-      if (t >= bounds().end) clock.seek(bounds().start);
-      playing = true;
-      emit();
-    },
-    pause() {
-      playing = false;
-      live = false;
-      emit();
-    },
-    toggle() {
-      if (playing) clock.pause();
-      else clock.play();
-    },
-    goLive() {
-      t = clampT(now() - LIVE_DELAY_MS);
-      speed = 1;
-      playing = true;
-      jumped = true;
-      live = true;
-      emit();
-    },
-    onChange(fn) {
-      listeners.add(fn);
-      return () => {
-        listeners.delete(fn);
-      };
-    },
-  };
-  function emit(): void {
-    for (const fn of listeners) fn(clock);
-  }
-  return clock;
+  return createBaseClock(bounds, opts, () => now() - LIVE_DELAY_MS);
 }
