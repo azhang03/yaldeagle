@@ -53,8 +53,12 @@ export interface SkyStage<T> {
   jumpHome(): void;
   /** Flies to a view, then rests there. The orbit and the zoom still work there. */
   flyTo(view: Orbit, seconds?: number): void;
-  /** The free part of the screen. The view centers on it. */
-  setFree(free: Free): void;
+  /**
+   * The free part of the screen. The view centers on it. With a list, the home view frames its
+   * points in the rectangle that shows them largest. A change while at home eases the view
+   * over HOME_EASE_S; only the first fit and a resize are instant.
+   */
+  setFree(free: Free | readonly Free[]): void;
   /** The height that the arrival adds to the camera (below 0: under the clouds). */
   lift: number;
   /** false ignores the pointer (during a lift). */
@@ -96,7 +100,15 @@ const DIST_MIN = 5;
 /** A press and a release further apart than this (px) or longer than TAP_MS are not a tap. */
 const TAP_SLOP = 7;
 const TAP_MS = 600;
-
+/** The home view eases to a new fit over this long (s). */
+const HOME_EASE_S = 0.6;
+/**
+ * The room (px) that a name tag needs beside and above the home points. A narrow screen gives
+ * less (a share of its width), so the scene stays large there.
+ */
+const TAG_SIDE_PX = 52;
+const TAG_SIDE_SHARE = 0.05;
+const TAG_TOP_PX = 30;
 const copyOrbit = (o: Orbit): Orbit => ({ ...o, target: o.target.clone() });
 
 export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
@@ -115,6 +127,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   let height = 1;
   const sizeOut = { width, height };
   let free: Free = { left: 0, top: 0, right: 0, bottom: 0 };
+  /** The rectangles that the home view may use; `free` is the one it chose. */
+  let frees: readonly Free[] = [free];
   const offset = { x: 0, y: 0 };
 
   // The home view fits its points into the free part of the screen.
@@ -165,27 +179,53 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   /** True when the home points fit into the free part at this distance, with a margin. */
   function fits(dist: number): boolean {
     if (!measureFit(dist)) return false;
-    const fw = Math.max(40, width - free.left - free.right) - 20;
-    const fh = Math.max(40, height - free.top - free.bottom) - 16;
+    const side = Math.min(TAG_SIDE_PX, width * TAG_SIDE_SHARE);
+    const fw = Math.max(40, width - free.left - free.right) - 2 * side;
+    const fh = Math.max(40, height - free.top - free.bottom) - TAG_TOP_PX - 16;
     return fitBox.x1 - fitBox.x0 <= fw && fitBox.y1 - fitBox.y0 <= fh;
+  }
+  /** The smallest distance at which the home points fit into `free`. */
+  function fitDist(): number {
+    let lo = 6;
+    let hi = 80;
+    if (!homePoints.length) return 22;
+    for (let k = 0; k < 24; k++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
   }
   function fitHome(): void {
     homeView.el = tall() ? 0.45 : 0.24;
-    let lo = 6;
-    let hi = 80;
-    if (!homePoints.length) hi = 22;
-    else
-      for (let k = 0; k < 24; k++) {
-        const mid = (lo + hi) / 2;
-        if (fits(mid)) hi = mid;
-        else lo = mid;
+    // The rectangle that shows the scene largest is the one with the nearest fit.
+    let best = frees[0] ?? free;
+    let bestDist = Infinity;
+    for (const f of frees) {
+      free = f;
+      const d = fitDist();
+      if (d < bestDist - 0.01) {
+        bestDist = d;
+        best = f;
       }
+    }
+    free = best;
+    const hi = bestDist === Infinity ? 22 : bestDist;
     homeView.dist = hi;
     homeShift.x = (free.right - free.left) / 2;
     homeShift.y = (free.bottom - free.top) / 2;
     if (!homePoints.length || !measureFit(hi)) return;
     homeShift.x += (fitBox.x0 + fitBox.x1) / 2;
     homeShift.y += fitBox.y1 - (height - free.top - free.bottom) / 2 + 8;
+  }
+  /**
+   * At home, a new fit eases in. Once the visitor turned or zoomed the camera, it stays where
+   * the visitor left it until the next goHome or jumpHome.
+   */
+  function settleHome(): void {
+    if (!atHome || moved || (flight && flight.to === homeView)) return;
+    if (flight) return;
+    flyTo(homeView, HOME_EASE_S, true);
   }
 
   function placeOn(
@@ -206,6 +246,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
 
   let flight: Flight | null = null;
   let atHome = true;
+  /** The visitor turned or zoomed the camera since it last went home. */
+  let moved = false;
   let lastInput = -1e9;
   let clock = 0;
   const stage: SkyStage<T> = {
@@ -226,15 +268,18 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       homeTarget.copy(target);
       homePoints = points;
       fitHome();
+      settleHome();
     },
     home: () => homeView,
     goHome(seconds = 1.1) {
       atHome = true;
+      moved = false;
       flyTo(homeView, seconds, true);
     },
     jumpHome() {
       flight = null;
       atHome = true;
+      moved = false;
       cam.target.copy(homeView.target);
       cam.az = homeView.az;
       cam.el = homeView.el;
@@ -247,8 +292,9 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       flyTo(view, seconds, false);
     },
     setFree(f) {
-      free = f;
+      frees = Array.isArray(f) ? (f as readonly Free[]) : [f as Free];
       fitHome();
+      settleHome();
     },
     setInput(on) {
       inputOn = on;
@@ -328,7 +374,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     // shift eases.
     const wantX = atHome ? homeShift.x : (free.right - free.left) / 2;
     const wantY = atHome ? homeShift.y : (free.bottom - free.top) / 2;
-    const k = 1 - Math.exp(-dt * 8);
+    const k = 1 - Math.exp(-dt * 5);
     offset.x += (wantX - offset.x) * k;
     offset.y += (wantY - offset.y) * k;
 
@@ -422,6 +468,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   };
   function input(): void {
     lastInput = clock;
+    moved = true;
     // A drag or a zoom ends a flight where it is.
     flight = null;
   }

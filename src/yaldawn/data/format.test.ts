@@ -9,6 +9,7 @@ import {
   fmtETDay,
   fmtFracBp,
   fmtPct,
+  fmtPrice,
   fmtSession,
   fmtShare,
   fmtT,
@@ -134,5 +135,26 @@ describe('rounding and values that are not finite', () => {
       expect(fmtETDay(x)).toBe(DASH);
       expect(fmtAge(x)).toBe(DASH);
     }
+  });
+});
+
+describe('thousands and prices', () => {
+  it('groups thousands in bp and money', () => {
+    expect(fmtBp(1035.12)).toBe('+1,035.1 bp');
+    expect(fmtBp(-12345.678, 2)).toBe(`${MINUS}12,345.68 bp`);
+    expect(fmtFracBp(0.1035)).toBe('+1,035.0 bp');
+    expect(fmtUsd(1010.17)).toBe('$1,010.17');
+    expect(fmtUsd(-1234567.891, { signed: true })).toBe(`${MINUS}$1,234,567.89`);
+  });
+
+  it('writes a price with the feed digits less the trailing zeros', () => {
+    expect(fmtPrice(233.42)).toBe('$233.42');
+    expect(fmtPrice(233.4)).toBe('$233.40');
+    expect(fmtPrice(12.3456)).toBe('$12.3456');
+    expect(fmtPrice(12.345)).toBe('$12.345');
+    expect(fmtPrice(1233.5)).toBe('$1,233.50');
+    expect(fmtPrice(100)).toBe('$100.00');
+    expect(fmtPrice(null)).toBe(DASH);
+    expect(fmtPrice(NaN)).toBe(DASH);
   });
 });

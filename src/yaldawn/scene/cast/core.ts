@@ -572,7 +572,9 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
       s.o = opts ?? NO_OPTS;
       s.t = 0;
       s.dur = s.def.start?.(s.o) ?? s.def.dur;
-      s.on = true;
+      // `instant`: the act's end state at once, with no motion (a jump of the clock).
+      if (s.o.instant === true) s.def.end?.(s.o);
+      else s.on = true;
     },
     dispose() {
       for (const s of slots) stop(s);

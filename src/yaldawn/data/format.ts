@@ -29,9 +29,9 @@ function signed(x: number, digits: number, plus: boolean, group = false): string
   return (x < 0 ? MINUS : plus ? '+' : '') + text;
 }
 
-/** A value in bp: "+67.0 bp", "−25.5 bp". */
+/** A value in bp: "+67.0 bp", "−25.5 bp", "+1,035.1 bp". */
 export function fmtBp(bp: number | null, digits = 1): string {
-  return shown(bp) ? `${signed(bp, digits, true)} bp` : DASH;
+  return shown(bp) ? `${signed(bp, digits, true, true)} bp` : DASH;
 }
 
 /** A fraction return in bp: 0.0067 is "+67.0 bp". */
@@ -55,6 +55,11 @@ export function fmtUsd(x: number | null, opts: { digits?: number; signed?: boole
   const text = signed(x, opts.digits ?? 2, opts.signed ?? false, true);
   const sign = text.startsWith(MINUS) || text.startsWith('+') ? text.slice(0, 1) : '';
   return `${sign}$${text.slice(sign.length)}`;
+}
+
+/** A price of a fill or a mark, with the feed's 4 digits less the trailing zeros, but at least 2: "$233.42", "$12.3456". */
+export function fmtPrice(x: number | null): string {
+  return fmtUsd(x, { digits: 4 }).replace(/(\.\d{2}\d*?)0+$/, '$1');
 }
 
 /** A t: "−1.77", "0.70". */

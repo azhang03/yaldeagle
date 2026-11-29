@@ -10,6 +10,9 @@ import {
   LEAD_S,
   momentsOf,
   storyOf,
+  PUSH_GAP_CEIL_S,
+  PUSH_GAP_FLOOR_S,
+  PUSH_TO_DEADLINE_CEIL_S,
   TAIL_MS,
   type Moment,
   type SlotMoment,
@@ -191,12 +194,45 @@ describe('storyOf', () => {
   });
 
   it('holds each gap between the floor and the ceiling', () => {
-    // The night: 14 h 50 min to the deadline gets the ceiling.
-    expect(sOf('2026-07-01T13:00:00Z') - sOf('2026-06-30T22:10:00Z')).toBeCloseTo(GAP_CEIL_S);
+    // The night: 14 h 50 min from the pushes to the deadline gets the push-to-deadline ceiling.
+    expect(sOf('2026-07-01T13:00:00Z') - sOf('2026-06-30T22:10:00Z')).toBeCloseTo(
+      PUSH_TO_DEADLINE_CEIL_S,
+    );
     // 1 h from the open to 10:30 gets the rate: 3 s.
     expect(sOf('2026-07-01T14:30:00Z') - sOf('2026-07-01T13:30:00Z')).toBeCloseTo(3);
     // 8 min from 15:50 to 15:58 gets the floor.
     expect(sOf('2026-07-01T19:58:00Z') - sOf('2026-07-01T19:50:00Z')).toBeCloseTo(GAP_FLOOR_S);
+    // 3 h 30 min from 10:30 to 14:00 gets the ceiling.
+    expect(sOf('2026-07-01T18:00:00Z') - sOf('2026-07-01T14:30:00Z')).toBeCloseTo(GAP_CEIL_S);
+  });
+
+  it('gives the pushes of the evening shorter gaps', () => {
+    const t = ms('2026-07-05T22:00:00Z');
+    const push = (at: number, arm: string): Moment => ({
+      kind: 'push',
+      at,
+      arm,
+      decision_arm: arm,
+      on_time: true,
+      late: false,
+    });
+    const evening: Moment[] = [
+      push(t, 'A'),
+      push(t + 60e3, 'B'), // 1 min: the push floor
+      push(t + 3600e3, 'C'), // 59 min: the push ceiling
+      { kind: 'deadline', at: ms('2026-07-06T13:00:00Z') }, // 14 h: the push-to-deadline ceiling
+      { kind: 'open', at: ms('2026-07-06T13:30:00Z'), half_day: false }, // 30 min: the floor
+    ];
+    const s = storyOf(evening);
+    const gaps = evening.slice(1).map((m, i) => s.toStory(m.at) - s.toStory(evening[i]?.at ?? 0));
+    expect(gaps[0]).toBeCloseTo(PUSH_GAP_FLOOR_S);
+    expect(gaps[1]).toBeCloseTo(PUSH_GAP_CEIL_S);
+    expect(gaps[2]).toBeCloseTo(PUSH_TO_DEADLINE_CEIL_S);
+    expect(gaps[3]).toBeCloseTo(GAP_FLOOR_S);
+    expect(s.toStory(t)).toBe(LEAD_S);
+    // A push one minute before the deadline gets the push floor.
+    const late = storyOf([push(t, 'A'), { kind: 'deadline', at: t + 60e3 }]);
+    expect(late.toStory(t + 60e3) - late.toStory(t)).toBeCloseTo(PUSH_GAP_FLOOR_S);
   });
 
   it('gives one mark for each moment, and one beat for moments at one time', () => {

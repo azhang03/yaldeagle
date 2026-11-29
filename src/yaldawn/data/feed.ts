@@ -24,7 +24,10 @@ import {
 } from './contract';
 import { YALDAWN_PATH, YALDAWN_PREFIX } from './feed-paths';
 
-/** `empty`: the store has no live.json. `offline`: the last poll failed; the files stay. */
+/**
+ * `empty`: the store has no live.json. `offline`: the last poll failed; the files in memory
+ * stay. `offline` with `live === null` means the poll failed and nothing is in memory.
+ */
 export type FeedStatus = 'connecting' | 'empty' | 'ok' | 'offline';
 
 /** The files in memory. The maps are live views: they change as files load. */
@@ -51,7 +54,13 @@ export interface Feed {
   stop(): void;
   /** One poll now. Resolves when the poll and the loads it starts end. */
   refresh(): Promise<void>;
-  /** Each loader resolves to the file, or null when the store does not have it. */
+  /**
+   * Each loader resolves to the file, or to null when the store has no file (204), the file
+   * fails its guard, or the key does not fit the store's paths. When the request fails (a
+   * network error, or an answer other than 200 or 204), it resolves to the copy in memory, and
+   * rejects with an Error when there is none. A rejected load is not kept: the next call tries
+   * again.
+   */
   arm(name: string): Promise<ArmFile | null>;
   day(session: string): Promise<DayFile | null>;
   trades(month: string): Promise<TradesFile | null>;
@@ -158,8 +167,9 @@ export function createFeed(
   /**
    * Gets one file. With no `force`, a file in memory (or a key that answered 204) gives its
    * answer with no request. A request that is under way serves each call for its file. A failed
-   * request keeps the file in memory. A request that started before a new build loads again,
-   * so an old answer never lands after the build.
+   * request gives the file in memory, and rejects when there is none; it is not kept, so the
+   * next call tries again. A request that started before a new build loads again, so an old
+   * answer never lands after the build.
    */
   function load<T extends FileHead>(k: Kind<T>, key: string, force = false): Promise<T | null> {
     const pending = k.pending.get(key);
@@ -176,7 +186,10 @@ export function createFeed(
       k.pending.delete(key);
       if (gen !== generation) return load(k, key, true);
       const old = k.files.get(key) ?? null;
-      if (g.kind === 'error') return old;
+      if (g.kind === 'error') {
+        if (old) return old;
+        throw new Error(`The feed file ${path} could not be loaded.`);
+      }
       if (g.kind === 'file' && k.accept(g.data, key)) {
         const file = g.data;
         k.absent.delete(key);
@@ -203,6 +216,9 @@ export function createFeed(
     }
   }
 
+  /** A load that the poll starts. A failure leaves the file as it is and does not fail the poll. */
+  const quiet = (p: Promise<unknown>): Promise<unknown> => p.catch(() => null);
+
   async function poll(): Promise<void> {
     const g = await get('live.json');
     if (g.kind === 'error') {
@@ -226,7 +242,7 @@ export function createFeed(
     }
     if (!fresh) {
       // Same build: only the arm files that did not load yet.
-      await Promise.all([...names].map((a) => load(arms, a)));
+      await Promise.all([...names].map((a) => quiet(load(arms, a))));
       return;
     }
     changed();
@@ -244,7 +260,7 @@ export function createFeed(
       jobs.push(load(trades, newestMonth, true));
     }
     for (const [s, d] of days.files) if (!d.complete) jobs.push(load(days, s, true));
-    await Promise.all(jobs);
+    await Promise.all(jobs.map(quiet));
   }
 
   function refresh(): Promise<void> {

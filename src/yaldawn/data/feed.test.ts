@@ -87,13 +87,15 @@ describe('createFeed', () => {
     expect(feed.status).toBe('ok');
   });
 
-  it('shows offline on a first poll that fails', async () => {
+  it('shows offline with no live file on a first poll that fails', async () => {
     const f = counted();
     f.fail.on = true;
     const feed = feedOn(f);
     await feed.refresh();
+    // How a page tells "the poll failed with nothing in memory".
     expect(feed.status).toBe('offline');
     expect(feed.live).toBeNull();
+    expect(feed.files.arms.size).toBe(0);
   });
 
   it('takes a live.json that fails its guard as missing', async () => {
@@ -231,18 +233,31 @@ describe('createFeed', () => {
     expect(f.calls.size).toBe(0);
   });
 
-  it('keeps a loaded file when a load fails, and gives null with no file', async () => {
+  it('keeps a loaded file when a load fails, and rejects with no file', async () => {
     const f = counted();
     const feed = feedOn(f);
     await feed.refresh();
-    await feed.health();
+    const health = await feed.health();
     f.fail.on = true;
     newBuild(f.files, []);
-    expect(await feed.trades(MONTH)).toBeNull();
+    await expect(feed.trades(MONTH)).rejects.toThrow(Error);
+    await expect(feed.day(S2)).rejects.toThrow(Error);
+    expect(await feed.health()).toBe(health);
     f.fail.on = false;
+    // The failure is not kept: the next call tries again.
     expect((await feed.trades(MONTH))?.month).toBe(MONTH);
     expect(f.calls.get(`trades/${MONTH}.json`)).toBe(2);
-    expect(feed.files.health).not.toBeNull();
+    expect(feed.files.health).toBe(health);
+  });
+
+  it('gives one rejection to each call that shares a failed request', async () => {
+    const f = counted();
+    f.fail.on = true;
+    const feed = feedOn(f);
+    const [a, b] = await Promise.allSettled([feed.review(S2), feed.review(S2)]);
+    expect(a.status).toBe('rejected');
+    expect(b.status).toBe('rejected');
+    expect(f.calls.get(`reviews/${S2}.json`)).toBe(1);
   });
 
   it('tells the listeners of a file that loads on demand', async () => {
@@ -283,9 +298,36 @@ describe('createFeed', () => {
     await feed.refresh();
     expect(feed.status).toBe('offline');
     expect(feed.files.arms.size).toBe(3);
-    expect(await feed.trades(MONTH)).toBeNull();
+    await expect(feed.trades(MONTH)).rejects.toThrow(Error);
+    expect(await feed.day(S1)).toBe(feed.files.days.get(S1));
     broken = false;
     expect((await feed.trades(MONTH))?.month).toBe(MONTH);
+  });
+
+  it('loads the roster and reloads after a build with no unhandled failure', async () => {
+    const f = counted();
+    const inner = f.fetch;
+    let down = ['arms/R20.json'];
+    const partial = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      down.some((p) => String(input).endsWith(p))
+        ? new Response('fault', { status: 503 })
+        : inner(input, init)) as typeof fetch;
+    const feed = createFeed(BASE, { fetch: partial, pollMs: 3600e3 });
+    await feed.refresh();
+    expect(feed.status).toBe('ok');
+    expect([...feed.files.arms.keys()].sort()).toEqual(['A-owl', 'R']);
+    await feed.compare();
+    await feed.day(S3);
+    down = ['arms/R.json', 'arms/R20.json', 'compare.json', `days/${S3}.json`];
+    newBuild(f.files, ['arms/R.json', 'compare.json']);
+    await feed.refresh();
+    expect(feed.status).toBe('ok');
+    expect(feed.files.arms.get('R')?.built_at).toBe(BUILT_AT);
+    expect(feed.files.compare?.built_at).toBe(BUILT_AT);
+    expect(feed.files.days.has(S3)).toBe(true);
+    await expect(feed.arm('R20')).rejects.toThrow(Error);
+    down = [];
+    expect((await feed.arm('R20'))?.arm).toBe('R20');
   });
 
   it('takes a body that is not JSON as a missing file', async () => {

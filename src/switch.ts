@@ -24,10 +24,12 @@ interface View {
   inVisit(): boolean;
 }
 
-/** The sky also plays the camera's part of the lift. */
+/** The sky also plays the camera's part of the lift, and gives the color of its mist. */
 interface SkyView extends View {
   arrive(seconds: number): void;
   depart(seconds: number): void;
+  /** The color of the inside of a cloud now (CSS hex). The cloud layer's top takes it. */
+  mist?(): string;
 }
 
 const LABEL: Readonly<Record<ViewName, string>> = {
@@ -179,7 +181,12 @@ export function startSwitch(): void {
         slab.textContent = LABEL[view];
         slab.style.height = `${slabHeight(h)}px`;
       }
-      if (viaClouds) clouds?.size(innerWidth, h, cloudHeight(h));
+      if (viaClouds) {
+        // The sky's light follows the clock: the top of the layer takes its mist color now.
+        const mist = sky?.mist?.();
+        if (mist) clouds?.setMist(mist);
+        clouds?.size(innerWidth, h, cloudHeight(h));
+      }
       slab.hidden = !viaSlab;
       if (clouds) clouds.canvas.hidden = !viaClouds;
       place(moving, shaftFrame(0, from, view, h));

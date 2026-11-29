@@ -14,13 +14,17 @@ function alone(host: HTMLElement): void {
 }
 
 // Dev only: ?badges shows all 16 staff badges of the YALDAQ firm. ?cast shows each figure of the
-// YALDAWN sky with buttons for its acts.
+// YALDAWN sky with buttons for its acts. ?pages lists each document of the record (with its own
+// options ?open= and ?stale).
 if (import.meta.env.DEV && firmHost && params.has('badges')) {
   alone(firmHost);
   void import('./yaldaq/badge/gallery').then((m) => m.mountGallery(firmHost));
 } else if (import.meta.env.DEV && skyHost && params.has('cast')) {
   alone(skyHost);
   void import('./yaldawn/scene/cast/gallery').then((m) => m.mountCastGallery(skyHost));
+} else if (import.meta.env.DEV && skyHost && params.has('pages')) {
+  alone(skyHost);
+  void import('./yaldawn/pages/gallery').then((m) => m.mountPagesGallery(skyHost));
 } else {
   startSwitch();
 }

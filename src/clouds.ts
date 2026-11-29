@@ -5,9 +5,10 @@
 // cloud below it shows its lit top, and a near cloud moves faster than a far one. In the middle of
 // the layer the mist closes in, so for a moment the screen is all mist. The mist at the top of the
 // layer has the color of the inside of the sky's cloud floor, where the sky's camera waits until it
-// comes out above the clouds.
+// comes out above the clouds. The sky's light changes by the clock, so the switch passes the
+// sky's mist color at the start of each lift (setMist).
 
-/** The color of the inside of a cloud in the sky at dawn (`mist` in yaldawn/scene/light.ts). */
+/** The color of the inside of a cloud in the sky at dawn (`mist` in yaldawn/scene/light.ts): the default. */
 export const MIST = '#fff3ea';
 /** The mist low in the layer: a cool white, a little darker than Nick's white room, so the body of
  * the cloud shows on the room as the layer comes down. */
@@ -79,23 +80,26 @@ const FILL = 5;
 // they take the low sun of the dawn: bright tops, peach light on the left (the sun's side), and a
 // rose shade under them.
 const COOL = ['#e6ebf3', '#ffffff', '#bdc7de', '#f7f9fc', '#d5dcea', FOOT].map(rgb);
-const WARM = ['#fbe6da', '#fffdf9', '#e3b9b0', '#ffd5b6', '#efcdc1', MIST].map(rgb);
+/** The warm faces; the last one (the front of an edge row) is the mist, set by paletteFor. */
+const WARM = ['#fbe6da', '#fffdf9', '#e3b9b0', '#ffd5b6', '#efcdc1'].map(rgb);
 const WARM_LEVELS = 8;
 const FOG_LEVELS = 16;
 
-/** PALETTE[warm][face][fog]: each color made once, so a frame makes no strings. */
-const PALETTE: readonly (readonly (readonly string[])[])[] = Array.from(
-  { length: WARM_LEVELS },
-  (_, w) => {
+type Palette = readonly (readonly (readonly string[])[])[];
+/** PALETTE[warm][face][fog] for a mist color: each color made once, so a frame makes no strings. */
+function paletteFor(mistHex: string): Palette {
+  const top = rgb(mistHex);
+  const warm = [...WARM, top];
+  return Array.from({ length: WARM_LEVELS }, (_, w) => {
     const k = w / (WARM_LEVELS - 1);
     // The mist behind a cloud: cool white low in the layer, the sky's mist high in it.
-    const mist = mix(rgb(FOOT), rgb(MIST), k);
+    const mist = mix(rgb(FOOT), top, k);
     return COOL.map((cool, face) => {
-      const base = mix(cool, WARM[face] ?? cool, k);
+      const base = mix(cool, warm[face] ?? cool, k);
       return Array.from({ length: FOG_LEVELS }, (_, f) => css(mix(base, mist, f / FOG_LEVELS)));
     });
-  },
-);
+  });
+}
 
 /** The warmth of a cloud from its height in the layer (0 at the foot, 1 at the top). */
 const warmAt = (yf: number): number => Math.min(1, Math.max(0, (yf - 0.35) / 0.4));
@@ -205,6 +209,8 @@ export interface CloudLayer {
   size(w: number, h: number, layerH: number): void;
   /** Draws the layer with its top edge at `top` px from the top of the screen. */
   draw(top: number): void;
+  /** The color of the mist at the top of the layer (CSS hex). Set it before size() at a lift. */
+  setMist(hex: string): void;
 }
 
 export function createCloudLayer(): CloudLayer {
@@ -227,6 +233,8 @@ export function createCloudLayer(): CloudLayer {
   /** The height of the soft edge where the mist fades into the sky's view above the layer. */
   let featherH = 0;
   let blank = true;
+  let mist = MIST;
+  let palette = paletteFor(MIST);
 
   /** A row of blocky cloud along an edge of the layer, at the plane of the edges. */
   function edgeRow(r: () => number, unit: number, up: boolean, warm: number): Cloud {
@@ -285,15 +293,15 @@ export function createCloudLayer(): CloudLayer {
 
     // The mist of the layer, from its top edge down: the sky's mist, then the cool white foot.
     mistFill = ctx.createLinearGradient(0, 0, 0, L);
-    mistFill.addColorStop(0, MIST);
-    mistFill.addColorStop(0.25, MIST);
+    mistFill.addColorStop(0, mist);
+    mistFill.addColorStop(0.25, mist);
     mistFill.addColorStop(0.65, FOOT);
     mistFill.addColorStop(1, FOOT);
     featherH = 0.25 * H;
     feather = ctx.createLinearGradient(0, -featherH, 0, 0);
-    const m = rgb(MIST);
+    const m = rgb(mist);
     feather.addColorStop(0, `rgba(${m[0]},${m[1]},${m[2]},0)`);
-    feather.addColorStop(1, MIST);
+    feather.addColorStop(1, mist);
   }
 
   // The eye and the screen of the frame being drawn.
@@ -351,7 +359,7 @@ export function createCloudLayer(): CloudLayer {
   }
 
   function drawCloud(c: Cloud, fog: number): void {
-    const colors = PALETTE[c.warm]!;
+    const colors = palette[c.warm]!;
     // Boxes farther from the eye's height first, so a block on a base hides the base's top.
     const order = eye > (c.top + c.bottom) / 2 ? c.boxes : c.down;
     for (const b of order) sides(b, c, colors, fog);
@@ -380,6 +388,12 @@ export function createCloudLayer(): CloudLayer {
       L = layerH;
       build();
       blank = false;
+    },
+    setMist(hex) {
+      if (hex === mist || !/^#[0-9a-f]{6}$/i.test(hex)) return;
+      mist = hex;
+      palette = paletteFor(hex);
+      if (W > 0) build();
     },
     draw(top) {
       // Off the screen, with its soft edge and the blocks that reach past it.

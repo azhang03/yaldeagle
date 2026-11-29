@@ -1,0 +1,1878 @@
+/* The record: the documents over the YALDAWN scene. Each rule is under #yaldawn .yd-record and each class
+   starts with yd-. The look follows the pantheon mockup: white marble with a gold Greek key for
+   the stele, papyrus between two wooden rollers for the scroll, and a bronze frame for the
+   tablet. Serif caps for titles, a clean sans with tabular figures for each number. */
+
+#yaldawn .yd-record {
+  --yd-marble: #f8f4ec;
+  --yd-vein: rgba(150, 140, 160, 0.12);
+  --yd-ink: #2f2730;
+  --yd-soft: #6d6370;
+  --yd-line: #e3d9c6;
+  --yd-gold: #c99a33;
+  --yd-gold-ink: #8a6420;
+  --yd-carve: #7a3f63;
+  --yd-blue: #3f6e9e;
+  --yd-pos: #3f7d4f;
+  --yd-neg: #b4452f;
+  --yd-papyrus-ink: #3a2c1c;
+  --yd-serif: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --yd-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --yd-meander: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'%3E%3Cpath d='M0 11h10V3H4v5h3V6' fill='none' stroke='%23c99a33' stroke-width='1.6'/%3E%3Cpath d='M12 11h10V3h-6v5h3V6' fill='none' stroke='%23c99a33' stroke-width='1.6'/%3E%3Cpath d='M10 11h2' stroke='%23c99a33' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------------ the layer and the frames */
+
+#yaldawn .yd-record {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  color: var(--yd-ink);
+  font: 14px/1.45 var(--yd-sans);
+  -webkit-text-size-adjust: 100%;
+}
+#yaldawn .yd-record *,
+#yaldawn .yd-record *::before,
+#yaldawn .yd-record *::after {
+  box-sizing: border-box;
+}
+#yaldawn .yd-record .yd-doc {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  outline: none;
+}
+#yaldawn .yd-record .yd-doc-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+#yaldawn .yd-record .yd-doc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#yaldawn .yd-record .yd-doc-content {
+  padding: 4px 20px 8px;
+}
+/* A document under the one on top hides once the top one has opened, so no part of it (its
+   close button) peeks out beside the top one. Back shows it again. */
+#yaldawn .yd-record .yd-doc.yd-rest {
+  visibility: hidden;
+}
+/* Before its motion starts, a new frame takes its place unseen; until the motion ends, its
+   content does not scroll, so no scroll bar shows before the frame. */
+#yaldawn .yd-record .yd-doc.yd-opening {
+  visibility: hidden;
+}
+#yaldawn .yd-record .yd-opening .yd-doc-scroll,
+#yaldawn .yd-record .yd-moving .yd-doc-scroll {
+  overflow-y: hidden;
+}
+#yaldawn .yd-record .yd-moving,
+#yaldawn .yd-record .yd-moving .yd-roller-bottom {
+  will-change: transform, opacity;
+}
+#yaldawn .yd-record .yd-moving.yd-scroll .yd-doc-body {
+  will-change: clip-path;
+}
+
+/* The header: back, the kicker and the title, close. It stays in view over the scroll. */
+#yaldawn .yd-record .yd-doc-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 14px 10px;
+  border-bottom: 1px solid var(--yd-line);
+}
+#yaldawn .yd-record .yd-doc-titles {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+#yaldawn .yd-record .yd-doc-kicker {
+  color: var(--yd-soft);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+#yaldawn .yd-record .yd-doc-title {
+  margin: 3px 0 0;
+  color: var(--yd-carve);
+  font: 700 23px/1.15 var(--yd-serif);
+  letter-spacing: 0.05em;
+  /* Carved: a light edge under the letters and a shade over them. */
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9),
+    0 -1px 0 rgba(70, 40, 50, 0.18);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+#yaldawn .yd-record .yd-close,
+#yaldawn .yd-record .yd-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid #ddd2bd;
+  border-radius: 18px;
+  background: #fffdf8;
+  color: var(--yd-ink);
+  font: 600 13px var(--yd-sans);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    transform 0.1s ease,
+    box-shadow 0.15s ease;
+}
+#yaldawn .yd-record .yd-close {
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+#yaldawn .yd-record .yd-back > span:first-child {
+  font-size: 22px;
+  line-height: 1;
+  margin-top: -2px;
+}
+#yaldawn .yd-record .yd-close:hover,
+#yaldawn .yd-record .yd-back:hover {
+  background: #fff3d6;
+  box-shadow: 0 2px 6px rgba(80, 50, 30, 0.15);
+}
+#yaldawn .yd-record .yd-close:active,
+#yaldawn .yd-record .yd-back:active {
+  transform: scale(0.94);
+}
+
+/* The stele: white marble with a gold Greek key at the top and the bottom. */
+#yaldawn .yd-record .yd-stele {
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: 420px;
+  border: 1px solid #e3dccd;
+  border-radius: 8px 8px 4px 4px;
+  background:
+    var(--yd-meander) top left / 24px 12px repeat-x,
+    var(--yd-meander) bottom left / 24px 12px repeat-x,
+    linear-gradient(115deg, transparent 40%, var(--yd-vein) 42%, transparent 46%),
+    linear-gradient(160deg, transparent 62%, var(--yd-vein) 64%, transparent 67%),
+    var(--yd-marble);
+  box-shadow:
+    0 10px 30px rgba(80, 50, 70, 0.22),
+    inset 0 -4px 0 #e8e0d0,
+    inset 0 0 0 5px rgba(255, 255, 255, 0.35);
+  padding-bottom: 12px;
+}
+#yaldawn .yd-record .yd-stele .yd-doc-head {
+  padding-top: 24px;
+}
+
+/* The scroll: papyrus between two wooden rollers. The lower roller travels when it unrolls. */
+#yaldawn .yd-record .yd-scroll {
+  top: 8px;
+  /* The rollers run 18 px past the sheet on each side (the knobs too): keep them in view. */
+  right: 32px;
+  bottom: 8px;
+  width: min(700px, calc(100vw - 360px));
+  color: var(--yd-papyrus-ink);
+}
+#yaldawn .yd-record .yd-scroll .yd-doc-body {
+  position: absolute;
+  top: 11px;
+  right: 0;
+  bottom: 11px;
+  left: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(140, 100, 40, 0.05) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(0deg, rgba(140, 100, 40, 0.04) 0 1px, transparent 1px 7px),
+    linear-gradient(
+      90deg,
+      rgba(120, 80, 30, 0.12),
+      transparent 4%,
+      transparent 96%,
+      rgba(120, 80, 30, 0.12)
+    ),
+    linear-gradient(#f6e6c0, #efdcb0);
+  box-shadow: 0 16px 44px rgba(40, 20, 30, 0.32);
+}
+#yaldawn .yd-record .yd-scroll .yd-doc-head {
+  padding-top: 24px;
+  border-bottom-color: rgba(120, 80, 30, 0.25);
+}
+#yaldawn .yd-record .yd-scroll .yd-doc-title {
+  color: #6a3a1c;
+  text-shadow: none;
+}
+#yaldawn .yd-record .yd-scroll .yd-doc-kicker {
+  color: #8a6a44;
+}
+#yaldawn .yd-record .yd-scroll .yd-close,
+#yaldawn .yd-record .yd-scroll .yd-back {
+  border-color: rgba(120, 80, 30, 0.3);
+  background: #fbf1d8;
+}
+#yaldawn .yd-record .yd-scroll .yd-doc-scroll {
+  padding-bottom: 14px;
+}
+#yaldawn .yd-record .yd-roller {
+  position: absolute;
+  z-index: 2;
+  right: -10px;
+  left: -10px;
+  height: 22px;
+  border-radius: 11px;
+  background:
+    linear-gradient(
+      rgba(255, 230, 190, 0.35),
+      transparent 35%,
+      transparent 65%,
+      rgba(0, 0, 0, 0.25)
+    ),
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(60, 35, 15, 0.25) 46px 48px),
+    linear-gradient(#b0804f, #7a5230 55%, #5e3d22);
+  box-shadow: 0 3px 8px rgba(40, 20, 10, 0.35);
+}
+/* The knobs at the two ends of each roller. */
+#yaldawn .yd-record .yd-roller::before,
+#yaldawn .yd-record .yd-roller::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  width: 16px;
+  height: 28px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #6e4a2a, #c99a5a 45%, #6e4a2a);
+  box-shadow: 0 2px 4px rgba(40, 20, 10, 0.35);
+}
+#yaldawn .yd-record .yd-roller::before {
+  left: -8px;
+}
+#yaldawn .yd-record .yd-roller::after {
+  right: -8px;
+}
+#yaldawn .yd-record .yd-roller-top {
+  top: 0;
+}
+#yaldawn .yd-record .yd-roller-bottom {
+  bottom: 0;
+}
+
+/* The tablet: a wide bronze frame with a rivet at each corner, for tables and charts. */
+#yaldawn .yd-record .yd-tablet {
+  top: 22px;
+  right: 0;
+  bottom: 22px;
+  left: 0;
+  width: min(1120px, calc(100vw - 48px));
+  margin: 0 auto;
+  padding: 11px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 12px 12px, #f3d9a0 0 2px, #6e4620 3px, transparent 4px),
+    radial-gradient(circle at calc(100% - 12px) 12px, #f3d9a0 0 2px, #6e4620 3px, transparent 4px),
+    radial-gradient(circle at 12px calc(100% - 12px), #f3d9a0 0 2px, #6e4620 3px, transparent 4px),
+    radial-gradient(
+      circle at calc(100% - 12px) calc(100% - 12px),
+      #f3d9a0 0 2px,
+      #6e4620 3px,
+      transparent 4px
+    ),
+    linear-gradient(135deg, #c79456, #8a5a2b 30%, #b88446 55%, #7a4e24 80%, #a87a40);
+  box-shadow:
+    0 14px 40px rgba(40, 20, 30, 0.35),
+    inset 0 1px 0 rgba(255, 230, 180, 0.6),
+    inset 0 -2px 0 rgba(60, 30, 10, 0.4);
+}
+#yaldawn .yd-record .yd-tablet .yd-doc-body {
+  border-radius: 4px;
+  background: #fbf8f1;
+  box-shadow:
+    inset 0 0 0 1px rgba(90, 55, 20, 0.45),
+    inset 0 2px 8px rgba(60, 30, 10, 0.18);
+  overflow: hidden;
+}
+#yaldawn .yd-record .yd-tablet .yd-doc-head {
+  padding-top: 14px;
+}
+#yaldawn .yd-record .yd-tablet .yd-doc-content {
+  padding: 6px 24px 8px;
+}
+
+/* A phone: each document is a full-screen sheet with its own scroll. */
+@media (max-width: 699px) {
+  #yaldawn .yd-record .yd-stele,
+  #yaldawn .yd-record .yd-scroll,
+  #yaldawn .yd-record .yd-tablet {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    margin: 0;
+    border-radius: 0;
+  }
+  #yaldawn .yd-record .yd-stele {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    border: 0;
+  }
+  #yaldawn .yd-record .yd-tablet {
+    padding: 5px;
+  }
+  #yaldawn .yd-record .yd-roller {
+    right: 0;
+    left: 0;
+    height: 16px;
+    border-radius: 0;
+  }
+  #yaldawn .yd-record .yd-roller::before,
+  #yaldawn .yd-record .yd-roller::after {
+    display: none;
+  }
+  #yaldawn .yd-record .yd-scroll .yd-doc-body {
+    top: 8px;
+    bottom: 8px;
+  }
+  #yaldawn .yd-record .yd-doc-head {
+    padding: max(16px, env(safe-area-inset-top)) 10px 8px;
+  }
+  #yaldawn .yd-record .yd-stele .yd-doc-head,
+  #yaldawn .yd-record .yd-scroll .yd-doc-head {
+    padding-top: max(18px, env(safe-area-inset-top));
+  }
+  #yaldawn .yd-record .yd-tablet .yd-doc-head {
+    padding-top: max(10px, env(safe-area-inset-top));
+  }
+  #yaldawn .yd-record .yd-doc-title {
+    font-size: 20px;
+  }
+  #yaldawn .yd-record .yd-doc-content,
+  #yaldawn .yd-record .yd-tablet .yd-doc-content {
+    padding: 4px 14px 8px;
+  }
+  #yaldawn .yd-record .yd-back-word {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ waiting, missing, footer */
+
+#yaldawn .yd-record .yd-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 0;
+  color: var(--yd-soft);
+  font: italic 16px var(--yd-serif);
+}
+#yaldawn .yd-record .yd-wait-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+#yaldawn .yd-record .yd-wait-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--yd-gold);
+  animation: yd-record-pulse 1s ease-in-out infinite;
+}
+#yaldawn .yd-record .yd-wait-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+#yaldawn .yd-record .yd-wait-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes yd-record-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #yaldawn .yd-record .yd-wait-dots i {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+#yaldawn .yd-record .yd-plain {
+  padding: 32px 4px;
+  text-align: center;
+}
+#yaldawn .yd-record .yd-doc-foot {
+  margin: 10px 20px 4px;
+  padding: 10px 0 6px;
+  border-top: 1px solid var(--yd-line);
+  color: var(--yd-soft);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-scroll .yd-doc-foot {
+  border-top-color: rgba(120, 80, 30, 0.25);
+  color: #7a5a34;
+}
+#yaldawn .yd-record .yd-doc-foot p {
+  margin: 0 0 4px;
+}
+#yaldawn .yd-record .yd-stale {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid #e3a58f;
+  border-radius: 4px;
+  background: #fbe9e1;
+  color: #8c2f1c;
+  font-weight: 600;
+}
+#yaldawn .yd-record .yd-stale-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #b4452f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+@media (max-width: 699px) {
+  #yaldawn .yd-record .yd-doc-foot {
+    margin: 10px 14px calc(4px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ------------------------------------------------------------------ text and controls */
+
+#yaldawn .yd-record .yd-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-pos {
+  color: var(--yd-pos);
+}
+#yaldawn .yd-record .yd-neg {
+  color: var(--yd-neg);
+}
+#yaldawn .yd-record .yd-muted {
+  color: var(--yd-soft);
+}
+#yaldawn .yd-record .yd-withheld {
+  font-style: italic;
+  opacity: 0.8;
+}
+#yaldawn .yd-record .yd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-lead {
+  margin: 12px 0 6px;
+  font: 15px/1.55 var(--yd-serif);
+}
+#yaldawn .yd-record .yd-note {
+  margin: 8px 0 0;
+  color: var(--yd-soft);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-sec {
+  margin: 0;
+  padding: 0;
+}
+#yaldawn .yd-record .yd-h {
+  margin: 18px 0 8px;
+  color: var(--yd-gold-ink);
+  font: 700 12px var(--yd-serif);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+#yaldawn .yd-record .yd-scroll .yd-h {
+  color: #8a5a24;
+}
+#yaldawn .yd-record .yd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px;
+}
+#yaldawn .yd-record .yd-fact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.75);
+}
+#yaldawn .yd-record .yd-fact.yd-key {
+  border-color: var(--yd-gold);
+  background: #fff8e6;
+}
+#yaldawn .yd-record .yd-fact.yd-wide {
+  grid-column: 1 / -1;
+}
+#yaldawn .yd-record .yd-fact-label {
+  color: var(--yd-soft);
+  font-size: 11px;
+}
+#yaldawn .yd-record .yd-fact-value {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#yaldawn .yd-record .yd-fact-sub {
+  color: var(--yd-soft);
+  font-size: 11px;
+  font-style: normal;
+}
+#yaldawn .yd-record .yd-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+#yaldawn .yd-record .yd-list li {
+  margin: 2px 0;
+}
+
+#yaldawn .yd-record .yd-btn,
+#yaldawn .yd-record .yd-switch-btn {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid #d8c9a8;
+  border-radius: 17px;
+  background: #fffdf8;
+  color: var(--yd-ink);
+  font: 600 13px var(--yd-sans);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.1s ease;
+}
+#yaldawn .yd-record .yd-btn:hover,
+#yaldawn .yd-record .yd-switch-btn:hover {
+  border-color: var(--yd-gold);
+  background: #fff4dc;
+}
+#yaldawn .yd-record .yd-btn:active,
+#yaldawn .yd-record .yd-switch-btn:active {
+  transform: scale(0.96);
+}
+#yaldawn .yd-record .yd-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#yaldawn .yd-record .yd-switch-btn[aria-pressed='true'] {
+  border-color: #8a6420;
+  background: #8a6420;
+  color: #fff;
+}
+#yaldawn .yd-record .yd-doclink {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--yd-blue);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(63, 110, 158, 0.4);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+#yaldawn .yd-record .yd-doclink:hover {
+  text-decoration-color: currentColor;
+}
+#yaldawn .yd-record .yd-out {
+  color: var(--yd-blue);
+  overflow-wrap: anywhere;
+}
+#yaldawn .yd-record button:focus-visible,
+#yaldawn .yd-record a:focus-visible,
+#yaldawn .yd-record select:focus-visible,
+#yaldawn .yd-record input:focus-visible,
+#yaldawn .yd-record [tabindex='0']:focus-visible {
+  outline: 2px solid #4a7bd0;
+  outline-offset: 2px;
+}
+#yaldawn .yd-record select,
+#yaldawn .yd-record input[type='text'],
+#yaldawn .yd-record input[type='search'],
+#yaldawn .yd-record input[type='date'] {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #d8c9a8;
+  border-radius: 6px;
+  background: #fffdf8;
+  color: var(--yd-ink);
+  font: 13px var(--yd-sans);
+}
+@media (pointer: coarse) {
+  #yaldawn .yd-record .yd-btn,
+  #yaldawn .yd-record .yd-switch-btn,
+  #yaldawn .yd-record select,
+  #yaldawn .yd-record input {
+    min-height: 42px;
+  }
+  #yaldawn .yd-record .yd-close,
+  #yaldawn .yd-record .yd-back {
+    min-width: 42px;
+    height: 42px;
+  }
+}
+
+/* ------------------------------------------------------------------ tables */
+
+#yaldawn .yd-record .yd-table-box {
+  margin: 6px 0;
+}
+#yaldawn .yd-record .yd-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.7);
+  overscroll-behavior-x: contain;
+}
+#yaldawn .yd-record .yd-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-table th {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--yd-line);
+  background: #f6f0e3;
+  color: var(--yd-soft);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #efe8da;
+  vertical-align: top;
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-table .yd-r {
+  text-align: right;
+}
+#yaldawn .yd-record .yd-table td.yd-wrap {
+  min-width: 220px;
+  max-width: 420px;
+  white-space: normal;
+}
+#yaldawn .yd-record .yd-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+#yaldawn .yd-record .yd-table.yd-sticky th:first-child,
+#yaldawn .yd-record .yd-table.yd-sticky td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fbf8f1;
+  box-shadow: inset -1px 0 0 #efe8da;
+}
+#yaldawn .yd-record .yd-table.yd-sticky th:first-child {
+  background: #f6f0e3;
+}
+#yaldawn .yd-record .yd-table.yd-linked tbody tr {
+  cursor: pointer;
+}
+#yaldawn .yd-record .yd-table.yd-linked tbody tr:hover td,
+#yaldawn .yd-record .yd-table.yd-linked tbody tr:focus-visible td {
+  background: #fff3d2;
+}
+#yaldawn .yd-record .yd-table.yd-linked tbody tr:active td {
+  background: #fde7b5;
+}
+#yaldawn .yd-record .yd-table tbody tr:focus-visible {
+  outline: 2px solid #4a7bd0;
+  outline-offset: -2px;
+}
+#yaldawn .yd-record .yd-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#yaldawn .yd-record .yd-sort:hover {
+  color: var(--yd-ink);
+}
+#yaldawn .yd-record .yd-sort-mark::after {
+  content: '\2195';
+  opacity: 0.35;
+}
+#yaldawn .yd-record th[aria-sort='ascending'] .yd-sort-mark::after {
+  content: '\2191';
+  opacity: 1;
+}
+#yaldawn .yd-record th[aria-sort='descending'] .yd-sort-mark::after {
+  content: '\2193';
+  opacity: 1;
+}
+#yaldawn .yd-record th[aria-sort] {
+  color: var(--yd-ink);
+}
+#yaldawn .yd-record .yd-empty-row td {
+  padding: 18px;
+  color: var(--yd-soft);
+  text-align: center;
+}
+#yaldawn .yd-record .yd-more-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+#yaldawn .yd-record .yd-more-box[hidden] {
+  display: none;
+}
+#yaldawn .yd-record .yd-more-count {
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ charts */
+
+#yaldawn .yd-record .yd-chart {
+  margin: 6px 0 4px;
+}
+#yaldawn .yd-record .yd-chart-unit {
+  margin-bottom: 2px;
+  color: var(--yd-soft);
+  font-size: 11px;
+}
+#yaldawn .yd-record .yd-chart-plot {
+  position: relative;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.65);
+  touch-action: pan-y;
+  outline: none;
+}
+#yaldawn .yd-record .yd-chart-plot:focus-visible {
+  box-shadow: 0 0 0 2px #4a7bd0;
+}
+#yaldawn .yd-record .yd-chart-svg {
+  display: block;
+  overflow: visible;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#yaldawn .yd-record .yd-chart-svg text {
+  fill: var(--yd-soft);
+  font: 11px var(--yd-sans);
+  font-variant-numeric: tabular-nums;
+}
+#yaldawn .yd-record .yd-chart .yd-grid {
+  stroke: rgba(120, 100, 80, 0.12);
+}
+#yaldawn .yd-record .yd-chart .yd-zero {
+  stroke: #9a8a76;
+  stroke-dasharray: 4 3;
+}
+#yaldawn .yd-record .yd-chart .yd-zero-label {
+  fill: #8a7a66;
+  font-size: 10px;
+}
+#yaldawn .yd-record .yd-chart .yd-baseaxis,
+#yaldawn .yd-record .yd-chart .yd-tick {
+  stroke: #cbbda4;
+}
+#yaldawn .yd-record .yd-chart .yd-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#yaldawn .yd-record .yd-chart .yd-guide {
+  stroke: rgba(47, 39, 48, 0.45);
+  stroke-dasharray: 2 3;
+}
+#yaldawn .yd-record .yd-chart .yd-band {
+  fill: rgba(201, 154, 51, 0.16);
+}
+#yaldawn .yd-record .yd-chart .yd-bar {
+  opacity: 0.85;
+}
+#yaldawn .yd-record .yd-chart .yd-rule {
+  stroke: #cbbda4;
+}
+#yaldawn .yd-record .yd-chart .yd-parts-group {
+  fill: var(--yd-gold-ink);
+  font: 700 11px var(--yd-serif);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#yaldawn .yd-record .yd-chart .yd-parts-label {
+  fill: var(--yd-ink);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-chart .yd-parts-value {
+  fill: var(--yd-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+#yaldawn .yd-record .yd-chart .yd-parts-row.yd-key .yd-parts-label,
+#yaldawn .yd-record .yd-chart .yd-parts-row.yd-key .yd-parts-value {
+  font-weight: 700;
+}
+#yaldawn .yd-record .yd-chart .yd-parts-row.yd-on .yd-parts-label {
+  fill: #000;
+  font-weight: 700;
+}
+#yaldawn .yd-record .yd-readout {
+  position: absolute;
+  top: 6px;
+  z-index: 3;
+  min-width: 150px;
+  max-width: min(260px, 70%);
+  padding: 7px 9px;
+  border: 1px solid #e0d4bb;
+  border-radius: 6px;
+  background: rgba(255, 253, 248, 0.97);
+  box-shadow: 0 6px 16px rgba(60, 40, 30, 0.18);
+  font-size: 12px;
+  pointer-events: none;
+  transform: translateX(12px);
+}
+#yaldawn .yd-record .yd-readout.yd-left {
+  transform: translateX(calc(-100% - 12px));
+}
+#yaldawn .yd-record .yd-readout[hidden] {
+  display: none;
+}
+#yaldawn .yd-record .yd-readout-head {
+  margin-bottom: 3px;
+  font-weight: 700;
+}
+#yaldawn .yd-record .yd-readout-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.5;
+}
+#yaldawn .yd-record .yd-readout-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-readout-extra {
+  color: var(--yd-soft);
+  font-size: 11px;
+}
+#yaldawn .yd-record .yd-swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+#yaldawn .yd-record .yd-swatch-bar {
+  width: 8px;
+  height: 10px;
+  border-radius: 1px;
+}
+#yaldawn .yd-record .yd-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 6px;
+}
+#yaldawn .yd-record .yd-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 10px;
+  border: 1px solid #e3d9c6;
+  border-radius: 15px;
+  background: #fffdf8;
+  color: var(--yd-ink);
+  font: 600 12px var(--yd-sans);
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.1s ease;
+}
+#yaldawn .yd-record button.yd-legend-item:hover {
+  background: #fff4dc;
+}
+#yaldawn .yd-record button.yd-legend-item:active {
+  transform: scale(0.96);
+}
+#yaldawn .yd-record .yd-legend-item[aria-pressed='false'] {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+#yaldawn .yd-record .yd-legend-item.yd-empty {
+  cursor: default;
+}
+#yaldawn .yd-record .yd-legend-static .yd-legend-item {
+  border: 0;
+  background: none;
+  cursor: default;
+  font-weight: 500;
+  color: var(--yd-soft);
+}
+@media (pointer: coarse) {
+  #yaldawn .yd-record .yd-legend-item {
+    min-height: 38px;
+  }
+}
+
+/* ------------------------------------------------------------------ parts of the pages */
+
+#yaldawn .yd-record .yd-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+#yaldawn .yd-record .yd-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 4px 0;
+}
+#yaldawn .yd-record .yd-links .yd-doclink {
+  min-height: 30px;
+}
+#yaldawn .yd-record .yd-late {
+  color: var(--yd-neg);
+}
+#yaldawn .yd-record .yd-cell-lines > div + div {
+  margin-top: 2px;
+}
+#yaldawn .yd-record .yd-cell-lines .yd-muted {
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-table td.yd-keycol {
+  background: rgba(255, 243, 210, 0.55);
+  font-weight: 700;
+}
+#yaldawn .yd-record .yd-arm-cell {
+  display: inline-flex;
+  align-items: center;
+}
+#yaldawn .yd-record .yd-steps summary {
+  cursor: pointer;
+  color: var(--yd-neg);
+  font-weight: 600;
+}
+#yaldawn .yd-record .yd-steps[open] {
+  min-width: 260px;
+  white-space: normal;
+}
+
+/* The overview: the status line and the decisions. */
+#yaldawn .yd-record .yd-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 8px;
+}
+#yaldawn .yd-record .yd-decisions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-decision b {
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-read-lines {
+  margin: 0;
+}
+#yaldawn .yd-record .yd-read-lines .yd-doclink {
+  margin-left: 4px;
+}
+#yaldawn .yd-record .yd-chart-block {
+  margin-bottom: 4px;
+}
+#yaldawn .yd-record .yd-chart-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+#yaldawn .yd-record .yd-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--yd-soft);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-pick select:disabled {
+  opacity: 0.5;
+}
+@media (min-width: 1000px) {
+  #yaldawn .yd-record .yd-page-overview .yd-chart-svg text {
+    font-size: 11.5px;
+  }
+}
+
+/* The read: the rule, the track of the four reads, and their cards. */
+#yaldawn .yd-record .yd-page-read .yd-facts {
+  grid-template-columns: 1fr 1fr;
+}
+#yaldawn .yd-record .yd-rule {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+#yaldawn .yd-record .yd-rule li {
+  margin: 3px 0;
+}
+#yaldawn .yd-record .yd-track {
+  position: relative;
+  height: 54px;
+  margin: 8px 18px 6px 4px;
+}
+#yaldawn .yd-record .yd-track-line {
+  position: absolute;
+  top: 26px;
+  right: 0;
+  left: 0;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ebe3d3;
+}
+#yaldawn .yd-record .yd-track-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #d9b45a, var(--yd-gold));
+  transform-origin: left;
+}
+#yaldawn .yd-record .yd-track-stop {
+  position: absolute;
+  top: 20px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #cfc3ab;
+  box-shadow: 0 0 0 1px #cfc3ab;
+}
+#yaldawn .yd-record .yd-track-stop.yd-done {
+  background: var(--yd-gold);
+  box-shadow: 0 0 0 1px var(--yd-gold);
+}
+#yaldawn .yd-record .yd-track-stop span {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  color: var(--yd-soft);
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+#yaldawn .yd-record .yd-track-stop:last-of-type span {
+  left: auto;
+  right: -4px;
+  transform: none;
+}
+#yaldawn .yd-record .yd-track-r {
+  position: absolute;
+  top: 0;
+  width: 0;
+}
+#yaldawn .yd-record .yd-track-r span {
+  position: absolute;
+  bottom: -20px;
+  left: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--yd-carve);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+#yaldawn .yd-record .yd-track-r span::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  border: 4px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--yd-carve);
+  transform: translateX(-50%);
+}
+#yaldawn .yd-record .yd-reads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#yaldawn .yd-record .yd-read {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-read.yd-next {
+  border-color: var(--yd-gold);
+  background: #fff8e6;
+}
+#yaldawn .yd-record .yd-read-day {
+  font: 700 15px var(--yd-serif);
+  letter-spacing: 0.04em;
+}
+#yaldawn .yd-record .yd-read-date {
+  font-weight: 600;
+}
+#yaldawn .yd-record .yd-read-need,
+#yaldawn .yd-record .yd-read-got {
+  color: var(--yd-soft);
+}
+#yaldawn .yd-record .yd-read-got .yd-num {
+  color: var(--yd-ink);
+  font-weight: 700;
+}
+#yaldawn .yd-record .yd-verdict {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #8a7a66;
+  color: #fff;
+  font-size: 11px;
+}
+#yaldawn .yd-record .yd-verdict.yd-passed {
+  background: var(--yd-pos);
+}
+#yaldawn .yd-record .yd-verdict.yd-notyet {
+  background: #8a6420;
+}
+#yaldawn .yd-record .yd-fail-line {
+  margin: 10px 0 0;
+  font: italic 15px var(--yd-serif);
+  text-align: center;
+}
+
+/* The random books. */
+#yaldawn .yd-record .yd-rands {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#yaldawn .yd-record .yd-rand {
+  padding: 8px 10px;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.75);
+}
+#yaldawn .yd-record .yd-rand-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#yaldawn .yd-record .yd-rand-arm {
+  font: 700 15px var(--yd-serif);
+  letter-spacing: 0.04em;
+}
+#yaldawn .yd-record .yd-rand-head .yd-num {
+  font-size: 18px;
+  font-weight: 700;
+}
+/* A neutral scale from 0% to 100% with one mark at the share. */
+#yaldawn .yd-record .yd-scale {
+  position: relative;
+  height: 14px;
+  margin: 6px 6px 4px;
+  border-bottom: 1px solid #cbbda4;
+}
+#yaldawn .yd-record .yd-scale-tick {
+  position: absolute;
+  bottom: -1px;
+  width: 1px;
+  height: 6px;
+  background: #cbbda4;
+}
+#yaldawn .yd-record .yd-scale-mark {
+  position: absolute;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border: 2px solid var(--yd-ink);
+  border-radius: 50%;
+  background: #fffdf8;
+}
+#yaldawn .yd-record .yd-rand-line {
+  margin: 0;
+  color: var(--yd-soft);
+  font-size: 12px;
+}
+
+/* About. */
+#yaldawn .yd-record .yd-fixed {
+  padding: 8px 10px;
+  border: 1px solid var(--yd-gold);
+  border-radius: 4px;
+  background: #fff8e6;
+  font: italic 15px/1.45 var(--yd-serif);
+}
+#yaldawn .yd-record .yd-words {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+#yaldawn .yd-record .yd-words dt {
+  font-weight: 700;
+}
+#yaldawn .yd-record .yd-words dd {
+  margin: 0;
+}
+#yaldawn .yd-record .yd-about-arms {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#yaldawn .yd-record .yd-about-arm {
+  padding: 8px 10px;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.75);
+}
+#yaldawn .yd-record .yd-about-arm p {
+  margin: 4px 0;
+}
+#yaldawn .yd-record .yd-about-arm-head {
+  display: flex;
+  align-items: center;
+}
+#yaldawn .yd-record .yd-figure {
+  color: #574b55;
+  font: italic 14px/1.45 var(--yd-serif);
+}
+@media (max-width: 420px) {
+  #yaldawn .yd-record .yd-words {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  #yaldawn .yd-record .yd-words dd {
+    margin-bottom: 6px;
+  }
+}
+#yaldawn .yd-record .yd-about-arm-head .yd-from {
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ page C, one session */
+
+#yaldawn .yd-record .yd-ses-head p {
+  margin: 2px 0;
+}
+#yaldawn .yd-record .yd-ses-state {
+  font: 600 15px/1.45 var(--yd-serif);
+}
+#yaldawn .yd-record .yd-ses-state-open {
+  color: #8a5a24;
+}
+#yaldawn .yd-record .yd-ses-times {
+  color: var(--yd-soft);
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-ses-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+#yaldawn .yd-record .yd-ses-nav .yd-doclink {
+  min-height: 34px;
+}
+#yaldawn .yd-record .yd-ses-arms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+#yaldawn .yd-record .yd-ses-arm {
+  border: 1px solid rgba(120, 80, 30, 0.22);
+  border-radius: 6px;
+  background: rgba(255, 250, 236, 0.6);
+}
+#yaldawn .yd-record .yd-ses-arm[open] {
+  background: rgba(255, 250, 236, 0.85);
+}
+#yaldawn .yd-record .yd-ses-sum {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-height: 44px;
+  padding: 8px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+#yaldawn .yd-record .yd-ses-sum::-webkit-details-marker {
+  display: none;
+}
+#yaldawn .yd-record .yd-ses-sum::before {
+  content: '\203A';
+  flex: none;
+  color: #8a5a24;
+  font-weight: 700;
+  transition: transform 0.15s ease;
+}
+#yaldawn .yd-record .yd-ses-arm[open] > .yd-ses-sum::before {
+  transform: rotate(90deg);
+}
+#yaldawn .yd-record .yd-ses-sum:hover {
+  background: rgba(201, 154, 51, 0.12);
+}
+#yaldawn .yd-record .yd-ses-arm-name {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 96px;
+}
+#yaldawn .yd-record .yd-ses-sum-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12.5px;
+}
+#yaldawn .yd-record .yd-ses-sum-result {
+  white-space: normal;
+}
+#yaldawn .yd-record .yd-ses-body {
+  padding: 0 12px 12px;
+  border-top: 1px solid rgba(120, 80, 30, 0.15);
+}
+#yaldawn .yd-record .yd-ses-text {
+  margin: 8px 0 0;
+  color: var(--yd-soft);
+  font: italic 13px/1.45 var(--yd-serif);
+}
+#yaldawn .yd-record .yd-ses-h {
+  margin: 14px 0 6px;
+  color: #8a5a24;
+  font: 700 11px var(--yd-serif);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+#yaldawn .yd-record .yd-ses-body p {
+  margin: 4px 0;
+}
+#yaldawn .yd-record .yd-ses-label {
+  font-weight: 600;
+}
+#yaldawn .yd-record .yd-commit {
+  font:
+    12px ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+#yaldawn .yd-record .yd-cands {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+#yaldawn .yd-record .yd-cand {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-cand-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+}
+#yaldawn .yd-record .yd-cand-rank {
+  min-width: 26px;
+  color: var(--yd-soft);
+}
+#yaldawn .yd-record .yd-cand-sym {
+  font-size: 14px;
+}
+#yaldawn .yd-record .yd-cand-edge {
+  color: var(--yd-soft);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-cand-thesis {
+  display: -webkit-box;
+  margin: 4px 0 2px;
+  overflow: hidden;
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+#yaldawn .yd-record .yd-cand-thesis.yd-full {
+  display: block;
+}
+#yaldawn .yd-record .yd-cand-thesis:hover {
+  background: rgba(201, 154, 51, 0.1);
+}
+#yaldawn .yd-record .yd-cand-times {
+  color: var(--yd-soft);
+  font-size: 12px;
+  white-space: normal;
+}
+#yaldawn .yd-record .yd-act {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: #ece2cb;
+  color: #5a4426;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+#yaldawn .yd-record .yd-act-open_long,
+#yaldawn .yd-record .yd-crit-keep .yd-act {
+  background: #dcebd9;
+  color: #2f5f3b;
+}
+#yaldawn .yd-record .yd-act-close,
+#yaldawn .yd-record .yd-act-reject,
+#yaldawn .yd-record .yd-crit-veto .yd-act {
+  background: #f3dcd3;
+  color: #8a3522;
+}
+#yaldawn .yd-record .yd-act-hold {
+  background: #dde6f0;
+  color: #2f4f73;
+}
+#yaldawn .yd-record .yd-cand-more summary,
+#yaldawn .yd-record .yd-ses-fold > summary {
+  min-height: 32px;
+  padding: 6px 0;
+  color: var(--yd-blue);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#yaldawn .yd-record .yd-cand-mores {
+  display: flex;
+  flex-direction: column;
+}
+#yaldawn .yd-record .yd-cand-more p,
+#yaldawn .yd-record .yd-cand-more .yd-list {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+#yaldawn .yd-record .yd-sources {
+  margin: 0 0 6px;
+  padding-left: 18px;
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-sources li {
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+#yaldawn .yd-record .yd-src-id {
+  color: var(--yd-soft);
+  font:
+    11px ui-monospace,
+    Menlo,
+    monospace;
+}
+#yaldawn .yd-record .yd-slot > summary {
+  font-variant-numeric: tabular-nums;
+}
+#yaldawn .yd-record .yd-crits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+#yaldawn .yd-record .yd-crit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border: 1px solid #ebe3d3;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.7);
+}
+#yaldawn .yd-record .yd-crit-veto {
+  grid-column: 1 / -1;
+}
+#yaldawn .yd-record .yd-crit-reason {
+  flex-basis: 100%;
+  font-size: 12.5px;
+}
+#yaldawn .yd-record .yd-ses-links {
+  margin-top: 10px;
+}
+@media (max-width: 699px) {
+  #yaldawn .yd-record .yd-ses-sum {
+    flex-direction: column;
+    gap: 2px;
+  }
+  #yaldawn .yd-record .yd-ses-sum::before {
+    display: none;
+  }
+  #yaldawn .yd-record .yd-cands {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A term inside a candidate's label keeps the look of the label. */
+#yaldawn .yd-record .yd-act .yd-term,
+#yaldawn .yd-record .yd-cand-edge .yd-term {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* The session's failed or skipped steps: the run's own log lines, in a block that wraps. */
+#yaldawn .yd-record .yd-ses-log {
+  margin: 4px 0;
+  padding: 8px 10px 8px 26px;
+  border: 1px solid rgba(120, 80, 30, 0.2);
+  border-radius: 4px;
+  background: rgba(255, 252, 242, 0.7);
+  font:
+    11.5px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#yaldawn .yd-record .yd-ses-log li + li {
+  margin-top: 4px;
+}
+
+/* ------------------------------------------------------------------ page F, the weekly review */
+
+#yaldawn .yd-record .yd-page-review .yd-lead + .yd-lead {
+  margin-top: 0;
+  color: var(--yd-soft);
+  font-size: 13.5px;
+}
+#yaldawn .yd-record .yd-page-review td.yd-rev-hedged,
+#yaldawn .yd-record .yd-page-review th.yd-rev-hedged {
+  background: rgba(201, 154, 51, 0.1);
+}
+#yaldawn .yd-record .yd-page-review .yd-table td.yd-wrap {
+  min-width: 260px;
+}
+
+/* One arm, closed trades, arm against arm. Also the fold text of dom.ts (foldText). */
+#yaldawn .yd-record .yd-fold summary {
+  overflow: hidden;
+  max-width: 360px;
+  cursor: pointer;
+  list-style: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#yaldawn .yd-record .yd-fold summary::-webkit-details-marker {
+  display: none;
+}
+#yaldawn .yd-record .yd-fold summary:hover {
+  color: var(--yd-carve);
+}
+#yaldawn .yd-record .yd-fold[open] summary {
+  white-space: normal;
+}
+#yaldawn .yd-record .yd-arm-intro {
+  margin-bottom: 10px;
+}
+#yaldawn .yd-record .yd-arm-intro .yd-lead {
+  margin: 0 0 4px;
+}
+#yaldawn .yd-record .yd-arm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  margin: 0;
+  color: var(--yd-soft);
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-arm-meta b {
+  color: var(--yd-ink);
+}
+#yaldawn .yd-record .yd-no-score {
+  padding: 6px 10px;
+  border-left: 3px solid var(--yd-gold);
+  background: #fff8e6;
+}
+#yaldawn .yd-record .yd-page-arm .yd-table-box + .yd-table-box {
+  margin-top: 10px;
+}
+#yaldawn .yd-record .yd-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+#yaldawn .yd-record .yd-field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--yd-soft);
+  font-size: 12px;
+}
+#yaldawn .yd-record .yd-field select,
+#yaldawn .yd-record .yd-field input {
+  box-sizing: border-box;
+  height: 34px;
+}
+#yaldawn .yd-record .yd-field input[type='search'] {
+  width: 120px;
+}
+#yaldawn .yd-record .yd-count {
+  margin: 0 0 6px;
+  color: var(--yd-soft);
+  font-size: 13px;
+}
+#yaldawn .yd-record .yd-trades-more {
+  margin-top: 8px;
+}
+#yaldawn .yd-record .yd-compare-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The words of an empty wide table start at the left, so they show before a sideways scroll. */
+#yaldawn .yd-record .yd-table.yd-sticky .yd-empty-row td {
+  position: static;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+@media (max-width: 699px) {
+  #yaldawn .yd-record .yd-filter .yd-field {
+    flex: 1 1 140px;
+  }
+  #yaldawn .yd-record .yd-field input[type='search'] {
+    width: auto;
+  }
+  #yaldawn .yd-record .yd-fold summary {
+    max-width: 240px;
+  }
+}
+
+/* ------------------------------------------------------------------ terms and their definitions */
+
+#yaldawn .yd-record .yd-term {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: rgba(47, 39, 48, 0.55);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+  -webkit-appearance: none;
+  appearance: none;
+}
+#yaldawn .yd-record .yd-term:hover,
+#yaldawn .yd-record .yd-term[aria-expanded='true'] {
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  /* A larger hit area with the same look. */
+  #yaldawn .yd-record .yd-term {
+    padding: 9px 0;
+    margin: -9px 0;
+  }
+}
+#yaldawn .yd-record .yd-pop {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: min(300px, calc(100% - 16px));
+  padding: 8px 10px;
+  border: 1px solid #d8c9a8;
+  border-radius: 6px;
+  background: #fffdf8;
+  box-shadow: 0 6px 18px rgba(60, 40, 30, 0.22);
+  color: var(--yd-ink);
+  font: 13px/1.45 var(--yd-sans);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  pointer-events: none;
+}
+
+/* The button of a row in a table with an action. It keeps the look of the cell. */
+#yaldawn .yd-record .yd-rowbtn {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+@media (pointer: coarse) {
+  #yaldawn .yd-record .yd-rowbtn {
+    min-height: 36px;
+  }
+}
+
+/* ------------------------------------------------------------------ touch and the phone */
+
+/* Each control is at least 36 px tall for a finger. Where the look must stay small, padding
+   grows the hit area and a negative margin keeps the layout. */
+@media (pointer: coarse), (max-width: 699px) {
+  #yaldawn .yd-record .yd-btn,
+  #yaldawn .yd-record .yd-switch-btn,
+  #yaldawn .yd-record .yd-legend-item,
+  #yaldawn .yd-record select,
+  #yaldawn .yd-record input {
+    min-height: 38px;
+  }
+  #yaldawn .yd-record .yd-close,
+  #yaldawn .yd-record .yd-back {
+    min-width: 40px;
+    height: 40px;
+  }
+  #yaldawn .yd-record .yd-sort {
+    min-height: 36px;
+    margin: -10px 0;
+    padding: 10px 0;
+  }
+  #yaldawn .yd-record .yd-doclink {
+    display: inline-block;
+    min-height: 36px;
+    margin: -9px 0;
+    padding: 9px 0;
+  }
+  #yaldawn .yd-record .yd-links .yd-doclink {
+    margin: 0;
+  }
+  #yaldawn .yd-record summary {
+    min-height: 36px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  #yaldawn .yd-record .yd-rowbtn {
+    min-height: 36px;
+  }
+  #yaldawn .yd-record .yd-term {
+    padding: 10px 0;
+    margin: -10px 0;
+  }
+}
+
+/* No label under 12 px on a phone. */
+@media (max-width: 699px) {
+  #yaldawn .yd-record .yd-fact-label,
+  #yaldawn .yd-record .yd-fact-sub,
+  #yaldawn .yd-record .yd-table th,
+  #yaldawn .yd-record .yd-chart-unit,
+  #yaldawn .yd-record .yd-chart .yd-zero-label,
+  #yaldawn .yd-record .yd-readout-extra,
+  #yaldawn .yd-record .yd-track-stop span,
+  #yaldawn .yd-record .yd-track-r span,
+  #yaldawn .yd-record .yd-verdict,
+  #yaldawn .yd-record .yd-act,
+  #yaldawn .yd-record .yd-readout,
+  #yaldawn .yd-record .yd-note,
+  #yaldawn .yd-record .yd-more-count {
+    font-size: 12px;
+  }
+  #yaldawn .yd-record .yd-chart-svg text,
+  #yaldawn .yd-record .yd-chart .yd-parts-group,
+  #yaldawn .yd-record .yd-ses-h {
+    font-size: 12px;
+  }
+}
+
+/* A select with its own arrow, so that WebKit takes its height. */
+#yaldawn .yd-record select {
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236d6370' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-position: right 9px center;
+  background-repeat: no-repeat;
+  -webkit-appearance: none;
+  appearance: none;
+}

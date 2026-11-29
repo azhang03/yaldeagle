@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ArmFile, DayFile, LiveFile } from './contract';
 import {
-  DUSK_AFTER_MS,
+  DAWN_FROM_ET,
+  DUSK_FROM_ET,
   momentsBetween,
   prepare,
   STALE_AFTER_MS,
   type ArmState,
   type SceneInput,
 } from './model';
-import { momentsOf, storyOf } from './story';
+import { etAt, momentsOf, storyOf } from './story';
 import { FIXTURE, S1, S2, S3 } from './test-fixture';
 
 const ms = (iso: string): number => Date.parse(iso);
@@ -38,22 +39,29 @@ describe('sceneAt: the phase', () => {
   const scene = prepare(input());
   const phase = (iso: string): string => scene.sceneAt(ms(iso), NOW).phase;
 
-  it('follows a half day from night to night (summer, ET is UTC-4)', () => {
+  it('follows a half day by the New York clock, not by the close or the settle (ET is UTC-4)', () => {
     expect(phase('2026-07-02T06:00:00Z')).toBe('night'); // 02:00 ET
     expect(phase('2026-07-02T12:30:00Z')).toBe('dawn'); // 08:30 ET
     expect(phase('2026-07-02T15:00:00Z')).toBe('day'); // 11:00 ET
-    expect(phase('2026-07-02T17:30:00Z')).toBe('dusk'); // 13:30 ET, after the half day's close
-    expect(phase('2026-07-02T20:00:00Z')).toBe('dusk'); // 30 min after the settle
-    expect(phase('2026-07-02T21:00:00Z')).toBe('night');
+    expect(phase('2026-07-02T17:30:00Z')).toBe('day'); // 13:30 ET, after the half day's close
+    expect(phase('2026-07-02T19:30:00Z')).toBe('day'); // 15:30 ET, at the settle
+    expect(phase('2026-07-02T21:00:00Z')).toBe('dusk'); // 17:00 ET
+    expect(phase('2026-07-02T23:00:00Z')).toBe('night'); // 19:00 ET
   });
 
-  it('is night on a weekend', () => {
-    const s = scene.sceneAt(ms('2026-07-04T16:00:00Z'), NOW);
+  it('is night on a Saturday afternoon', () => {
+    const s = scene.sceneAt(ms('2026-07-04T18:00:00Z'), NOW); // 14:00 ET
     expect([s.phase, s.day_session]).toEqual(['night', null]);
   });
 
-  it('stays dusk after the close of a session that is not settled', () => {
+  it('is night on the evening before a session, also when the day before has none', () => {
+    expect(phase('2026-07-02T03:00:00Z')).toBe('night'); // Wed 23:00 ET, before the half day
+    expect(phase('2026-07-06T01:00:00Z')).toBe('night'); // Sun 21:00 ET, before Monday
+  });
+
+  it('gives dusk at 18:00 ET whether the session is settled or not', () => {
     expect(phase('2026-07-06T22:00:00Z')).toBe('dusk');
+    expect(phase('2026-07-01T22:00:00Z')).toBe('dusk');
   });
 
   it('uses the calendar for a session with no day file', () => {
@@ -95,15 +103,38 @@ describe('sceneAt: the edges of the phase', () => {
   const scene = prepare(input());
   const phase = (t: number): string => scene.sceneAt(t, NOW).phase;
 
-  it('changes the phase at each exact edge', () => {
-    const dawn = ms('2026-07-02T13:00:00Z') - 3600e3; // the deadline less 1 h
-    const open = ms('2026-07-02T13:30:00Z');
-    const close = ms('2026-07-02T17:00:00Z');
-    const night = ms('2026-07-02T19:30:00Z') + DUSK_AFTER_MS; // the settle plus 1 h
+  it('changes the phase at each exact edge of a full day', () => {
+    const dawn = etAt(S1, DAWN_FROM_ET);
+    const open = ms('2026-07-01T13:30:00Z');
+    const dusk = etAt(S1, DUSK_FROM_ET);
+    const night = etAt(S1, '18:30');
+    expect(dawn).toBe(ms('2026-07-01T12:00:00Z'));
+    expect(night).toBe(ms('2026-07-01T22:30:00Z'));
     expect([phase(dawn - 1), phase(dawn)]).toEqual(['night', 'dawn']);
     expect([phase(open - 1), phase(open)]).toEqual(['dawn', 'day']);
-    expect([phase(close - 1), phase(close)]).toEqual(['day', 'dusk']);
+    expect([phase(dusk - 1), phase(dusk)]).toEqual(['day', 'dusk']);
     expect([phase(night - 1), phase(night)]).toEqual(['dusk', 'night']);
+  });
+
+  it('changes the phase at the same clock times on a half day', () => {
+    const close = ms('2026-07-02T17:00:00Z');
+    const dusk = ms('2026-07-02T20:00:00Z'); // 16:00 ET
+    const night = ms('2026-07-02T22:30:00Z'); // 18:30 ET
+    expect([phase(ms('2026-07-02T12:00:00Z') - 1), phase(ms('2026-07-02T12:00:00Z'))]).toEqual([
+      'night',
+      'dawn',
+    ]);
+    expect([phase(ms('2026-07-02T13:30:00Z') - 1), phase(ms('2026-07-02T13:30:00Z'))]).toEqual([
+      'dawn',
+      'day',
+    ]);
+    expect([phase(close - 1), phase(close)]).toEqual(['day', 'day']);
+    expect([phase(dusk - 1), phase(dusk)]).toEqual(['day', 'dusk']);
+    expect([phase(night - 1), phase(night)]).toEqual(['dusk', 'night']);
+  });
+
+  it('uses the winter offset for the light times (ET is UTC-5)', () => {
+    expect(etAt('2026-11-27', DUSK_FROM_ET)).toBe(ms('2026-11-27T21:00:00Z'));
   });
 
   it('uses the Intl times when a feed time does not parse, and never throws', () => {
@@ -325,9 +356,9 @@ describe('momentsBetween', () => {
     expect(momentsBetween(story, t, t - 1)).toEqual([]);
   });
 
-  it('gives the settle within the dusk', () => {
+  it('gives the settle in the hour after it', () => {
     const settle = ms('2026-07-02T19:30:00Z');
-    const kinds = momentsBetween(story, settle - 1, settle + DUSK_AFTER_MS).map((m) => m.kind);
+    const kinds = momentsBetween(story, settle - 1, settle + 3600e3).map((m) => m.kind);
     expect(kinds).toEqual(['settle']);
   });
 });
