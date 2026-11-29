@@ -3,8 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { prepare } from '../data/model';
 import { BUILT_AT, FIXTURE, S2, S3 } from '../data/test-fixture';
+import { LANDMARKS } from '../scene/set';
 import {
   EMPTY_LINE,
+  LANDMARK_TAGS,
   MENU_NEWEST,
   OFFLINE_LINE,
   WAITING_LINE,
@@ -170,5 +172,14 @@ describe('tagFact and parsePage', () => {
     expect(parsePage('session:x')).toBeNull();
     expect(parsePage('nope')).toBeNull();
     expect(parsePage(null)).toBeNull();
+  });
+});
+
+describe('LANDMARK_TAGS', () => {
+  it('names each landmark and what it opens, as the tags of Themis and Tyche do', () => {
+    expect(Object.keys(LANDMARK_TAGS).sort()).toEqual([...LANDMARKS].sort());
+    expect(LANDMARK_TAGS.treasury).toEqual({ name: 'Treasury', sub: 'closed trades' });
+    expect(LANDMARK_TAGS.stele).toEqual({ name: 'Stele', sub: 'about' });
+    expect(LANDMARK_TAGS.hearth).toEqual({ name: 'Hearth', sub: 'health' });
   });
 });

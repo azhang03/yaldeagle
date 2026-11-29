@@ -94,7 +94,7 @@ const HTML = `
     <div class="yd-menu-groups"></div>
   </div>
 </nav>
-<p class="yd-hint">Drag to turn. Pinch or scroll to zoom. Tap a figure.</p>
+<p class="yd-hint"><span class="yd-hint-mouse">Drag to turn, scroll to zoom, shift-drag to move. Double-click: home.</span><span class="yd-hint-touch">Drag to turn, pinch to zoom, two fingers to move. Double-tap: home.</span></p>
 <aside class="yd-card yd-stone" aria-live="polite">
   <button class="yd-close" type="button" aria-label="Close">&#x2715;</button>
   <p class="yd-kicker"></p>
@@ -187,8 +187,12 @@ export function createHud(host: HTMLElement): Hud {
     hintBox = boxOf(hint);
     // The card may still ease in: its layout box is the place it ends at.
     cardBox = boxOf(card);
-    // The dock may sit in another layer, but it fills the same view.
+    // The dock may sit in another layer, but it fills the same view. It centers itself with a
+    // transform, which the layout box leaves out, so its x comes from the client boxes: a lift
+    // moves the dock and this layer together, so the gap between them is right.
     dockBox = dock && dock.offsetParent ? boxOf(dock) : { x: 0, y: 0, w: 0, h: 0 };
+    if (dock && dockBox.w > 0)
+      dockBox.x = dock.getBoundingClientRect().left - layer.getBoundingClientRect().left;
     blockers.length = 0;
     const w = innerWidth;
     blockers.push({ x: w / 2 - 110, y: 0, w: 220, h: TOGGLE_BOTTOM });

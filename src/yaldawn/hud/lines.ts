@@ -6,6 +6,7 @@ import { DASH, fmtAge, fmtBp, fmtET, fmtETDay, fmtSession, fmtT, fmtUsd } from '
 import type { Scene } from '../data/model';
 import { signWords } from '../pages/read';
 import { staleText, type PageTarget, type StaleInfo } from '../pages/shell';
+import type { LandmarkId } from '../scene/set';
 
 export const WAITING_LINE = 'Reading the record.';
 export const EMPTY_LINE = 'No record yet.';
@@ -68,6 +69,13 @@ export const REPLAY_LINE_SHORT = "Replay: as of the bar's time.";
 
 /** The legend of the glow. */
 export const GLOW_LINE = 'A glow marks an arm with a hedged total above zero.';
+
+/** The name tag of each landmark: its name, and what it opens. */
+export const LANDMARK_TAGS: Readonly<Record<LandmarkId, { name: string; sub: string }>> = {
+  treasury: { name: 'Treasury', sub: 'closed trades' },
+  stele: { name: 'Stele', sub: 'about' },
+  hearth: { name: 'Hearth', sub: 'health' },
+};
 
 /** The status line's facts. */
 export interface StatusCard {

@@ -123,6 +123,12 @@ function omphalos(): BoxSpec[] {
   return boxes;
 }
 
+/**
+ * The id of the gold boxes that pulse slowly on a landmark, so it reads as a thing to tap. The
+ * set builds them apart from the still boxes.
+ */
+export const GLINT = 'glint';
+
 // ---------------------------------------------------------------- the hearth
 /** The top of the coals: the flame starts here. */
 export const HEARTH_COALS = 0.35;
@@ -138,6 +144,12 @@ function hearth(): BoxSpec[] {
   box([0.7, 0.1, 0.7], [0, span(0.25, HEARTH_COALS).y, 0], EMBER);
   box([0.62, 0.1, 0.12], [0, 0.4, 0], WOOD, { rot: [0, 0.6, 0] });
   box([0.62, 0.1, 0.12], [0, 0.46, 0], WOOD, { rot: [0, -0.6, 0] });
+  // The glint: a gold band around the curb, which pulses slowly (set.ts). Each band goes into
+  // the curb, and no two faces share a plane.
+  for (const sz of [-1, 1]) {
+    box([1.11, 0.05, 0.22], [0, 0.4, sz * 0.46], GOLD, { id: GLINT });
+    box([0.22, 0.05, 1.17], [sz * 0.46, 0.41, 0], GOLD, { id: GLINT });
+  }
   return boxes;
 }
 
@@ -155,12 +167,17 @@ function treasury(): BoxSpec[] {
   box([0.7, 1.2, 0.04], [0, span(0.45, 1.65).y, -1.18], SHADE);
   box([0.6, 0.35, 0.4], [0, span(0.45, 0.8).y, -0.6], GOLD);
   box([2.5, 0.25, 2.9], [0, span(2.35, 2.6).y, -0.1], MARBLE_2);
-  box([2.3, 0.1, 0.04], [0, 2.475, 1.37], GOLD);
+  // The gold beam over the front pulses with the door's frame (the glint), so the hint shows
+  // from the front too.
+  box([2.3, 0.1, 0.04], [0, 2.475, 1.37], GOLD, { id: GLINT });
   let y = 2.6;
   for (const [k, w] of [2.7, 2.0, 1.3, 0.6].entries()) {
     box([w, 0.18, 3.1], [0, y + 0.09, -0.1], k % 2 ? MARBLE_2 : MARBLE);
     y += 0.18;
   }
+  // The glint: a gold frame around the door, which pulses slowly (set.ts).
+  for (const x of [-0.41, 0.41]) box([0.1, 1.32, 0.08], [x, 1.1, -1.17], GOLD, { id: GLINT });
+  box([1.0, 0.1, 0.08], [0, 1.73, -1.175], GOLD, { id: GLINT });
   return boxes;
 }
 

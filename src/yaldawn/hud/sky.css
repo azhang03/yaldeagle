@@ -349,6 +349,7 @@
     position: absolute;
     right: 14px;
     bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: 270px;
     margin: 0;
     padding: 3px 9px;
     border-radius: 12px;
@@ -364,6 +365,21 @@
   .yd-hud.yd-hint-off .yd-hint,
   .yd-hud.yd-hint-done .yd-hint {
     opacity: 0;
+  }
+
+  /* The hint names the touch gestures on a touch screen and the mouse ones elsewhere. */
+  .yd-hud .yd-hint-touch {
+    display: none;
+  }
+
+  @media (pointer: coarse) {
+    .yd-hud .yd-hint-touch {
+      display: inline;
+    }
+
+    .yd-hud .yd-hint-mouse {
+      display: none;
+    }
   }
 
   .yd-hud .yd-asof-short {
@@ -503,13 +519,19 @@
     }
   }
 
-  .yd-tags .yd-tag-god {
+  .yd-tags .yd-tag-god,
+  .yd-tags .yd-tag-place {
     border-bottom-color: var(--yd-blue);
 
     span {
       font-weight: 500;
       font-style: italic;
     }
+  }
+
+  /* A landmark's tag has a band in the color of old stone. */
+  .yd-tags .yd-tag-place {
+    border-bottom-color: #b38c58;
   }
 
   .yd-tags .yd-tag-unknown {
@@ -639,6 +661,7 @@
       left: 8px;
       right: 8px;
       bottom: max(8px, env(safe-area-inset-bottom));
+      max-width: none;
       font-size: 12px;
       text-align: center;
     }

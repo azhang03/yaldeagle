@@ -1,7 +1,8 @@
 // The stage of the sky: the renderer, the camera with its orbit, the slow drift at home, the
 // flights, the rise of the arrival, picking, and the pointer input. A drag turns the camera
-// around its target, the wheel or a pinch zooms, and a tap picks. The sky has its own canvas,
-// so its listeners stay on that canvas.
+// around its target, the wheel or a pinch zooms, a drag with two fingers, with the right button,
+// or with shift held moves the view, a tap picks, and a double tap on empty sky or floor flies
+// home. The sky has its own canvas, so its listeners stay on that canvas.
 import {
   type Object3D,
   PCFShadowMap,
@@ -14,6 +15,7 @@ import {
 } from 'three';
 import { easeInOutCubic } from '../../lib/ease';
 import { clamp, clamp01, lerpAngle } from '../../yaldaq/scene/kit';
+import { type Area, type Room, type Shot, placeShot, shotBox, smallestFit } from './fit';
 
 /** A camera view: it looks at `target` from the turn `az`, the pitch `el`, and the distance `dist`. */
 export interface Orbit {
@@ -44,8 +46,12 @@ export interface SkyStage<T> {
   tall(): boolean;
   /** Reads the container size now, as the resize observer does later. Call it when the view shows. */
   measure(): void;
-  /** Sets what the home view must show: the points fit into the free part of the screen. */
-  setHome(target: Vector3, points: readonly Vector3[]): void;
+  /**
+   * Sets what the home view must show: the points, and the anchors of the name tags (a tag
+   * needs room above its anchor). The home view turns around a point over `center`: the fit
+   * sets its height, so the middle of the scene's box sits there on the screen.
+   */
+  setHome(center: Vector3, points: readonly Vector3[], tags: readonly Vector3[]): void;
   home(): Orbit;
   /** Flies to the home view and lets the drift start again. */
   goHome(seconds?: number): void;
@@ -54,9 +60,10 @@ export interface SkyStage<T> {
   /** Flies to a view, then rests there. The orbit and the zoom still work there. */
   flyTo(view: Orbit, seconds?: number): void;
   /**
-   * The free part of the screen. The view centers on it. With a list, the home view frames its
-   * points in the rectangle that shows them largest. A change while at home eases the view
-   * over HOME_EASE_S; only the first fit and a resize are instant.
+   * The free part of the screen. The view centers on it. A list gives the parts that together
+   * make the free area (the screen less a card in a corner): each home point must lie in one
+   * of them. A change while at home eases the view over HOME_EASE_S; only the first fit and a
+   * resize are instant.
    */
   setFree(free: Free | readonly Free[]): void;
   /** The height that the arrival adds to the camera (below 0: under the clouds). */
@@ -72,8 +79,8 @@ export interface SkyStage<T> {
   /** The mouse moved onto an object (its data) or off all of them (null). */
   onHover(fn: (data: T | null) => void): void;
   /**
-   * Hands a press on a DOM overlay (a tag) to the stage: a drag turns the camera and a pinch
-   * zooms, as on the canvas. A tap runs `tap`.
+   * Hands a press on a DOM overlay (a tag) to the stage: a drag turns or moves the camera and a
+   * pinch zooms, as on the canvas. A tap runs `tap`.
    */
   grab(ev: PointerEvent, tap: () => void): void;
   /** Writes the canvas px of a world point into out. out.z above 1 means behind the camera. */
@@ -94,21 +101,48 @@ interface Flight {
 const MAX_DT = 0.05;
 /** No drift for this long (s) after the last input. */
 const IDLE_S = 3.5;
-const EL_MIN = 0.1;
-const EL_MAX = 1.2;
+/** The pitch range of the orbit: from a low view of the temple's front to a view down on the arc. */
+const EL_MIN = 0.08;
+const EL_MAX = 1.25;
 const DIST_MIN = 5;
 /** A press and a release further apart than this (px) or longer than TAP_MS are not a tap. */
 const TAP_SLOP = 7;
 const TAP_MS = 600;
+/** Two taps on empty sky or floor this close in time (ms) and place (px) fly home. */
+const DOUBLE_MS = 400;
+const DOUBLE_SLOP = 30;
 /** The home view eases to a new fit over this long (s). */
 const HOME_EASE_S = 0.6;
 /**
- * The room (px) that a name tag needs beside and above the home points. A narrow screen gives
- * less (a share of its width), so the scene stays large there.
+ * The pitches that the home view tries. It takes the one that shows the scene largest; when
+ * several do, the highest of them, so the scene fills the height and not only the width.
  */
-const TAG_SIDE_PX = 52;
+const HOME_EL_WIDE = [0.22, 0.26, 0.3];
+const HOME_EL_TALL = [0.45, 0.5, 0.55, 0.6];
+/** The moves (a share of the width) that the home view tries to clear a card beside the scene. */
+const NUDGES = [0, 0.04, -0.04, 0.08, -0.08];
+/** A nudged home view must show the scene this much larger than the centered one. */
+const NUDGE_GAIN = 1.04;
+/**
+ * At home, a band of sky stays over the scene and a band of cloud floor under it: each a share
+ * of the screen height at least.
+ */
+const SKY_SHARE = 0.12;
+const FLOOR_SHARE = 0.03;
+/**
+ * The room (px) that a name tag needs beside and above its anchor. A narrow screen gives less
+ * beside it (a share of its width), so the scene stays large there.
+ */
+const TAG_SIDE_PX = 50;
 const TAG_SIDE_SHARE = 0.05;
-const TAG_TOP_PX = 30;
+const TAG_UP_PX = 52;
+/** The room (px) around each other home point. */
+const POINT_PX = 8;
+/**
+ * A move of the view keeps the scene's center within this share of the free part's width and
+ * height from the middle, so the scene never leaves the screen.
+ */
+const PAN_SHARE = 0.3;
 const copyOrbit = (o: Orbit): Orbit => ({ ...o, target: o.target.clone() });
 
 export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
@@ -122,26 +156,44 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 1, 300);
-  const cam: Orbit = { target: new Vector3(0, 1.6, -2), az: 0, el: 0.24, dist: 22 };
+  const cam: Orbit = { target: new Vector3(0, 3, -1.2), az: 0, el: 0.3, dist: 22 };
   let width = 1;
   let height = 1;
   const sizeOut = { width, height };
+  /** The outer box of the free part of the screen. Away from home, the view centers on it. */
   let free: Free = { left: 0, top: 0, right: 0, bottom: 0 };
-  /** The rectangles that the home view may use; `free` is the one it chose. */
+  /** The parts of the free area, as setFree gave them. */
   let frees: readonly Free[] = [free];
   const offset = { x: 0, y: 0 };
 
   // The home view fits its points into the free part of the screen.
-  const homeTarget = new Vector3(0, 1.6, -2);
+  const homeTarget = new Vector3(0, 3, -1.2);
+  /** The height of the center that setHome gave: each fit starts from it. */
+  let homeY0 = 3;
   let homePoints: readonly Vector3[] = [];
-  const homeView: Orbit = { target: homeTarget, az: 0, el: 0.24, dist: 22 };
+  let homeTags: readonly Vector3[] = [];
+  const homeView: Orbit = { target: homeTarget, az: 0, el: 0.3, dist: 22 };
   const fitCam = new PerspectiveCamera();
   const fitP = new Vector3();
-  /** The box of the home points on the screen, in px from the middle (y down). */
-  const fitBox = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  /** The home points on the screen at the distance under test. */
+  const shot: Shot = {
+    xs: new Float64Array(0),
+    ys: new Float64Array(0),
+    room: new Uint8Array(0),
+    n: 0,
+  };
+  /** Room 0: a point of the scene; room 1: the anchor of a tag. */
+  const rooms: Room[] = [
+    { side: POINT_PX, up: POINT_PX, down: POINT_PX },
+    { side: TAG_SIDE_PX, up: TAG_UP_PX, down: 0 },
+  ];
+  /** The parts of the free area that the home points may use, in px from the top left. */
+  let areas: Area[] = [];
+  const placed = { x: 0, y: 0 };
+  const box = { x0: 0, y0: 0, x1: 0, y1: 0 };
   /**
-   * The view offset of the home view (px). It centers the home points across the free part and
-   * sets them low in it, so the spare height goes to the sky at the top, not to empty floor.
+   * The view offset of the home view (px). It puts the middle of the home points' box in the
+   * middle of the free area, between the band of sky and the band of floor.
    */
   const homeShift = { x: 0, y: 0 };
 
@@ -152,75 +204,108 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   function tall(): boolean {
     return height > width;
   }
+  /** The world size of one px at distance `dist` from the camera. */
+  function unitPx(dist: number): number {
+    return (2 * dist * Math.tan((camera.fov * Math.PI) / 360)) / height;
+  }
 
-  /** Writes the box of the home points at this distance into fitBox. false: a point is behind. */
-  function measureFit(dist: number): boolean {
-    placeOn(fitCam, homeView.target, homeView.az, homeView.el, dist, 0);
+  /** Projects the home points at this distance into `shot`. false: a point is behind the camera. */
+  function project(dist: number): boolean {
+    placeOn(fitCam, homeTarget, homeView.az, homeView.el, dist, 0);
     fitCam.fov = camera.fov;
     fitCam.aspect = camera.aspect;
     fitCam.near = 0.5;
     fitCam.far = 500;
     fitCam.updateProjectionMatrix();
     fitCam.updateMatrixWorld();
-    fitBox.x0 = fitBox.y0 = Infinity;
-    fitBox.x1 = fitBox.y1 = -Infinity;
-    for (const p of homePoints) {
-      fitP.copy(p).project(fitCam);
+    const n = homePoints.length + homeTags.length;
+    if (shot.xs.length < n) {
+      shot.xs = new Float64Array(n);
+      shot.ys = new Float64Array(n);
+      shot.room = new Uint8Array(n);
+    }
+    shot.n = n;
+    for (let i = 0; i < n; i++) {
+      const tag = i >= homePoints.length;
+      fitP.copy(tag ? homeTags[i - homePoints.length]! : homePoints[i]!).project(fitCam);
       if (fitP.z > 1) return false;
-      const x = (fitP.x * width) / 2;
-      const y = (-fitP.y * height) / 2;
-      fitBox.x0 = Math.min(fitBox.x0, x);
-      fitBox.x1 = Math.max(fitBox.x1, x);
-      fitBox.y0 = Math.min(fitBox.y0, y);
-      fitBox.y1 = Math.max(fitBox.y1, y);
+      shot.xs[i] = (fitP.x * width) / 2;
+      shot.ys[i] = (-fitP.y * height) / 2;
+      shot.room[i] = tag ? 1 : 0;
     }
     return true;
   }
-  /** True when the home points fit into the free part at this distance, with a margin. */
-  function fits(dist: number): boolean {
-    if (!measureFit(dist)) return false;
-    const side = Math.min(TAG_SIDE_PX, width * TAG_SIDE_SHARE);
-    const fw = Math.max(40, width - free.left - free.right) - 2 * side;
-    const fh = Math.max(40, height - free.top - free.bottom) - TAG_TOP_PX - 16;
-    return fitBox.x1 - fitBox.x0 <= fw && fitBox.y1 - fitBox.y0 <= fh;
-  }
-  /** The smallest distance at which the home points fit into `free`. */
-  function fitDist(): number {
-    let lo = 6;
-    let hi = 80;
-    if (!homePoints.length) return 22;
-    for (let k = 0; k < 24; k++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid)) hi = mid;
-      else lo = mid;
-    }
-    return hi;
-  }
+  const fitsAt = (dist: number, nudge: number): boolean =>
+    project(dist) && placeShot(shot, rooms, areas, nudge, placed);
+  /** The smallest distance at which the home points fit, with this nudge (px). */
+  const fitDist = (nudge: number): number => smallestFit(5, 160, (d) => fitsAt(d, nudge));
+
   function fitHome(): void {
-    homeView.el = tall() ? 0.45 : 0.24;
-    // The rectangle that shows the scene largest is the one with the nearest fit.
-    let best = frees[0] ?? free;
-    let bestDist = Infinity;
-    for (const f of frees) {
-      free = f;
-      const d = fitDist();
-      if (d < bestDist - 0.01) {
-        bestDist = d;
-        best = f;
-      }
-    }
-    free = best;
-    const hi = bestDist === Infinity ? 22 : bestDist;
-    homeView.dist = hi;
+    lens();
+    const sky = height * SKY_SHARE;
+    const floor = height * FLOOR_SHARE;
+    areas = frees.map((f) => ({
+      x0: f.left,
+      y0: Math.max(f.top, sky),
+      x1: width - f.right,
+      y1: height - f.bottom - floor,
+    }));
+    free = {
+      left: Math.min(...frees.map((f) => f.left)),
+      top: Math.min(...frees.map((f) => f.top)),
+      right: Math.min(...frees.map((f) => f.right)),
+      bottom: Math.min(...frees.map((f) => f.bottom)),
+    };
+    rooms[1]!.side = Math.min(TAG_SIDE_PX, width * TAG_SIDE_SHARE);
     homeShift.x = (free.right - free.left) / 2;
     homeShift.y = (free.bottom - free.top) / 2;
-    if (!homePoints.length || !measureFit(hi)) return;
-    homeShift.x += (fitBox.x0 + fitBox.x1) / 2;
-    homeShift.y += fitBox.y1 - (height - free.top - free.bottom) / 2 + 8;
+    const els = tall() ? HOME_EL_TALL : HOME_EL_WIDE;
+    homeTarget.y = homeY0;
+    if (!homePoints.length) {
+      homeView.el = els[0]!;
+      homeView.dist = 22;
+      return;
+    }
+    let best = { score: Infinity, el: els[0]!, y: homeY0, dist: 22, nudge: 0 };
+    for (const el of els) {
+      homeView.el = el;
+      // The center goes up or down until the middle of the scene's box is on it.
+      homeTarget.y = homeY0;
+      for (let k = 0; k < 3; k++) {
+        const d = fitDist(0);
+        if (d === Infinity || !project(d)) break;
+        shotBox(shot, rooms, box);
+        const dy = (((box.y0 + box.y1) / 2) * unitPx(d)) / Math.cos(el);
+        homeTarget.y = clamp(homeTarget.y - dy, 0.6, 6);
+      }
+      // The best placement at this pitch: centered, or nudged when that shows the scene clearly
+      // larger.
+      let pick = { score: Infinity, dist: Infinity, nudge: 0 };
+      for (const n of NUDGES) {
+        const d = fitDist(n * width);
+        const score = d * (n ? NUDGE_GAIN : 1);
+        if (score < pick.score) pick = { score, dist: d, nudge: n };
+      }
+      // A tie goes to the higher pitch: the scene fills more of the height there.
+      if (pick.score <= best.score * 1.01)
+        best = {
+          score: Math.min(pick.score, best.score),
+          el,
+          y: homeTarget.y,
+          dist: pick.dist,
+          nudge: pick.nudge,
+        };
+    }
+    homeView.el = best.el;
+    homeTarget.y = best.y;
+    homeView.dist = best.dist === Infinity ? 22 : best.dist;
+    if (!fitsAt(homeView.dist, best.nudge * width)) return;
+    homeShift.x = width / 2 - placed.x;
+    homeShift.y = height / 2 - placed.y;
   }
   /**
-   * At home, a new fit eases in. Once the visitor turned or zoomed the camera, it stays where
-   * the visitor left it until the next goHome or jumpHome.
+   * At home, a new fit eases in. Once the visitor turned, moved, or zoomed the camera, it stays
+   * where the visitor left it until the next goHome or jumpHome.
    */
   function settleHome(): void {
     if (!atHome || moved || (flight && flight.to === homeView)) return;
@@ -246,8 +331,11 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
 
   let flight: Flight | null = null;
   let atHome = true;
-  /** The visitor turned or zoomed the camera since it last went home. */
+  /** The visitor turned, moved, or zoomed the camera since it last went home. */
   let moved = false;
+  /** The center that a move of the view stays near: the home center, or the subject of a visit. */
+  const panBase = new Vector3();
+  let panHome = true;
   let lastInput = -1e9;
   let clock = 0;
   const stage: SkyStage<T> = {
@@ -264,9 +352,11 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     },
     tall,
     measure: () => resize(),
-    setHome(target, points) {
-      homeTarget.copy(target);
+    setHome(center, points, tags) {
+      homeTarget.set(center.x, center.y, center.z);
+      homeY0 = center.y;
       homePoints = points;
+      homeTags = tags;
       fitHome();
       settleHome();
     },
@@ -274,12 +364,14 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     goHome(seconds = 1.1) {
       atHome = true;
       moved = false;
+      panHome = true;
       flyTo(homeView, seconds, true);
     },
     jumpHome() {
       flight = null;
       atHome = true;
       moved = false;
+      panHome = true;
       cam.target.copy(homeView.target);
       cam.az = homeView.az;
       cam.el = homeView.el;
@@ -289,6 +381,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     },
     flyTo(view, seconds = 1.1) {
       atHome = false;
+      panHome = false;
+      panBase.copy(view.target);
       flyTo(view, seconds, false);
     },
     setFree(f) {
@@ -370,8 +464,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       cam.az += dt * 0.012 * Math.cos((clock - lastInput) * 0.07);
     }
 
-    // The view centers on the free part of the screen; at home it frames the home points. The
-    // shift eases.
+    // At home the view puts the middle of the scene in the middle of the free area; on a visit
+    // it centers on the free part. The shift eases.
     const wantX = atHome ? homeShift.x : (free.right - free.left) / 2;
     const wantY = atHome ? homeShift.y : (free.bottom - free.top) / 2;
     const k = 1 - Math.exp(-dt * 5);
@@ -408,6 +502,47 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
+
+  // Moving the view: the target slides in the plane of the screen.
+  const rightDir = new Vector3();
+  const upDir = new Vector3();
+  const away = new Vector3();
+  /** The camera's right and up directions for the current turn and pitch. */
+  function axes(): void {
+    const s = Math.sin(cam.el);
+    rightDir.set(Math.cos(cam.az), 0, -Math.sin(cam.az));
+    upDir.set(-s * Math.sin(cam.az), Math.cos(cam.el), -s * Math.cos(cam.az));
+  }
+  /** Moves the view by (dx, dy) px of the pointer: the scene follows the pointer. */
+  function pan(dx: number, dy: number): void {
+    axes();
+    const u = unitPx(cam.dist);
+    cam.target.addScaledVector(rightDir, -dx * u).addScaledVector(upDir, dy * u);
+    keepCenter();
+  }
+  /**
+   * Keeps the center of the scene (or of a visit's subject) near the middle of the free part of
+   * the screen (PAN_SHARE), after a move, a turn, or a zoom.
+   */
+  function keepCenter(): void {
+    const base = panHome ? homeView.target : panBase;
+    axes();
+    // The limit has the scale of the home view, so a zoom in does not pull a moved view back.
+    const u = unitPx(Math.max(cam.dist, homeView.dist));
+    away.subVectors(cam.target, base);
+    const mx = (width - free.left - free.right) * PAN_SHARE * u;
+    const my = (height - free.top - free.bottom) * PAN_SHARE * u;
+    const ax = away.dot(rightDir);
+    const ay = away.dot(upDir);
+    cam.target.addScaledVector(rightDir, clamp(ax, -mx, mx) - ax);
+    cam.target.addScaledVector(upDir, clamp(ay, -my, my) - ay);
+    // The part along the line of view does not move the center on the screen, but it must not
+    // grow without end over many turns and moves.
+    away.subVectors(cam.target, base);
+    const most = Math.max(mx, my);
+    if (away.length() > most) cam.target.copy(base).addScaledVector(away, most / away.length());
+    cam.target.y = Math.max(0.6, cam.target.y);
+  }
 
   // Picking.
   const hits: Object3D[] = [];
@@ -458,10 +593,14 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     y: number;
     t: number;
     moved: boolean;
+    /** A press with the right button or with shift held: a drag moves the view. */
+    pan: boolean;
     /** A press that began on a DOM tag: its tap runs this, not the pick. */
     tap: (() => void) | null;
   } | null = null;
   let pinch = 0;
+  /** The last tap on empty sky or floor, for the double tap. */
+  const emptyTap = { t: -1e9, x: 0, y: 0 };
   const pinchDist = (): number => {
     const [a, b] = [...pointers.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
@@ -483,13 +622,22 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     }
     down =
       pointers.size === 1
-        ? { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false, tap }
+        ? {
+            x: ev.clientX,
+            y: ev.clientY,
+            t: performance.now(),
+            moved: false,
+            pan: ev.button === 2 || ev.shiftKey,
+            tap,
+          }
         : null;
     if (pointers.size === 2) pinch = pinchDist();
     lastInput = clock;
     hoverAt.moved = true;
   }
   canvas.addEventListener('pointerdown', (ev) => press(ev, null));
+  // The right button moves the view, so it opens no menu over the scene.
+  canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
   canvas.addEventListener('pointerleave', () => {
     hoverAt.on = false;
     hoverAt.moved = true;
@@ -513,13 +661,20 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     if (down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > TAP_SLOP) down.moved = true;
     if (pointers.size === 1 && down?.moved) {
       input();
-      cam.az -= dx * 0.006;
-      cam.el = clamp(cam.el + dy * 0.004, EL_MIN, EL_MAX);
+      if (down.pan) pan(dx, dy);
+      else {
+        cam.az -= dx * 0.006;
+        cam.el = clamp(cam.el + dy * 0.004, EL_MIN, EL_MAX);
+        keepCenter();
+      }
     } else if (pointers.size === 2) {
+      // Two fingers: the gap zooms, and the middle point moves the view (each finger's move
+      // moves the middle by half as much).
       const d = pinchDist();
       if (pinch > 10 && d > 10) {
         input();
         cam.dist = clamp(cam.dist * (pinch / d), DIST_MIN, homeView.dist * 1.5);
+        pan(dx / 2, dy / 2);
       }
       pinch = d;
     }
@@ -530,7 +685,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     const d = down;
     down = null;
     pinch = 0;
-    if (cancel || !inputOn || !d || d.moved || performance.now() - d.t > TAP_MS) return;
+    if (cancel || !inputOn || !d || d.moved || ev.button === 2) return;
+    if (performance.now() - d.t > TAP_MS) return;
     if (d.tap) {
       d.tap();
       return;
@@ -541,6 +697,16 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       ((ev.clientY - r.top) / r.height) * height,
     );
     for (const fn of tapHandlers) fn(data);
+    if (data !== null) return;
+    // A second tap on empty sky or floor, soon and near the first, flies home.
+    const now = performance.now();
+    const double =
+      now - emptyTap.t < DOUBLE_MS &&
+      Math.hypot(ev.clientX - emptyTap.x, ev.clientY - emptyTap.y) < DOUBLE_SLOP;
+    emptyTap.t = double ? -1e9 : now;
+    emptyTap.x = ev.clientX;
+    emptyTap.y = ev.clientY;
+    if (double && !flight) stage.goHome();
   }
   canvas.addEventListener('pointerup', (ev) => up(ev, false));
   canvas.addEventListener('pointercancel', (ev) => up(ev, true));
@@ -551,6 +717,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       if (!inputOn) return;
       input();
       cam.dist = clamp(cam.dist * Math.exp(ev.deltaY * 0.0012), DIST_MIN, homeView.dist * 1.5);
+      keepCenter();
     },
     { passive: false },
   );

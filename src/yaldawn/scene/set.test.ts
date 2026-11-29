@@ -11,7 +11,8 @@ import {
   type Spot,
 } from './layout';
 import { lookOf, mixLooks, newLook, PHASE_SPECS, PHASES } from './light';
-import { SET_SPECS, altar } from './set-specs';
+import { type Area, type Room, type Shot, placeShot, smallestFit } from './fit';
+import { GLINT, GOLD, SET_SPECS, altar } from './set-specs';
 
 describe('the set boxes', () => {
   for (const [name, boxes] of Object.entries(SET_SPECS)) {
@@ -125,5 +126,105 @@ describe('the phases of the light', () => {
       else expect(s).toBeLessThan(0.5);
     }
     expect(PHASE_SPECS.day.stars).toBe(0);
+  });
+});
+
+/** A shot from points in px from the middle of the screen; `tags` marks the anchors of tags. */
+function shotOf(
+  points: readonly (readonly [number, number])[],
+  tags: readonly number[] = [],
+): Shot {
+  return {
+    xs: Float64Array.from(points.map((p) => p[0])),
+    ys: Float64Array.from(points.map((p) => p[1])),
+    room: Uint8Array.from(points.map((_, i) => (tags.includes(i) ? 1 : 0))),
+    n: points.length,
+  };
+}
+
+describe('the home fit', () => {
+  const rooms: Room[] = [
+    { side: 0, up: 0, down: 0 },
+    { side: 40, up: 50, down: 0 },
+  ];
+  const screen: Area = { x0: 0, y0: 0, x1: 1000, y1: 800 };
+
+  it('puts the middle of the box in the middle of the free area', () => {
+    const out = { x: 0, y: 0 };
+    // A box from (-100, -50) to (300, 150): its middle is at (100, 50).
+    const shot = shotOf([
+      [-100, -50],
+      [300, 150],
+    ]);
+    expect(placeShot(shot, rooms, [{ x0: 0, y0: 100, x1: 1000, y1: 700 }], 0, out)).toBe(true);
+    expect(out).toEqual({ x: 400, y: 350 });
+  });
+
+  it('does not fit a box larger than the free area', () => {
+    const shot = shotOf([
+      [-600, 0],
+      [600, 0],
+    ]);
+    expect(placeShot(shot, rooms, [screen], 0, { x: 0, y: 0 })).toBe(false);
+  });
+
+  it('gives a tag its room above its anchor', () => {
+    const out = { x: 0, y: 0 };
+    const shot = shotOf(
+      [
+        [0, -100],
+        [0, 100],
+      ],
+      [0],
+    );
+    expect(placeShot(shot, rooms, [screen], 0, out)).toBe(true);
+    // The box runs from the top of the tag (-150) to the lowest point (100).
+    expect(out.y).toBe(400 + 25);
+    expect(placeShot(shot, rooms, [{ x0: 0, y0: 0, x1: 1000, y1: 240 }], 0, out)).toBe(false);
+  });
+
+  it('lets the narrow top of the scene stand beside a card in the corner', () => {
+    // A card covers the top left: the free area is the part right of it and the part below it.
+    const free: Area[] = [
+      { x0: 300, y0: 0, x1: 1000, y1: 800 },
+      { x0: 0, y0: 300, x1: 1000, y1: 800 },
+    ];
+    const out = { x: 0, y: 0 };
+    // A temple at the top middle and a wide arc at the bottom.
+    const scene = shotOf([
+      [-100, -350],
+      [100, -350],
+      [-480, 350],
+      [480, 350],
+    ]);
+    expect(placeShot(scene, rooms, free, 0, out)).toBe(true);
+    // A wide top would stand under the card.
+    const wide = shotOf([
+      [-480, -350],
+      [480, 350],
+    ]);
+    expect(placeShot(wide, rooms, free, 0, out)).toBe(false);
+    // A nudge to the right clears it when the box is narrow enough.
+    const narrow = shotOf([
+      [-300, -350],
+      [300, 350],
+    ]);
+    expect(placeShot(narrow, rooms, free, 0, out)).toBe(false);
+    expect(placeShot(narrow, rooms, free, 150, out)).toBe(true);
+  });
+
+  it('finds the smallest value that fits', () => {
+    expect(smallestFit(0, 100, (v) => v >= 37.5)).toBeCloseTo(37.5, 3);
+    expect(smallestFit(0, 100, () => false)).toBe(Infinity);
+  });
+});
+
+describe('the glints of the landmarks', () => {
+  it('the hearth and the treasury each have gold boxes that pulse', () => {
+    for (const part of [SET_SPECS.hearth, SET_SPECS.treasury]) {
+      const glints = part.filter((b) => b.id === GLINT);
+      expect(glints.length).toBeGreaterThan(0);
+      for (const b of glints) expect(b.color).toBe(GOLD);
+    }
   });
 });

@@ -1,10 +1,13 @@
 // The set of the sky: the temple of Apollo with the sun on its gable, the omphalos, the hearth
 // with its flame, the treasury, the stele of Delphi, and the plinths of the figures. The boxes
 // come from set-specs.ts. The still boxes of each landmark merge into one mesh for each color,
-// so the draw count stays low. The cloud floor is in clouds.ts, the sky in heavens.ts.
+// so the draw count stays low. A landmark can be tapped, so each one has a quiet gold glint
+// that pulses slowly, and the mouse on it lifts it a little. The cloud floor is in clouds.ts,
+// the sky in heavens.ts.
 import {
   BoxGeometry,
   CanvasTexture,
+  Color,
   CylinderGeometry,
   type BufferGeometry,
   Euler,
@@ -14,6 +17,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Object3D,
+  PlaneGeometry,
   Quaternion,
   SRGBColorSpace,
   Vector3,
@@ -32,6 +36,7 @@ import {
 import { rimPaint } from './rim';
 import {
   ALTAR_BLOCK,
+  GLINT,
   GOLD,
   HEARTH_COALS,
   MARBLE,
@@ -68,6 +73,8 @@ export interface SkySet {
   readonly pythiaBase: Group;
   /** The hearth's flame, eased on and off. */
   setFlame(on: boolean): void;
+  /** The landmark under the mouse (it lifts a little and its glint shines), or none. */
+  setHot(id: LandmarkId | null): void;
   update(dt: number, t: number): void;
   /** A plinth for a figure. `ring` is the color of the band on a round plinth. */
   makeSlot(kind: PlinthKind, radius: number, ring?: string): Slot;
@@ -82,14 +89,50 @@ const tmpS = new Vector3();
 
 /** Carved words: dark letters with a light lower edge, on marble. */
 function carved(lines: readonly string[], w: number, h: number, bg: string): CanvasTexture {
+  return wordTexture(
+    lines,
+    w,
+    h,
+    (g, line, x, y, px) => {
+      g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      g.fillText(line, x, y + px * 0.06);
+      g.fillStyle = '#7d705f';
+      g.fillText(line, x, y);
+    },
+    bg,
+  );
+}
+
+/** The same words in soft gold on a clear ground: the glow over the carved words. */
+function glowing(lines: readonly string[], w: number, h: number): CanvasTexture {
+  return wordTexture(lines, w, h, (g, line, x, y, px) => {
+    g.shadowColor = 'rgba(255, 200, 90, 0.9)';
+    g.shadowBlur = px * 0.25;
+    g.fillStyle = '#ffd36b';
+    g.fillText(line, x, y);
+  });
+}
+
+/**
+ * Lines of words, centered, at the largest size at which each line fits 80% of the width.
+ * `draw` writes one line. No `bg`: a clear ground.
+ */
+function wordTexture(
+  lines: readonly string[],
+  w: number,
+  h: number,
+  draw: (g: CanvasRenderingContext2D, line: string, x: number, y: number, px: number) => void,
+  bg?: string,
+): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
   if (g) {
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
-    // The largest size at which each line fits 80% of the width.
+    if (bg) {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, w, h);
+    }
     const font = (px: number): string =>
       `600 ${px}px 'Palatino Linotype', Palatino, Georgia, serif`;
     let px = h / (lines.length + 1);
@@ -99,19 +142,22 @@ function carved(lines: readonly string[], w: number, h: number, bg: string): Can
     g.font = font(px);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    for (const [i, line] of lines.entries()) {
-      const y = (h * (i + 1)) / (lines.length + 1);
-      g.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      g.fillText(line, w / 2, y + px * 0.06);
-      g.fillStyle = '#7d705f';
-      g.fillText(line, w / 2, y);
-    }
+    for (const [i, line] of lines.entries())
+      draw(g, line, w / 2, (h * (i + 1)) / (lines.length + 1), px);
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
 }
+
+/** The glint's slow pulse: one breath in this many seconds. */
+const GLINT_S = 3.6;
+/** The glint's dim and bright gold. The bright gold stays under the glow of a figure. */
+const GLINT_DIM = new Color('#b08a3e');
+const GLINT_BRIGHT = new Color('#ffd979');
+/** The hover lift: the landmark grows by this share. */
+const HOVER_GROW = 0.035;
 
 export function buildSet(): SkySet {
   const paint = rimPaint();
@@ -218,9 +264,42 @@ export function buildSet(): SkySet {
   eagleBase.position.y = OMPHALOS_TOP;
   omphalos.add(eagleBase);
 
+  /**
+   * The glint of each landmark, with its own material, so each pulses on its own beat: a gold
+   * band (`mat` color) or the glow over the stele's words (`mat` opacity).
+   */
+  const glints: {
+    id: LandmarkId;
+    group: Group;
+    mat: MeshBasicMaterial;
+    words: boolean;
+    beat: number;
+    hover: number;
+  }[] = [];
+  /** Builds the GLINT boxes of a landmark as one mesh with a gold material of its own. */
+  function addGlint(id: LandmarkId, group: Group, boxes: readonly BoxSpec[], beat: number): void {
+    const parts: BufferGeometry[] = [];
+    for (const b of boxes) {
+      if (b.id !== GLINT) continue;
+      const geo = new BoxGeometry(1, 1, 1);
+      tmpQ.setFromEuler(tmpE.set(...(b.rot ?? [0, 0, 0])));
+      geo.applyMatrix4(tmpM.compose(tmpP.set(...b.pos), tmpQ, tmpS.set(...b.size)));
+      parts.push(geo);
+    }
+    const geo = mergeGeometries(parts, false);
+    for (const g of parts) g.dispose();
+    if (!geo) return;
+    geos.push(geo);
+    const mat = new MeshBasicMaterial({ color: GLINT_DIM });
+    extraMats.push(mat);
+    group.add(new Mesh(geo, mat));
+    glints.push({ id, group, mat, words: false, beat, hover: 0 });
+  }
+
   // The hearth and its flame.
   const hearth = placed(HEARTH_AT);
-  addBoxes(hearth, SET_SPECS.hearth);
+  addBoxes(hearth, SET_SPECS.hearth, [GLINT]);
+  addGlint('hearth', hearth, SET_SPECS.hearth, 0);
   const flame = new Group();
   flame.position.y = HEARTH_COALS + 0.12;
   hearth.add(flame);
@@ -246,15 +325,39 @@ export function buildSet(): SkySet {
 
   // The treasury.
   const treasury = placed(TREASURY_AT);
-  addBoxes(treasury, SET_SPECS.treasury);
+  addBoxes(treasury, SET_SPECS.treasury, [GLINT]);
+  addGlint('treasury', treasury, SET_SPECS.treasury, 1.2);
 
-  // The stele of Delphi, with the words "know yourself".
+  // The stele of Delphi, with the words "know yourself". A glow in gold over the carved words
+  // pulses slowly.
   const stele = placed(STELE_AT);
   addBoxes(stele, SET_SPECS.stele, [STELE_SLAB]);
-  const steleWords = carved(['ΓΝΩΘΙ', 'ΣΑΥΤΟΝ'], 256, 512, MARBLE);
-  textures.push(steleWords);
+  const steleLines = ['ΓΝΩΘΙ', 'ΣΑΥΤΟΝ'];
+  const steleWords = carved(steleLines, 256, 512, MARBLE);
+  const steleGlow = glowing(steleLines, 256, 512);
+  textures.push(steleWords, steleGlow);
   const slab = SET_SPECS.stele.find((b) => b.id === STELE_SLAB);
-  if (slab) wordBox(stele, slab, steleWords);
+  if (slab) {
+    wordBox(stele, slab, steleWords);
+    const geo = new PlaneGeometry(slab.size[0], slab.size[1]);
+    geos.push(geo);
+    const mat = new MeshBasicMaterial({
+      map: steleGlow,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    extraMats.push(mat);
+    const glow = new Mesh(geo, mat);
+    // A little in front of the slab's face, so the two never share a plane.
+    glow.position.set(slab.pos[0], slab.pos[1], slab.pos[2] + slab.size[2] / 2 + 0.008);
+    stele.add(glow);
+    glints.push({ id: 'stele', group: stele, mat, words: true, beat: 2.4, hover: 0 });
+  }
+  let hot: LandmarkId | null = null;
 
   // The words of the unknown god's plinth, made once and shared.
   let altarWords: CanvasTexture | null = null;
@@ -267,6 +370,9 @@ export function buildSet(): SkySet {
     setFlame(on) {
       flameOn = on;
     },
+    setHot(id) {
+      hot = id;
+    },
     update(dt, t) {
       flameK += ((flameOn ? 1 : 0) - flameK) * Math.min(1, dt * 3);
       flame.visible = flameK > 0.02;
@@ -275,6 +381,16 @@ export function buildSet(): SkySet {
         const f = 1 + Math.sin(t * (9 + i * 3) + i) * 0.12 + Math.sin(t * 23 + i * 2) * 0.05;
         m.scale.set(flameK * (1 - (f - 1) * 0.5), flameK * f, flameK * (1 - (f - 1) * 0.5));
         m.rotation.y += dt * (0.8 + i * 0.6);
+      }
+      // The glints breathe slowly; the mouse on a landmark makes its glint shine and lifts it.
+      const ease = 1 - Math.exp(-dt * 12);
+      for (const g of glints) {
+        g.hover += ((hot === g.id ? 1 : 0) - g.hover) * ease;
+        const k = 0.5 - 0.5 * Math.cos(((t + g.beat) * Math.PI * 2) / GLINT_S);
+        const s = Math.max(0.7 * k, g.hover);
+        if (g.words) g.mat.opacity = 0.1 + 0.75 * s;
+        else g.mat.color.lerpColors(GLINT_DIM, GLINT_BRIGHT, s);
+        g.group.scale.setScalar(1 + HOVER_GROW * g.hover);
       }
     },
     makeSlot(kind, radius, ring = GOLD) {

@@ -10,8 +10,8 @@ export interface TagSpec {
   readonly name: string;
   /** The second line: the arm, or what the figure holds. */
   readonly sub: string;
-  /** 'god' for Themis and Tyche, 'unknown' for an unknown god. */
-  readonly kind: 'arm' | 'god' | 'unknown';
+  /** 'god' for Themis and Tyche, 'unknown' for an unknown god, 'place' for a landmark. */
+  readonly kind: 'arm' | 'god' | 'unknown' | 'place';
   /** The color of the band of an unknown god's tag. */
   readonly tint?: string;
   /** The tag sits `y` above this object's origin. */
@@ -139,6 +139,8 @@ export function createTags(
         ev.preventDefault();
         grab(ev, () => spec.onTap());
       });
+      // The right button moves the view (stage.ts), so it opens no menu over a tag.
+      el.addEventListener('contextmenu', (ev) => ev.preventDefault());
       // A click with no pointer (detail 0) comes from the keyboard.
       el.addEventListener('click', (ev) => {
         if (ev.detail === 0) spec.onTap();
@@ -209,6 +211,9 @@ export function createTags(
         toScreen(world, scr);
         if (scr.z > 1 || scr.x < -20 || scr.x > width + 20 || scr.y < 0 || scr.y > height + 40)
           continue;
+        // A landmark at the screen's edge (the treasury and the stele on a phone) shows no tag:
+        // the tag would stand beside the landmark, not over it.
+        if (t.spec.kind === 'place' && (scr.x < t.w / 2 || scr.x > width - t.w / 2)) continue;
         const k = Math.min(1, Math.max(0, (t.depth - NEAR_D) / (FAR_D - NEAR_D)));
         t.scale = shrink ? 1 - (1 - MIN_SCALE) * k : 1;
         t.sw = t.w * t.scale;

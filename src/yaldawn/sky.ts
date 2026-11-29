@@ -3,7 +3,7 @@
 // Apollo, Themis holds the read, Tyche turns the wheel of the random books, and the site's
 // eagle sits on the omphalos. The view reads the public feed: the roster, the HUD's cards, and
 // the documents of the record come from it, and the day runner acts out the trading day.
-import { Box3, Object3D, Vector3 } from 'three';
+import { Box3, Mesh, Object3D, Vector3 } from 'three';
 import { easeInOutCubic, smoothstep } from '../lib/ease';
 import { createFeed, type Feed } from './data/feed';
 import type { LiveFile } from './data/contract';
@@ -13,7 +13,15 @@ import { sessionWord, type Who } from './day';
 import { createChips } from './hud/chips';
 import { DEV_YALDAWN_FEED_URL, YALDAWN_FEED_URL } from './data/feed-paths';
 import { createHud } from './hud/hud';
-import { menuGroups, noRecordCard, parsePage, readCard, statusCard, tagFact } from './hud/lines';
+import {
+  LANDMARK_TAGS,
+  menuGroups,
+  noRecordCard,
+  parsePage,
+  readCard,
+  statusCard,
+  tagFact,
+} from './hud/lines';
 import { createTags } from './hud/tags';
 import { createRecord, type PageTarget } from './pages/shell';
 import { KNOWN, buildFigure, figureFor, unknownTint, type Figure } from './scene/cast';
@@ -33,8 +41,8 @@ import {
 } from './scene/layout';
 import { createSkyLight, type Phase } from './scene/light';
 import { updateRim } from './scene/rim';
-import { buildSet, type LandmarkId, type Slot } from './scene/set';
-import { PLINTH_TOP, TEMPLE_SUN } from './scene/set-specs';
+import { LANDMARKS, buildSet, type LandmarkId, type Slot } from './scene/set';
+import { TEMPLE_SUN } from './scene/set-specs';
 import { createSkyStage, type Free, type Orbit } from './scene/stage';
 import { createRings } from './scene/ring';
 import { lerpAngle } from '../yaldaq/scene/kit';
@@ -122,6 +130,13 @@ const LANDMARK_VIEW: Readonly<Record<LandmarkId, { y: number; dist: number }>> =
   hearth: { y: 0.6, dist: 6.5 },
   treasury: { y: 1.5, dist: 10.5 },
   stele: { y: 1.6, dist: 8.5 },
+};
+
+/** The height of each landmark's tag: a little over its top (the hearth: over its flame). */
+const LANDMARK_TAG_Y: Readonly<Record<LandmarkId, number>> = {
+  hearth: 1.25,
+  treasury: 3.6,
+  stele: 3.35,
 };
 
 /**
@@ -296,12 +311,26 @@ export function mountSky(
   }
 
   // The home view shows the temple, every figure with its tag, Themis and Tyche, and the
-  // landmarks (the hearth, the treasury, and the stele), so each can be tapped from home.
+  // landmarks (the hearth, the treasury, and the stele) with their tags, so each can be tapped
+  // from home. The view turns around the middle of the scene: over the space between the
+  // omphalos and the temple, at the height that the stage's fit gives.
   const homeBox = new Box3();
-  const homeTarget = new Vector3(0, 1.5, -1.6);
+  /**
+   * Writes into homeBox the box of the vertices of the shown meshes under `o`, less `skip` and
+   * what it holds. A hidden prop (for an act) does not count. The object at the top counts
+   * also when a visit hides it for a while.
+   */
+  function shownBox(o: Object3D, skip: Object3D | null, top = true): void {
+    if ((!top && !o.visible) || o === skip) return;
+    if (o instanceof Mesh) homeBox.expandByObject(o, true);
+    else for (const c of o.children) shownBox(c, skip, false);
+  }
+  const homeCenter = new Vector3(0, 3, -1.2);
   const homePoints: Vector3[] = [];
+  const homeTags: Vector3[] = [];
   function updateHome(): void {
     homePoints.length = 0;
+    homeTags.length = 0;
     const top = TEMPLE_SUN[1] + 0.65;
     for (const x of [TEMPLE_RECT.x0, TEMPLE_RECT.x1]) {
       homePoints.push(new Vector3(x, 0, TEMPLE_RECT.z1), new Vector3(x, top, TEMPLE_AT.z));
@@ -318,22 +347,32 @@ export function mountSky(
       // An arc plinth may still move: its goal is where it ends.
       const root = m.slot.root;
       const base = root.parent === scene ? m.goal : root.getWorldPosition(new Vector3());
-      homePoints.push(new Vector3(base.x, base.y + m.figure.tagY + PLINTH_TOP + 0.55, base.z));
-      // The whole figure and its plinth (a tree, a staff, a wheel can reach past the plinth).
-      homeBox.setFromObject(root);
-      if (!homeBox.isEmpty()) {
-        const now = root.getWorldPosition(new Vector3());
-        corners(base.x - now.x, base.z - now.z);
+      const now = root.getWorldPosition(new Vector3());
+      // The anchor of the tag. The eagle has none.
+      if (m !== eagle)
+        homeTags.push(
+          new Vector3(base.x, base.y + m.slot.pivot.position.y + m.figure.tagY, base.z),
+        );
+      // The figure (a tree, a staff, a wheel can reach past the plinth) and its plinth, each
+      // in its own box: one box for both would reach far past the figure at the top.
+      root.updateMatrixWorld(true);
+      for (const skip of [null, m.slot.pivot]) {
+        homeBox.makeEmpty();
+        shownBox(skip ? root : m.slot.pivot, skip);
+        if (!homeBox.isEmpty()) corners(base.x - now.x, base.z - now.z);
       }
     }
     // A tall screen (a phone) frames the figures; the treasury and the stele stand far out to
     // the sides and would shrink the scene to a strip, so only the hearth counts there.
-    for (const [id, g] of Object.entries(set.landmarks)) {
+    for (const id of LANDMARKS) {
       if (stage.tall() && id !== 'hearth') continue;
-      homeBox.setFromObject(g);
+      const g = set.landmarks[id];
+      homeBox.makeEmpty();
+      shownBox(g, null);
       corners(0, 0);
+      homeTags.push(g.getWorldPosition(new Vector3()).setY(LANDMARK_TAG_Y[id]));
     }
-    stage.setHome(homeTarget, homePoints);
+    stage.setHome(homeCenter, homePoints, homeTags);
   }
 
   function setRoster(arms: readonly string[]): void {
@@ -373,7 +412,23 @@ export function mountSky(
     const m = members.get(key);
     return m && m.leaving < 0 ? { kind: 'member', m } : null;
   };
-  for (const [id, g] of Object.entries(set.landmarks)) stage.addHit(g, id);
+  /** True while the mouse is on a landmark's tag. */
+  const placeHot: Record<LandmarkId, boolean> = { hearth: false, treasury: false, stele: false };
+  for (const id of LANDMARKS) {
+    const g = set.landmarks[id];
+    stage.addHit(g, id);
+    tags.add({
+      key: id,
+      ...LANDMARK_TAGS[id],
+      kind: 'place',
+      anchor: g,
+      y: LANDMARK_TAG_Y[id],
+      onTap: () => open({ kind: 'landmark', id }),
+      onHover: (on) => {
+        placeHot[id] = on;
+      },
+    });
+  }
 
   /** The document of a visit, or null for the eagle, which keeps its small card. */
   function targetOf(s: Subject): PageTarget | null {
@@ -437,7 +492,7 @@ export function mountSky(
       if (s.m === eagle) s.m.figure.play('squawk');
     }
     // The opener takes the focus, so a closed document returns it to the figure's tag.
-    if (!tags.focus(s.kind === 'member' ? s.m.key : '')) {
+    if (!tags.focus(s.kind === 'member' ? s.m.key : s.id)) {
       const a = document.activeElement;
       if (a instanceof HTMLElement) a.blur();
     }
@@ -473,7 +528,7 @@ export function mountSky(
   function leave(fly = true): void {
     closeDoc();
     if (!current) return;
-    if (current.kind === 'member') refocus = current.m.key;
+    refocus = current.kind === 'member' ? current.m.key : current.id;
     current = null;
     hud.showCard(null);
     stage.setFree(hud.free(false));
@@ -883,6 +938,10 @@ export function mountSky(
       m.slot.pivot.scale.setScalar(s);
     }
     hideBlockers();
+    // The mouse on a landmark or on its tag lifts it a little, as it does a figure.
+    let hotPlace: LandmarkId | null = null;
+    for (const id of LANDMARKS) if (placeHot[id] || hoverKey === id) hotPlace = id;
+    set.setHot(hotPlace);
     for (const m of members.values()) {
       if (m.leaving >= LEAVE_S) {
         removeMember(m);
