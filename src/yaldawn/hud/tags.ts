@@ -28,6 +28,11 @@ export interface Tags {
   /** Marks the tag of this key as the one under the mouse, or none (null). */
   setHot(key: string | null): void;
   /**
+   * Sets the small fact line under the arm of this key's tag, or removes it (null). The text
+   * goes in as text. A change measures the tag again.
+   */
+  setFact(key: string, text: string | null): void;
+  /**
    * Places the tags for this frame. `toScreen` writes the canvas px of a world point (z above
    * 1: behind the camera). `camera` gives the distance for the shrink.
    */
@@ -60,6 +65,8 @@ interface Tag {
   show: boolean;
   /** The last style written, so a still tag writes nothing. */
   last: string;
+  /** The fact line, made on the first fact. */
+  fact: HTMLElement | null;
 }
 
 const GAP = 3;
@@ -139,6 +146,7 @@ export function createTags(
         scale: 1,
         show: false,
         last: '',
+        fact: null,
       };
       measureTag(t);
       tags.set(spec.key, t);
@@ -153,6 +161,25 @@ export function createTags(
     },
     setHot(key) {
       for (const t of order) t.el.classList.toggle('yd-tag-hot', t.spec.key === key);
+    },
+    setFact(key, text) {
+      const t = tags.get(key);
+      if (!t || (t.fact?.textContent ?? null) === text) return;
+      if (text === null) {
+        t.fact?.remove();
+        t.fact = null;
+      } else {
+        if (!t.fact) {
+          t.fact = document.createElement('i');
+          t.fact.className = 'yd-tag-fact';
+          t.el.appendChild(t.fact);
+        }
+        t.fact.textContent = text;
+      }
+      const shown = t.el.style.display !== 'none';
+      if (!shown) t.el.style.display = '';
+      measureTag(t);
+      if (!shown) t.el.style.display = 'none';
     },
     position({ toScreen, camera, width, height, hidden, blockers, top }) {
       for (const t of order) {

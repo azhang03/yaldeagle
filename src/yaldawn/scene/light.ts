@@ -245,6 +245,12 @@ export interface SkyLight {
   readonly phase: Phase;
   /** Eases to the phase in `seconds`. 0 jumps. */
   setPhase(phase: Phase, seconds: number): void;
+  /** The sun clears the temple gable (dawn after the deadline), eased in `seconds`. */
+  setRise(on: boolean, seconds: number): void;
+  /** The quiet warm sun that stays after a passed read. Eased. */
+  setGlory(on: boolean): void;
+  /** The full light of a passed read: the sun flares and a warm light floods the scene. It eases back. */
+  flare(): void;
   /**
    * Steps the blend and sets the lights and the fog. `veil` is 0 above the clouds and 1 inside
    * them: the fog closes in and takes the color of the inside of a cloud.
@@ -257,6 +263,12 @@ export interface SkyLight {
 const SHADOW_HALF = 17;
 const SHADOW_MID = new Vector3(0, 0, -1.5);
 const SUN_DIST = 40;
+/** The warm light of a passed read, and the level of its quiet form. */
+const WARM = new Color('#ffe2a8');
+const GOLD = new Color('#ffc65a');
+const GLORY_QUIET = 0.3;
+/** The full light holds this long before it eases back (s). */
+const FLARE_HOLD_S = 4;
 
 export function createSkyLight(scene: Scene): SkyLight {
   const hemi = new HemisphereLight();
@@ -289,12 +301,60 @@ export function createSkyLight(scene: Scene): SkyLight {
   const parts: Object3D[] = [hemi, sun, sun.target, fill, temple];
   scene.add(...parts);
 
+  /** The blend of the phases, before the rise and the glory. */
+  const base = newLook();
   const look = newLook();
   const from = newLook();
   const to = newLook();
   let phase: Phase = 'dawn';
-  lookOf(PHASE_SPECS.dawn, look);
+  lookOf(PHASE_SPECS.dawn, base);
+  copyLook(base, look);
   let blend: { t: number; dur: number } | null = null;
+  /** The rise of the sun over the gable, 0 to 1, and where it goes. */
+  let rise = 0;
+  let riseTo = 0;
+  let riseRate = 1;
+  /** The warm light, 0 to 1, the quiet level, and the time since a flare (s), -1 with none. */
+  let glory = 0;
+  let quiet = false;
+  let flareT = -1;
+
+  /** Adds the rise and the glory to the blend of the phases. */
+  function finish(dt: number): void {
+    rise += Math.sign(riseTo - rise) * Math.min(Math.abs(riseTo - rise), dt * riseRate);
+    let want = quiet ? GLORY_QUIET : 0;
+    if (flareT >= 0) {
+      flareT += dt;
+      if (flareT < FLARE_HOLD_S) want = 1;
+      else flareT = -1;
+    }
+    // Fast in, slow out.
+    glory += (want - glory) * (1 - Math.exp(-dt * (want > glory ? 2.5 : 0.7)));
+    copyLook(base, look);
+    const r = smooth(rise);
+    if (r > 0) {
+      look.discDir.y += 0.14 * r;
+      look.discDir.normalize();
+      look.sunDir.y += 0.12 * r;
+      look.sunDir.normalize();
+      look.halo += 0.1 * r;
+      look.sunI += 0.25 * r;
+    }
+    const g = glory;
+    if (g > 0.001) {
+      look.sunI += 1.4 * g;
+      look.hemiI += 0.5 * g;
+      look.hemiSky.lerp(WARM, 0.45 * g);
+      look.fill.lerp(WARM, 0.5 * g);
+      look.fillI += 0.35 * g;
+      look.sun.lerp(WARM, 0.3 * g);
+      look.disc.lerp(GOLD, 0.5 * g);
+      look.discSize *= 1 + 0.9 * g;
+      look.halo += 0.9 * g;
+      look.rim.lerp(GOLD, 0.4 * g);
+      look.rimI += 0.5 * g;
+    }
+  }
 
   return {
     look,
@@ -305,20 +365,32 @@ export function createSkyLight(scene: Scene): SkyLight {
       phase = next;
       lookOf(PHASE_SPECS[next], to);
       if (seconds <= 0) {
-        copyLook(to, look);
+        copyLook(to, base);
         blend = null;
         return;
       }
-      copyLook(look, from);
+      copyLook(base, from);
       blend = { t: 0, dur: seconds };
+    },
+    setRise(on, seconds) {
+      riseTo = on ? 1 : 0;
+      if (seconds <= 0) rise = riseTo;
+      else riseRate = 1 / seconds;
+    },
+    setGlory(on) {
+      quiet = on;
+    },
+    flare() {
+      flareT = 0;
     },
     update(dt, range, veil) {
       if (blend) {
         blend.t += dt;
         const k = smooth(blend.t / blend.dur);
-        mixLooks(from, to, k, look);
+        mixLooks(from, to, k, base);
         if (blend.t >= blend.dur) blend = null;
       }
+      finish(dt);
       hemi.color.copy(look.hemiSky);
       hemi.groundColor.copy(look.hemiGround);
       hemi.intensity = look.hemiI;

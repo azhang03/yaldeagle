@@ -1,0 +1,313 @@
+/* The day of the sky: the replay dock, the chips over the figures, and the banner of a read.
+   Every rule is inside #yaldawn. The look follows sky.css (marble, gold, serif names); the
+   controls follow the firm's bar. */
+#yaldawn {
+  .yd-day {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+  }
+  &.yd-lifting .yd-day {
+    opacity: 0;
+    transition-duration: 0.2s;
+  }
+
+  /* The buttons of the bar. */
+  .yd-btn {
+    font: inherit;
+    font-size: 13px;
+    min-height: 32px;
+    padding: 4px 10px;
+    border: 1px solid #ddd2bd;
+    border-radius: 6px;
+    background: #fffdf8;
+    color: var(--yd-ink);
+    cursor: pointer;
+    white-space: nowrap;
+    &:focus-visible {
+      outline: 2px solid #4a7bd0;
+      outline-offset: 2px;
+    }
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+  .yd-btn.yd-on {
+    background: #7a3f5f;
+    border-color: #7a3f5f;
+    color: #fff;
+  }
+  .yd-seg {
+    display: inline-flex;
+    .yd-btn {
+      border-radius: 0;
+      margin-left: -1px;
+    }
+    .yd-btn:first-child {
+      border-radius: 6px 0 0 6px;
+      margin-left: 0;
+    }
+    .yd-btn:last-child {
+      border-radius: 0 6px 6px 0;
+    }
+  }
+
+  /* The dock: the bar in a card that folds to one button. */
+  .yd-dock {
+    position: absolute;
+    left: 14px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(600px, calc(100% - 340px));
+    padding: 16px 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: auto;
+    background-color: rgba(251, 248, 242, 0.94);
+  }
+  .yd-dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .yd-dock-fold {
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 12px;
+    color: var(--yd-soft);
+  }
+  .yd-dock.yd-folded {
+    width: auto;
+    padding: 14px 6px 6px;
+    .yd-dock-fold {
+      flex: 1;
+      min-height: 36px;
+      font-size: 13px;
+      color: var(--yd-ink);
+    }
+    .yd-replay {
+      display: none;
+    }
+  }
+  .yd-arrival {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: italic 14px var(--yd-serif);
+    &[hidden] {
+      display: none;
+    }
+  }
+  .yd-arrival-label {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .yd-replay {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .yd-rp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .yd-rp-days {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .yd-rp-earlier {
+    appearance: none;
+    padding-right: 20px;
+    background: #fffdf8
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23666'/%3E%3C/svg%3E")
+      no-repeat right 7px center;
+    &.yd-on {
+      background-color: #7a3f5f;
+      color: #fff;
+    }
+  }
+  .yd-rp-time {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .yd-rp-state {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #efe7f5;
+    color: #5d3f72;
+    &.yd-live {
+      background: #e3f1e8;
+      color: #276a45;
+    }
+  }
+  .yd-rp-track {
+    position: relative;
+    height: 26px;
+    border-radius: 6px;
+    background: #f4efe6;
+    border: 1px solid #e8dfcd;
+    cursor: pointer;
+    touch-action: none;
+    &:focus-visible {
+      outline: 2px solid #4a7bd0;
+      outline-offset: 2px;
+    }
+  }
+  .yd-rp-mark {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: #aaa;
+  }
+  .yd-rp-thumb {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--yd-ink);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .yd-rp-moments {
+    display: flex;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    &:empty {
+      display: none;
+    }
+    .yd-btn {
+      font-size: 12px;
+      min-height: 30px;
+      padding: 2px 8px;
+    }
+    .yd-btn::before {
+      content: '';
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin-right: 5px;
+      background: #aaa;
+    }
+  }
+  /* The colors of the moments, on the scrubber and on the jumps. */
+  .yd-mk-push,
+  .yd-mo.yd-mk-push::before {
+    background: var(--yd-rose);
+  }
+  .yd-mk-deadline,
+  .yd-mo.yd-mk-deadline::before {
+    background: var(--yd-gold);
+  }
+  .yd-mk-open,
+  .yd-mk-close,
+  .yd-mo.yd-mk-open::before,
+  .yd-mo.yd-mk-close::before {
+    background: var(--yd-blue);
+  }
+  .yd-mk-slot,
+  .yd-mo.yd-mk-slot::before {
+    background: #2f8f8a;
+  }
+  .yd-mk-settle,
+  .yd-mo.yd-mk-settle::before {
+    background: #7a3f5f;
+  }
+
+  /* A chip over a figure. */
+  .yd-chip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    padding: 3px 8px;
+    border-radius: 10px;
+    background: rgba(47, 39, 48, 0.86);
+    color: #fffaf0;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    will-change: transform, opacity;
+    box-shadow: 0 3px 10px rgba(40, 20, 40, 0.2);
+  }
+
+  /* The banner of a read. */
+  .yd-banner {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--yd-top) + 6px);
+    margin: 0;
+    max-width: min(520px, calc(100% - 24px));
+    padding: 10px 18px;
+    border: 1px solid #e6d8b8;
+    border-bottom: 3px solid var(--yd-gold);
+    border-radius: 6px;
+    background: rgba(253, 250, 244, 0.96);
+    box-shadow: 0 10px 30px rgba(90, 50, 70, 0.18);
+    font: italic 17px/1.35 var(--yd-serif);
+    text-align: center;
+    opacity: 0;
+    transform: translate(-50%, -8px);
+    transition:
+      opacity 0.4s ease,
+      transform 0.4s ease;
+    &.yd-on {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+
+  /* A phone: the dock takes the width of the screen; folded it is one button at the left. */
+  @media (max-width: 760px) {
+    .yd-dock {
+      left: 8px;
+      right: 8px;
+      width: auto;
+      bottom: max(8px, env(safe-area-inset-bottom));
+    }
+    .yd-dock.yd-folded {
+      right: auto;
+      max-width: calc(100% - 16px);
+    }
+    .yd-arrival {
+      flex: 0 1 auto;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .yd-btn {
+      font-size: 12px;
+      padding: 3px 8px;
+    }
+    .yd-rp-time {
+      font-size: 12px;
+    }
+    .yd-banner {
+      top: 38%;
+      font-size: 15px;
+    }
+  }
+}

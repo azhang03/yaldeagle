@@ -40,7 +40,10 @@ export interface Figure {
   setGlow(on: boolean): void;
   /** At rest (night): the idle slows, the head drops. Eased. */
   setRest(on: boolean): void;
-  /** Starts a one-shot act. An act name the figure does not know does nothing. */
+  /**
+   * Starts a one-shot act. An act name the figure does not know does nothing. With
+   * `{ instant: true }` the act's end state shows at once, with no motion (after a jump).
+   */
   play(act: string, opts?: Readonly<Record<string, unknown>>): void;
   /** Frees the figure's own geometry and materials. */
   dispose(): void;

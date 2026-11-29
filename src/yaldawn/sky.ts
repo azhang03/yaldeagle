@@ -3,11 +3,19 @@
 // Apollo, Themis holds the read, Tyche turns the wheel of the random books, and the site's
 // eagle sits on the omphalos. This feature has no feed data yet: the HUD says that there is no
 // record yet.
-import { Vector3, type Object3D } from 'three';
+import { Object3D, Vector3 } from 'three';
 import { easeInOutCubic, smoothstep } from '../lib/ease';
-import { createHud, type CardContent } from './hud/hud';
+import { createFeed, type Feed } from './data/feed';
+import type { Scene } from './data/model';
+import { createDayRun } from './day-run';
+import type { Who } from './day';
+import { createChips } from './hud/chips';
+import { DEV_YALDAWN_FEED_URL, YALDAWN_FEED_URL } from './data/feed-paths';
+import { createHud } from './hud/hud';
+import { menuGroups, noRecordCard, parsePage, readCard, statusCard, tagFact } from './hud/lines';
 import { createTags } from './hud/tags';
-import { buildFigure, figureFor, unknownTint, type Figure } from './scene/cast';
+import { createRecord, type PageTarget } from './pages/shell';
+import { KNOWN, buildFigure, figureFor, unknownTint, type Figure } from './scene/cast';
 import { createClouds } from './scene/clouds';
 import { createHeavens } from './scene/heavens';
 import {
@@ -26,7 +34,8 @@ import { createSkyLight, type Phase } from './scene/light';
 import { updateRim } from './scene/rim';
 import { buildSet, type LandmarkId, type Slot } from './scene/set';
 import { PLINTH_TOP, TEMPLE_SUN } from './scene/set-specs';
-import { createSkyStage, type Orbit } from './scene/stage';
+import { createSkyStage, type Free, type Orbit } from './scene/stage';
+import { createRings } from './scene/ring';
 import { lerpAngle } from '../yaldaq/scene/kit';
 
 export interface Sky {
@@ -38,6 +47,8 @@ export interface Sky {
   arrive(seconds: number): void;
   /** Plays the camera's sink into the cloud floor, in `seconds`. */
   depart(seconds: number): void;
+  /** The color of the inside of a cloud now (CSS hex), for the switch's cloud layer. */
+  mist(): string;
 }
 
 /** What the later features drive: the roster, the clock's phase, the flame, and the figures. */
@@ -53,6 +64,12 @@ export interface SkyView extends Sky {
   themis(): Figure;
   tyche(): Figure;
   eagle(): Figure;
+  /** The one feed of the view. It polls while the view is active. */
+  readonly feed: Feed;
+  /** The scene state at the clock's time, or null before the model is ready. */
+  scene(): Scene | null;
+  /** The wall clock of the view (UTC ms). */
+  now(): number;
 }
 
 /** The seven arms that run now, in the brief's order. */
@@ -92,23 +109,11 @@ interface Member {
 
 type Subject = { kind: 'member'; m: Member } | { kind: 'landmark'; id: LandmarkId };
 
-/** The text of each landmark's card. F4 puts the documents here. */
-const LANDMARK_CARDS: Readonly<Record<LandmarkId, CardContent>> = {
-  hearth: {
-    kicker: "Hestia's fire",
-    name: 'The hearth',
-    line: 'The fire of Delphi never went out. Here it will show the health of the record.',
-  },
-  treasury: {
-    kicker: 'The closed trades',
-    name: 'The treasury',
-    line: 'Greek cities kept their gifts to Apollo in small houses like this one. This one will keep the closed trades.',
-  },
-  stele: {
-    kicker: 'The stele of Delphi',
-    name: 'ΓΝΩΘΙ ΣΑΥΤΟΝ',
-    line: '"Know yourself": the words at the door of the temple. This stone will tell what this page is and how the test works.',
-  },
+/** The document that each landmark opens. */
+const LANDMARK_PAGES: Readonly<Record<LandmarkId, PageTarget>> = {
+  hearth: { page: 'health' },
+  treasury: { page: 'trades' },
+  stele: { page: 'about' },
 };
 
 /** The camera of a landmark visit: the height of the target and the distance. */
@@ -153,6 +158,20 @@ export function mountSky(
   scene.add(set.root);
   const hud = createHud(host);
   const tags = createTags($('.yd-tags'), stage.grab);
+  const feed = createFeed(import.meta.env.DEV ? DEV_YALDAWN_FEED_URL : YALDAWN_FEED_URL);
+  /**
+   * The wall clock of the view. Ages, the stale check, the live session, and the clock read it.
+   * The dev option ?now=<ISO time> fakes it: the time runs on from there.
+   */
+  const fakeNow = import.meta.env.DEV
+    ? Date.parse(new URLSearchParams(location.search).get('now') ?? '')
+    : NaN;
+  const loadedAt = Date.now();
+  const wallNow = Number.isFinite(fakeNow)
+    ? (): number => fakeNow + (Date.now() - loadedAt)
+    : (): number => Date.now();
+  /** The one place of the scene state at the clock's time. */
+  let sceneNow: Scene | null = null;
 
   // ---------------------------------------------------------------- the cast
   const members = new Map<string, Member>();
@@ -337,16 +356,13 @@ export function mountSky(
   };
   for (const [id, g] of Object.entries(set.landmarks)) stage.addHit(g, id);
 
-  /** The one place where a visit opens its card. F4 attaches the documents here. */
-  function openCard(s: Subject): void {
-    if (s.kind === 'landmark') {
-      hud.showCard(LANDMARK_CARDS[s.id]);
-      return;
-    }
-    const f = s.m.figure;
-    const kicker =
-      s.m === themis ? 'The read' : s.m === tyche ? 'Random books' : (f.arm ?? 'On the omphalos');
-    hud.showCard({ kicker, name: f.name, line: f.line, tint: s.m.tint });
+  /** The document of a visit, or null for the eagle, which keeps its small card. */
+  function targetOf(s: Subject): PageTarget | null {
+    if (s.kind === 'landmark') return LANDMARK_PAGES[s.id];
+    if (s.m === themis) return { page: 'read' };
+    if (s.m === tyche) return { page: 'random' };
+    const arm = s.m.figure.arm;
+    return arm ? { page: 'arm', arm } : null;
   }
 
   const tmpV = new Vector3();
@@ -387,28 +403,51 @@ export function mountSky(
       dist: dist * (tall ? 1.45 : 1),
     };
   }
+  /** A visit flies the camera only when a document leaves at least this much of the scene (px). */
+  const MIN_SCENE_PX = 480;
 
+  /**
+   * The one place where a visit opens its document, or the eagle's card. A document that leaves
+   * too little of the scene in view (the sheet on a phone, a wide tablet) keeps the camera home.
+   */
   function open(s: Subject): void {
     if (motion) return;
-    const was = current !== null;
-    current = s;
     if (s.kind === 'member') {
       s.m.pop = 0;
       if (s.m === eagle) s.m.figure.play('squawk');
     }
-    openCard(s);
-    stage.setFree(hud.free(true));
+    const target = targetOf(s);
+    if (target) {
+      hud.showCard(null);
+      showDoc(target);
+      if (sheet.matches || host.clientWidth - docWidth() < MIN_SCENE_PX) {
+        if (current) {
+          current = null;
+          stage.setFree(hud.free(false));
+          stage.goHome(1.0);
+        }
+        syncVisit();
+        return;
+      }
+    } else {
+      closeDoc();
+      hud.showCard({ kicker: 'On the omphalos', name: eagle.figure.name, line: eagle.figure.line });
+    }
+    current = s;
+    stage.setFree(freeNow());
     stage.flyTo(viewFor(s), 1.1);
-    if (!was) opts.onVisitChange(true);
+    syncVisit();
   }
 
+  /** Ends a visit and closes the documents. The camera flies home when `fly`. */
   function leave(fly = true): void {
+    closeDoc();
     if (!current) return;
     current = null;
     hud.showCard(null);
     stage.setFree(hud.free(false));
     if (fly) stage.goHome(1.0);
-    opts.onVisitChange(false);
+    syncVisit();
   }
 
   /** On a visit, the figures between the camera and the subject hide. */
@@ -454,6 +493,146 @@ export function mountSky(
     if (ev.key === 'Escape' && isActive() && current) leave();
   });
 
+  // ---------------------------------------------------------------- the record
+  /** The documents are full-screen sheets at this width (pages.css). */
+  const sheet = matchMedia('(max-width: 699px)');
+  function figureLine(arm: string): { name: string; line: string } | null {
+    const f = members.get(armKey(arm))?.figure;
+    if (f) return { name: f.name, line: f.line };
+    const id = figureFor(arm);
+    return id === 'unknown' ? null : { name: KNOWN[id].name, line: KNOWN[id].line };
+  }
+  /** True while a document is open. */
+  let docOpen = false;
+  /** Above 0 while the sky itself opens or closes a document: its open-change is not a visitor's. */
+  let docQuiet = 0;
+  let visitingNow = false;
+  function syncVisit(): void {
+    const v = current !== null || docOpen;
+    if (v === visitingNow) return;
+    visitingNow = v;
+    opts.onVisitChange(v);
+  }
+  const record = createRecord(host, {
+    feed,
+    figureLine,
+    onOpenChange(on) {
+      docOpen = on;
+      if (on) hud.closeMenu();
+      // The visitor closed the document of a visit: the camera comes home.
+      if (!on && !docQuiet && current && targetOf(current)) leave();
+      else syncVisit();
+    },
+  });
+  function showDoc(target: PageTarget): void {
+    docQuiet++;
+    record.open(target);
+    docQuiet--;
+    docOpen = record.isOpen();
+  }
+  function closeDoc(): void {
+    if (!record.isOpen()) return;
+    docQuiet++;
+    record.close();
+    docQuiet--;
+    docOpen = false;
+  }
+  /** The width of the document on top (px), or 0. */
+  function docWidth(): number {
+    const docs = host.querySelectorAll<HTMLElement>('.yd-record .yd-doc');
+    return docs[docs.length - 1]?.offsetWidth ?? 0;
+  }
+  /** The free part of the screen now. A document on the right of a wide screen takes its width. */
+  function freeNow(): Free {
+    if (!current || !targetOf(current)) return hud.free(current !== null);
+    return hud.free(true, docWidth() || 440);
+  }
+  // A document from the menu or the read card does not move the camera.
+  hud.onOpenPage((target) => {
+    if (current) leave();
+    record.open(target);
+  });
+
+  const params = new URLSearchParams(location.search);
+  const extra = params.has('extra') ? ['A-weekend'] : [];
+  /** `?page=` opens its document once the view is active and the feed has answered. */
+  let startPage = parsePage(params.get('page'));
+  function openStartPage(): void {
+    if (!startPage || !isActive() || feed.status === 'connecting') return;
+    record.open(startPage);
+    startPage = null;
+  }
+
+  let rosterKey = '';
+  let menuKey = '';
+  /**
+   * The roster comes from the feed: live.arms in the feed's order, or the arms that run now.
+   * Once the scene state exists, the director sets the roster from it (an arm joins at its
+   * first decision), so this sets it only before.
+   */
+  function applyRoster(): void {
+    const live = feed.live;
+    const arms = [...(live ? live.arms.map((a) => a.arm) : ROSTER_NOW), ...extra];
+    const key = arms.join(' ');
+    if (sceneNow === null && key !== rosterKey) {
+      rosterKey = key;
+      setRoster(arms);
+    }
+    applyFacts();
+  }
+  /** The fact line of each arm's tag. A tag that the director adds gets it within a second. */
+  function applyFacts(): void {
+    const live = feed.live;
+    for (const arm of roster) {
+      const a = live?.arms.find((x) => x.arm === arm);
+      tags.setFact(armKey(arm), tagFact(a?.total_hedged_bp ?? null));
+    }
+  }
+  /** The roster, the tags, the menu, and the cards follow the feed. */
+  function applyFeed(): void {
+    applyRoster();
+    const live = feed.live;
+    const mk = `${live?.built_at ?? feed.status}`;
+    if (mk !== menuKey) {
+      menuKey = mk;
+      hud.setMenu(menuGroups(live, (arm) => figureLine(arm)?.name ?? null));
+    }
+    refreshCards();
+    openStartPage();
+  }
+
+  let staleKey = '';
+  /** The read card, the status line, and the stale mark, from the scene at the clock's time. */
+  function refreshCards(): void {
+    applyFacts();
+    const live = feed.live;
+    const sc = sceneNow;
+    const stale = {
+      stale: sc?.stale ?? false,
+      // The scene can show a replay: the session that the feed waits on is its next session.
+      session: sc?.stale ? (live?.next_session ?? null) : null,
+    };
+    const sk = `${stale.stale} ${stale.session}`;
+    if (sk !== staleKey) {
+      staleKey = sk;
+      record.setStale(stale);
+    }
+    if (!live) {
+      hud.setRead(noRecordCard(feed.status));
+      hud.setStatus(null);
+      return;
+    }
+    hud.setRead(readCard(live, sc));
+    const sealed =
+      sc && sc.session.session === live.next_session
+        ? sc.arms.reduce((n, a) => n + (a.sealed ? 1 : 0), 0)
+        : null;
+    hud.setStatus(statusCard(live, feed.status, stale, wallNow(), sealed));
+  }
+  feed.onChange(applyFeed);
+  /** The cards follow the clock and the feed's age once a second, while the view is active. */
+  let cardTimer: ReturnType<typeof setInterval> | undefined;
+
   // ---------------------------------------------------------------- the arrival and the departure
   type Motion = { kind: 'arrive' | 'settle' | 'depart'; t: number; dur: number; depth: number };
   let motion: Motion | null = null;
@@ -488,6 +667,71 @@ export function mountSky(
     }
   }
 
+  // ---------------------------------------------------------------- the day (F5)
+  // The clock, the session in view, and the director. The director's calls land here.
+  const dayLayer = document.createElement('div');
+  dayLayer.className = 'yd-day';
+  host.appendChild(dayLayer);
+  const chips = createChips(dayLayer);
+  const rings = createRings(scene);
+  /** The place of the temple's chips: the roof ridge, so the chip shows by the sun on the gable. */
+  const templeAnchor = new Object3D();
+  templeAnchor.position.set(TEMPLE_AT.x, TEMPLE_SUN[1] - 1.3, TEMPLE_AT.z);
+  scene.add(templeAnchor);
+  const figureOfWho = (who: Who): Figure | null => {
+    if (who === 'themis') return themis.figure;
+    if (who === 'tyche') return tyche.figure;
+    if (who === 'eagle') return eagle.figure;
+    if (who === 'temple') return null;
+    return members.get(armKey(who.slice(4)))?.figure ?? null;
+  };
+  /** A roster change waits while a visit or a document is open, so no plinth moves under it. */
+  let rosterLater: string[] | null = null;
+  const day = createDayRun({
+    feed,
+    now: wallNow,
+    layer: dayLayer,
+    search: location.search,
+    reducedMotion: reduced,
+    target: {
+      setRoster(arms) {
+        const next = [...arms, ...extra];
+        if (current !== null || docOpen) rosterLater = next;
+        else {
+          rosterLater = null;
+          setRoster(next);
+        }
+      },
+      setPhase: (phase, seconds) => light.setPhase(phase, seconds),
+      setRise: (on, seconds) => light.setRise(on, seconds),
+      setFlame: (on) => set.setFlame(on),
+      setGlory: (on) => light.setGlory(on),
+      flare: () => light.flare(),
+      figure: (arm) => members.get(armKey(arm))?.figure ?? null,
+      themis: () => themis.figure,
+      tyche: () => tyche.figure,
+      eagle: () => eagle.figure,
+      ring: (kind) => rings.play(kind),
+      chip(who, full, hold, short) {
+        // A tall screen has room for the short text only.
+        const text = short !== undefined && stage.tall() ? short : full;
+        const f = figureOfWho(who);
+        if (f) chips.show(who, f.group, f.tagY, text, hold);
+        else if (who === 'temple') chips.show(who, templeAnchor, 0, text, hold);
+      },
+      banner: (text) => chips.banner(text),
+    },
+    openSession(session) {
+      if (current) leave();
+      record.open({ page: 'session', session });
+    },
+    onDock(dock) {
+      hud.setDock(dock);
+      stage.setFree(freeNow());
+    },
+    onJump: () => chips.clear(),
+  });
+
   // ---------------------------------------------------------------- the frame
   const camPos = new Vector3();
   const fog = { near: 40, far: 160 };
@@ -502,6 +746,15 @@ export function mountSky(
   };
   stage.start((dt, t) => {
     stepMotion(dt);
+    day.step(dt);
+    sceneNow = day.scene;
+    if (rosterLater && current === null && !docOpen) {
+      setRoster(rosterLater);
+      rosterLater = null;
+      // The new figures get their state at once.
+      day.resync();
+    }
+    rings.update(dt);
     camera.getWorldPosition(camPos);
     // Inside the cloud floor the view is the color of the cloud.
     const veil = 1 - smoothstep((camPos.y + 0.4) / 1.6);
@@ -563,6 +816,7 @@ export function mountSky(
     tagFrame.height = size.height;
     tagFrame.hidden = current !== null || motion !== null || stage.lift !== 0;
     tags.position(tagFrame);
+    chips.position(dt, tagFrame);
   });
   stage.setRunning(false);
 
@@ -570,7 +824,7 @@ export function mountSky(
     stage.measure();
     hud.measure();
     tags.measure();
-    stage.setFree(hud.free(current !== null));
+    stage.setFree(freeNow());
     if ((stage.tall() ? 'tall' : 'wide') !== shapeNow) {
       layoutArc(true);
       set.root.updateMatrixWorld(true);
@@ -581,8 +835,7 @@ export function mountSky(
   }).observe(host);
   void document.fonts?.ready.then(() => tags.measure());
 
-  const extra = new URLSearchParams(location.search).has('extra') ? ['A-weekend'] : [];
-  setRoster([...ROSTER_NOW, ...extra]);
+  applyRoster();
   stage.setFree(hud.free(false));
   stage.jumpHome();
 
@@ -595,7 +848,7 @@ export function mountSky(
         stage.measure();
         hud.measure();
         tags.measure();
-        stage.setFree(hud.free(current !== null));
+        stage.setFree(freeNow());
         // A view that left with the departure comes back at home, above the clouds. The
         // departure may still run: its frame time is capped, so it can lag the switch.
         if (motion?.kind === 'depart' || (!motion && stage.lift !== 0)) {
@@ -605,12 +858,24 @@ export function mountSky(
           stage.jumpHome();
         }
         stage.setRunning(true);
+        feed.start();
+        day.setActive(true);
+        refreshCards();
+        clearInterval(cardTimer);
+        cardTimer = setInterval(refreshCards, 1000);
+        openStartPage();
       } else {
         stage.setRunning(false);
+        feed.stop();
+        clearInterval(cardTimer);
+        cardTimer = undefined;
+        hud.closeMenu();
+        closeDoc();
+        syncVisit();
         host.dataset.active = 'false';
       }
     },
-    inVisit: () => current !== null,
+    inVisit: () => current !== null || docOpen,
     arrive(seconds) {
       if (reduced()) {
         motion = null;
@@ -641,10 +906,15 @@ export function mountSky(
     themis: () => themis.figure,
     tyche: () => tyche.figure,
     eagle: () => eagle.figure,
+    feed,
+    scene: () => sceneNow,
+    now: wallNow,
+    mist: () => `#${light.look.mist.getHexString()}`,
   };
   if (new URLSearchParams(location.search).has('debug')) {
     Reflect.set(window, 'yaldawn', view);
     Reflect.set(window, 'yaldawnStage', stage);
   }
+  applyFeed();
   return view;
 }
