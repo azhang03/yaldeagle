@@ -15,8 +15,12 @@ import { addDays, etAt, etDayOf, type Moment, type Story } from './story';
 export const DAWN_FROM_ET = '08:00';
 export const DUSK_FROM_ET = '16:00';
 export const NIGHT_FROM_ET = '18:30';
-/** A session that closed this long ago and is not settled in the feed makes the scene stale. */
-export const STALE_AFTER_MS = 4 * 3600e3;
+/**
+ * A session that is not settled in the feed makes the scene stale this long after 16:00 ET of
+ * its day (or after its close, when that is later). The daily run starts at 16:30 ET on a half
+ * day too, and its upload can come at 19:30 ET, so the count does not start at an early close.
+ */
+export const STALE_AFTER_MS = 5.5 * 3600e3;
 /**
  * The book value of each arm on its first day, in USD (the brief). Condition 2 of the read is
  * the change of the cash check arm's book from this value, as live.read.cash_check_net_usd.
@@ -246,7 +250,8 @@ export function prepare(input: SceneInput): PreparedScene {
   let staleAfter = Infinity;
   for (const info of sessions.values()) {
     if (!info.settled && info.source !== 'list') {
-      staleAfter = Math.min(staleAfter, info.close_at + STALE_AFTER_MS);
+      const from = Math.max(info.close_at, etAt(info.session, DUSK_FROM_ET));
+      staleAfter = Math.min(staleAfter, from + STALE_AFTER_MS);
     }
   }
 

@@ -335,6 +335,25 @@ describe('sceneAt: the read and stale', () => {
     expect(s.sceneAt(t, close + STALE_AFTER_MS + 60e3).stale).toBe(true);
   });
 
+  it('counts the stale time of a half day from 16:00 ET, not from the early close', () => {
+    const live: LiveFile = {
+      ...FIXTURE.live,
+      last_settled_session: S1,
+      calendar: [],
+      sessions: FIXTURE.live.sessions
+        .filter((x) => x.session !== S3)
+        .map((x) => (x.session === S2 ? { ...x, settled: false } : x)),
+    };
+    const half: DayFile = { ...DAY2, complete: false, settled_at: null, results: [] };
+    const s = prepare(input({ live, days: [DAY1, half] }));
+    const t = ms('2026-07-01T12:00:00Z');
+    // The half day closes at 13:00 ET (17:00Z). 16:00 ET is 20:00Z.
+    const from = ms('2026-07-02T20:00:00Z');
+    expect(s.sceneAt(t, ms('2026-07-02T17:00:00Z') + STALE_AFTER_MS + 60e3).stale).toBe(false);
+    expect(s.sceneAt(t, from + STALE_AFTER_MS - 60e3).stale).toBe(false);
+    expect(s.sceneAt(t, from + STALE_AFTER_MS + 60e3).stale).toBe(true);
+  });
+
   it('is not stale when each session is settled', () => {
     const live: LiveFile = { ...FIXTURE.live, calendar: [] };
     const s = prepare(input({ live, days: [DAY1, DAY2] }));
