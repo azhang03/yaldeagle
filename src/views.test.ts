@@ -4,7 +4,6 @@ import {
   FLOORS,
   LIFT,
   RIDE,
-  cloudEdges,
   cloudHeight,
   motionFor,
   pathFor,
@@ -104,9 +103,8 @@ describe('the slab lift between Nick and the firm', () => {
 });
 
 describe('the cloud lift between Nick and the sky', () => {
-  it('sizes the layer and its edges from the screen height', () => {
-    expect(cloudHeight(800)).toBe(920);
-    expect(cloudEdges(800)).toEqual([80, 144]);
+  it('sizes the layer from the screen height', () => {
+    expect(cloudHeight(800)).toBe(960);
   });
 
   it('uses the time of the cloud lift', () => {
@@ -117,21 +115,21 @@ describe('the cloud lift between Nick and the sky', () => {
   it('moves both floors and the clouds up one screen and one cloud layer', () => {
     const at = (u: number): object => {
       const f = shaftFrame(u, 'nick', 'yaldawn', 800);
-      return { from: f.nick, clouds: f.clouds, to: f.yaldawn, depths: f.depths };
+      return { from: f.nick, clouds: f.clouds, to: f.yaldawn };
     };
-    expect(at(0)).toEqual({ from: 0, clouds: -920, to: -1720, depths: [-80, -144] });
-    expect(at(0.5)).toEqual({ from: 860, clouds: -60, to: -860, depths: [0, 0] });
-    expect(at(1)).toEqual({ from: 1720, clouds: 800, to: 0, depths: [80, 144] });
+    expect(at(0)).toEqual({ from: 0, clouds: -960, to: -1760 });
+    expect(at(0.5)).toEqual({ from: 880, clouds: -80, to: -880 });
+    expect(at(1)).toEqual({ from: 1760, clouds: 800, to: 0 });
   });
 
   it('mirrors the move on the way down', () => {
     const at = (u: number): object => {
       const f = shaftFrame(u, 'yaldawn', 'nick', 800);
-      return { from: f.yaldawn, clouds: f.clouds, to: f.nick, depths: f.depths };
+      return { from: f.yaldawn, clouds: f.clouds, to: f.nick };
     };
-    expect(at(0)).toEqual({ from: 0, clouds: 800, to: 1720, depths: [80, 144] });
-    expect(at(0.5)).toEqual({ from: -860, clouds: -60, to: 860, depths: [0, 0] });
-    expect(at(1)).toEqual({ from: -1720, clouds: -920, to: 0, depths: [-80, -144] });
+    expect(at(0)).toEqual({ from: 0, clouds: 800, to: 1760 });
+    expect(at(0.5)).toEqual({ from: -880, clouds: -80, to: 880 });
+    expect(at(1)).toEqual({ from: -1760, clouds: -960, to: 0 });
   });
 
   it('fills the whole screen with cloud for a moment', () => {
@@ -143,38 +141,22 @@ describe('the cloud lift between Nick and the sky', () => {
     expect(frames).toBeGreaterThan(2);
   });
 
-  it('keeps the edges of the cloud depths off the screen at rest', () => {
+  it('keeps the layer off the screen at rest', () => {
     for (const h of [568, 844, 900, 1400]) {
-      const [e0, e1] = cloudEdges(h);
       const nick = shaftFrame(1, 'yaldawn', 'nick', h);
-      // The layer is above the screen. Its lower edges lie at or above the top of the screen.
-      expect(nick.clouds + cloudHeight(h) + nick.depths[0] + e0).toBeLessThanOrEqual(0);
-      expect(nick.clouds + cloudHeight(h) + nick.depths[1] + e1).toBeLessThanOrEqual(0);
+      expect(nick.clouds + cloudHeight(h)).toBeLessThanOrEqual(0);
       const sky = shaftFrame(1, 'nick', 'yaldawn', h);
-      // The layer is below the screen. Its upper edges lie at or below the foot of the screen.
-      expect(sky.clouds + sky.depths[0] - e0).toBeGreaterThanOrEqual(h);
-      expect(sky.clouds + sky.depths[1] - e1).toBeGreaterThanOrEqual(h);
+      expect(sky.clouds).toBeGreaterThanOrEqual(h);
     }
-  });
-
-  it('moves the near depth faster than the far one, and both faster than the layer', () => {
-    const a = shaftFrame(0.4, 'nick', 'yaldawn', 800);
-    const b = shaftFrame(0.6, 'nick', 'yaldawn', 800);
-    const layer = b.clouds - a.clouds;
-    const mid = layer + b.depths[0] - a.depths[0];
-    const front = layer + b.depths[1] - a.depths[1];
-    expect(layer).toBeGreaterThan(0);
-    expect(mid).toBeGreaterThan(layer);
-    expect(front).toBeGreaterThan(mid);
   });
 
   it('bounces 12 px at the middle of the settle, then comes to rest', () => {
     const up = shaftFrame(settleMid('nick', 'yaldawn'), 'nick', 'yaldawn', 800);
     expect(up.yaldawn).toBeCloseTo(12);
-    expect(up.nick).toBeCloseTo(1732);
+    expect(up.nick).toBeCloseTo(1772);
     const down = shaftFrame(settleMid('yaldawn', 'nick'), 'yaldawn', 'nick', 800);
     expect(down.nick).toBeCloseTo(-12);
-    expect(down.yaldawn).toBeCloseTo(-1732);
+    expect(down.yaldawn).toBeCloseTo(-1772);
     expect(shaftFrame(settleEnd('nick', 'yaldawn'), 'nick', 'yaldawn', 800).yaldawn).toBeCloseTo(0);
   });
 });
@@ -187,6 +169,10 @@ describe('the long ride between the firm and the sky', () => {
     expect(RIDE.durationS + RIDE.settleS).toBeLessThan(
       LIFT.durationS + LIFT.settleS + CLOUDS.durationS + CLOUDS.settleS,
     );
+  });
+
+  it('settles as the lift into the sky does, so the sky camera settles with it', () => {
+    expect(RIDE.settleS).toBe(CLOUDS.settleS);
   });
 
   it('starts on the firm, passes Nick and the clouds, and ends on the sky', () => {
@@ -214,9 +200,10 @@ describe('the long ride between the firm and the sky', () => {
     }
   });
 
-  it('keeps the cloud depths at their rest place while the clouds are far away', () => {
-    expect(shaftFrame(0, 'yaldaq', 'yaldawn', 800).depths).toEqual([-80, -144]);
-    expect(shaftFrame(1, 'yaldawn', 'yaldaq', 800).depths).toEqual([-80, -144]);
+  it('keeps the cloud layer off the screen at the start and the end', () => {
+    const h = 800;
+    expect(shaftFrame(0, 'yaldaq', 'yaldawn', h).clouds + cloudHeight(h)).toBeLessThan(0);
+    expect(shaftFrame(1, 'yaldawn', 'yaldaq', h).clouds + cloudHeight(h)).toBeLessThan(0);
   });
 
   it('bounces once at the end, then comes to rest', () => {

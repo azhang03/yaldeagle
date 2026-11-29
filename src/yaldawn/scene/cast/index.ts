@@ -5,6 +5,8 @@ import { ACOLYTE, HERMES, PYTHIA, TIRESIAS } from './figures-a';
 import { DODONA, HESPERUS, MOMUS, unknownInfo } from './figures-b';
 import { THEMIS, TYCHE } from './figures-c';
 
+export { unknownTint } from './figures-b';
+
 export type FigureId =
   | 'pythia'
   | 'acolyte'

@@ -13,9 +13,16 @@ const DT = 1 / 30;
 /**
  * Known faults of the site's eagle model (src/eagle/model.ts), not of this cast: when its head
  * turns, the neck box passes about 2 cm into the top of the wings, hidden in the collar. Nick's
- * eagle does the same, so the model keeps it.
+ * eagle does the same, so the model keeps it. Only that pair, and only up to EAGLE_FAULT_DEPTH.
  */
 const EAGLE_MODEL_FAULT = /^cross wing[LR]\/\S+ \| head\/|^cross head\/\S+ \| wing[LR]\//;
+const EAGLE_FAULT_DEPTH = 0.025;
+
+/** A clash that a sweep found: when it first showed, and its deepest amount. */
+interface Found {
+  at: string;
+  depth: number;
+}
 
 /** The parent part of each part of a built figure, from the scene tree. */
 function parents(root: Object3D): (part: string) => string | null {
@@ -35,7 +42,7 @@ function sweep(
   f: Figure,
   seconds: number,
   every: number,
-  found: Map<string, string>,
+  found: Map<string, Found>,
   when: string,
 ): void {
   const parentOf = parents(f.group);
@@ -50,8 +57,9 @@ function sweep(
     ];
     for (const c of clashes) {
       const key = `${c.kind} ${c.a} | ${c.b}`;
-      if (!found.has(key))
-        found.set(key, `${when} +${(i * DT).toFixed(2)}s (${c.amount.toFixed(4)})`);
+      const had = found.get(key);
+      if (!had) found.set(key, { at: `${when} +${(i * DT).toFixed(2)}s`, depth: c.amount });
+      else had.depth = Math.max(had.depth, c.amount);
     }
   }
 }
@@ -128,7 +136,7 @@ describe('each built figure has no clash in its idle, at rest, and in each act',
   for (const id of IDS) {
     it(id, { timeout: 60_000 }, () => {
       const f = buildFigure(id, id === 'unknown' ? 'A-weekend' : null);
-      const found = new Map<string, string>();
+      const found = new Map<string, Found>();
       sweep(f, 8, 2, found, 'idle');
       f.play('seal', { late: true });
       sweep(f, 1.2, 2, found, 'seal');
@@ -141,8 +149,10 @@ describe('each built figure has no clash in its idle, at rest, and in each act',
       f.setRest(true);
       sweep(f, 5, 2, found, 'rest');
       f.dispose();
-      const faults = [...found].filter(([k]) => !(id === 'eagle' && EAGLE_MODEL_FAULT.test(k)));
-      expect(faults.map(([k, v]) => `${k} at ${v}`)).toEqual([]);
+      const faults = [...found].filter(
+        ([k, v]) => !(id === 'eagle' && EAGLE_MODEL_FAULT.test(k) && v.depth <= EAGLE_FAULT_DEPTH),
+      );
+      expect(faults.map(([k, v]) => `${k} at ${v.at} (${v.depth.toFixed(4)})`)).toEqual([]);
     });
   }
 });

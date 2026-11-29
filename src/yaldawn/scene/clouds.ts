@@ -213,7 +213,7 @@ export function createClouds(scene: Scene): Clouds {
   const floorMat = rimMaterial('#ffffff');
   floorMat.side = DoubleSide;
   floorMat.emissive.set('#fff0e6');
-  floorMat.emissiveIntensity = 0.35;
+  floorMat.emissiveIntensity = 0.12;
   const bandMat = rimMaterial('#ffffff');
   bandMat.emissive.copy(floorMat.emissive);
   bandMat.emissiveIntensity = 0.35;

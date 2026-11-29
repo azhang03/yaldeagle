@@ -1,14 +1,14 @@
 // The figures of the other three arms: the oracle of Dodona (A-opus), Momus (A-critic), and
 // Hesperus (R-late), and the unknown god for an arm that the page does not know.
 import {
+  BoxGeometry,
   Color,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
-  OctahedronGeometry,
   type Group,
 } from 'three';
-import { bump, env, ramp } from '../../../yaldaq/scene/cast/core';
+import { bump, env, ramp } from '../../../lib/ease';
 import { hash01, type FigureInfo } from './core';
 import { keepUpright } from './figures-a';
 import { GOLD, INK, PERSON, WOOD, draft, person, wreath, type ModelSpec } from './spec';
@@ -240,6 +240,11 @@ function hesperusSpec(): ModelSpec {
   return m.spec;
 }
 
+/** A cube that stands on one corner: the blocky star of Hesperus. */
+function cornerCube(edge: number): BoxGeometry {
+  return new BoxGeometry(edge, edge, edge).rotateX(Math.PI / 4).rotateZ(Math.atan(Math.SQRT1_2));
+}
+
 export const HESPERUS: FigureInfo = {
   id: 'hesperus',
   name: 'Hesperus',
@@ -251,15 +256,16 @@ export const HESPERUS: FigureInfo = {
     const holder = r.part('star');
     const body = r.part('body');
     const arm = r.part('armL');
-    const starGeo = r.own(new OctahedronGeometry(0.2, 0));
-    const haloGeo = r.own(new OctahedronGeometry(0.36, 0));
+    const starGeo = r.own(cornerCube(0.23));
+    const haloGeo = r.own(cornerCube(0.41));
     const starMat = r.own(
       new MeshLambertMaterial({ color: '#ffd84a', emissive: '#ffc933', flatShading: true }),
     );
     const haloMat = r.own(
       new MeshBasicMaterial({ color: '#fff1b8', transparent: true, depthWrite: false }),
     );
-    const star = new Mesh(starGeo, starMat);
+    // The star turns in the hand, so the box check skips it, as it skips the halo.
+    const star = r.fx(new Mesh(starGeo, starMat));
     star.castShadow = true;
     const halo = r.fx(new Mesh(haloGeo, haloMat));
     holder.add(star, halo);
@@ -322,15 +328,31 @@ export const HESPERUS: FigureInfo = {
 };
 
 // An arm that the page does not know: the unknown god (Athens had an altar to one). A veiled
-// figure with no face, in a color from a hash of the arm's name.
-const hsl = (h: number, s: number, l: number): string =>
-  `#${new Color().setHSL(h, s, l).getHexString()}`;
+// figure with no face, in a clear color that a hash of the arm's name picks from a short list.
+/** Clear colors, apart from the colors of the known cast. */
+const UNKNOWN_TINTS = [
+  '#e8664f',
+  '#1fa39a',
+  '#8a5cd6',
+  '#3d8fe0',
+  '#d94f8c',
+  '#e0a12a',
+  '#3fae5a',
+  '#5468d4',
+] as const;
+
+/** The color of the unknown god of this arm. The tag band and the card use it too. */
+export function unknownTint(arm: string): string {
+  return UNKNOWN_TINTS[Math.floor(hash01(arm) * UNKNOWN_TINTS.length) % UNKNOWN_TINTS.length]!;
+}
+
+const shade = (hex: string, dl: number): string =>
+  `#${new Color(hex).offsetHSL(0, 0, dl).getHexString()}`;
 
 function unknownSpec(arm: string): ModelSpec {
-  const h = hash01(arm);
-  const tint = hsl(h, 0.5, 0.56);
-  const dark = hsl(h, 0.5, 0.4);
-  const light = hsl(h, 0.45, 0.74);
+  const tint = unknownTint(arm);
+  const dark = shade(tint, -0.14);
+  const light = shade(tint, 0.2);
   const m = draft();
   m.part('body', null, [0, 0, 0]);
   m.box('body', [0.72, 1.3, 0.54], [0, 0.65, 0], tint);

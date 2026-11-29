@@ -44,7 +44,7 @@ const HTML = `
   <h1>YALDAWN</h1>
   <p class="yd-sub">The oracle on trial</p>
   <p class="yd-intro"><span class="yd-long">Research arms trade US stocks with <b>paper money</b>, $1,000 each. A test that was fixed before the first trade checks whether the oracle really sees.</span><span class="yd-short">Research arms trade US stocks with <b>paper money</b>, $1,000 each.</span></p>
-  <p class="yd-state">No record yet.</p>
+  <p class="yd-state">The record opens here soon.</p>
 </header>
 <p class="yd-hint">Drag to turn. Pinch or scroll to zoom. Tap a figure.</p>
 <aside class="yd-card yd-stone" aria-live="polite">
@@ -54,9 +54,12 @@ const HTML = `
   <p class="yd-line"></p>
 </aside>`;
 
+/**
+ * The layout box of an element in the HUD layer. A lift moves the whole view with a transform,
+ * so the client rectangle would be off by the move; the layout box is not.
+ */
 function boxOf(el: HTMLElement): Box {
-  const r = el.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
+  return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
 }
 
 export function createHud(host: HTMLElement): Hud {
@@ -91,7 +94,7 @@ export function createHud(host: HTMLElement): Hud {
     titleBox = boxOf(title);
     hintBox = boxOf(hint);
     // The card may still ease in: its layout box is the place it ends at.
-    cardBox = { x: card.offsetLeft, y: card.offsetTop, w: card.offsetWidth, h: card.offsetHeight };
+    cardBox = boxOf(card);
     blockers.length = 0;
     const w = innerWidth;
     blockers.push({ x: w / 2 - 110, y: 0, w: 220, h: TOGGLE_BOTTOM });
@@ -122,7 +125,7 @@ export function createHud(host: HTMLElement): Hud {
     },
     free(visiting) {
       measure();
-      const bottom = hintBox.h > 0 ? innerHeight - hintBox.y + 4 : 0;
+      const bottom = hintBox.h > 0 ? layer.clientHeight - hintBox.y + 4 : 0;
       if (narrow.matches) {
         if (visiting) return { left: 0, top: TOGGLE_BOTTOM, right: 0, bottom: cardBox.h + 8 };
         return { left: 0, top: titleBox.y + titleBox.h + 4, right: 0, bottom };

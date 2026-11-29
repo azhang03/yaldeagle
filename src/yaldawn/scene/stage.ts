@@ -42,6 +42,8 @@ export interface SkyStage<T> {
   size(): { width: number; height: number };
   /** True on a screen that is taller than wide. */
   tall(): boolean;
+  /** Reads the container size now, as the resize observer does later. Call it when the view shows. */
+  measure(): void;
   /** Sets what the home view must show: the points fit into the free part of the screen. */
   setHome(target: Vector3, points: readonly Vector3[]): void;
   home(): Orbit;
@@ -59,9 +61,17 @@ export interface SkyStage<T> {
   setInput(on: boolean): void;
   addHit(obj: Object3D, data: T): void;
   removeHit(obj: Object3D): void;
-  pick(clientX: number, clientY: number): T | null;
+  /** The data of the object at canvas px (x, y), or null. */
+  pick(x: number, y: number): T | null;
   /** A tap or a click: the data of the object under it, or null. */
   onTap(fn: (data: T | null) => void): void;
+  /** The mouse moved onto an object (its data) or off all of them (null). */
+  onHover(fn: (data: T | null) => void): void;
+  /**
+   * Hands a press on a DOM overlay (a tag) to the stage: a drag turns the camera and a pinch
+   * zooms, as on the canvas. A tap runs `tap`.
+   */
+  grab(ev: PointerEvent, tap: () => void): void;
   /** Writes the canvas px of a world point into out. out.z above 1 means behind the camera. */
   toScreen(p: Vector3, out: Vector3): Vector3;
   /** Runs update(dt, t) each frame after the camera moved, then renders. dt is at most 0.05 s. */
@@ -113,17 +123,24 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   const homeView: Orbit = { target: homeTarget, az: 0, el: 0.24, dist: 22 };
   const fitCam = new PerspectiveCamera();
   const fitP = new Vector3();
+  /** The box of the home points on the screen, in px from the middle (y down). */
+  const fitBox = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  /**
+   * The view offset of the home view (px). It centers the home points across the free part and
+   * sets them low in it, so the spare height goes to the sky at the top, not to empty floor.
+   */
+  const homeShift = { x: 0, y: 0 };
 
   function lens(): void {
-    camera.fov = tall() ? 50 : 40;
+    camera.fov = tall() ? 62 : 40;
     camera.aspect = width / height;
   }
   function tall(): boolean {
     return height > width;
   }
 
-  /** True when every home point shows in the free part at this distance. */
-  function fits(dist: number): boolean {
+  /** Writes the box of the home points at this distance into fitBox. false: a point is behind. */
+  function measureFit(dist: number): boolean {
     placeOn(fitCam, homeView.target, homeView.az, homeView.el, dist, 0);
     fitCam.fov = camera.fov;
     fitCam.aspect = camera.aspect;
@@ -131,18 +148,30 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     fitCam.far = 500;
     fitCam.updateProjectionMatrix();
     fitCam.updateMatrixWorld();
-    const hw = Math.max(40, width - free.left - free.right) / 2 - 10;
-    const hh = Math.max(40, height - free.top - free.bottom) / 2 - 8;
+    fitBox.x0 = fitBox.y0 = Infinity;
+    fitBox.x1 = fitBox.y1 = -Infinity;
     for (const p of homePoints) {
       fitP.copy(p).project(fitCam);
       if (fitP.z > 1) return false;
-      if (Math.abs(fitP.x * width) / 2 > hw || Math.abs(fitP.y * height) / 2 > hh) return false;
+      const x = (fitP.x * width) / 2;
+      const y = (-fitP.y * height) / 2;
+      fitBox.x0 = Math.min(fitBox.x0, x);
+      fitBox.x1 = Math.max(fitBox.x1, x);
+      fitBox.y0 = Math.min(fitBox.y0, y);
+      fitBox.y1 = Math.max(fitBox.y1, y);
     }
     return true;
   }
+  /** True when the home points fit into the free part at this distance, with a margin. */
+  function fits(dist: number): boolean {
+    if (!measureFit(dist)) return false;
+    const fw = Math.max(40, width - free.left - free.right) - 20;
+    const fh = Math.max(40, height - free.top - free.bottom) - 16;
+    return fitBox.x1 - fitBox.x0 <= fw && fitBox.y1 - fitBox.y0 <= fh;
+  }
   function fitHome(): void {
-    homeView.el = tall() ? 0.68 : 0.24;
-    let lo = 8;
+    homeView.el = tall() ? 0.45 : 0.24;
+    let lo = 6;
     let hi = 80;
     if (!homePoints.length) hi = 22;
     else
@@ -152,6 +181,11 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
         else lo = mid;
       }
     homeView.dist = hi;
+    homeShift.x = (free.right - free.left) / 2;
+    homeShift.y = (free.bottom - free.top) / 2;
+    if (!homePoints.length || !measureFit(hi)) return;
+    homeShift.x += (fitBox.x0 + fitBox.x1) / 2;
+    homeShift.y += fitBox.y1 - (height - free.top - free.bottom) / 2 + 8;
   }
 
   function placeOn(
@@ -187,6 +221,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       return sizeOut;
     },
     tall,
+    measure: () => resize(),
     setHome(target, points) {
       homeTarget.copy(target);
       homePoints = points;
@@ -204,6 +239,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       cam.az = homeView.az;
       cam.el = homeView.el;
       cam.dist = homeView.dist;
+      offset.x = homeShift.x;
+      offset.y = homeShift.y;
     },
     flyTo(view, seconds = 1.1) {
       atHome = false;
@@ -223,6 +260,10 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     onTap(fn) {
       tapHandlers.push(fn);
     },
+    onHover(fn) {
+      hoverHandlers.push(fn);
+    },
+    grab: (ev, tap) => press(ev, tap),
     toScreen(p, out) {
       out.copy(p).project(camera);
       const z = out.z;
@@ -237,6 +278,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
         last = now;
         clock += dt;
         stepCamera(dt);
+        stepHover();
         update(dt, clock);
         renderer.render(scene, camera);
       };
@@ -282,9 +324,10 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       cam.az += dt * 0.012 * Math.cos((clock - lastInput) * 0.07);
     }
 
-    // The view centers on the free part of the screen. The shift eases.
-    const wantX = (free.right - free.left) / 2;
-    const wantY = (free.bottom - free.top) / 2;
+    // The view centers on the free part of the screen; at home it frames the home points. The
+    // shift eases.
+    const wantX = atHome ? homeShift.x : (free.right - free.left) / 2;
+    const wantY = atHome ? homeShift.y : (free.bottom - free.top) / 2;
     const k = 1 - Math.exp(-dt * 8);
     offset.x += (wantX - offset.x) * k;
     offset.y += (wantY - offset.y) * k;
@@ -332,9 +375,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     const i = hits.indexOf(obj);
     if (i >= 0) hits.splice(i, 1);
   }
-  function pick(clientX: number, clientY: number): T | null {
-    const r = canvas.getBoundingClientRect();
-    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  function pick(x: number, y: number): T | null {
+    ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     for (const h of ray.intersectObjects(hits, true)) {
       let shown = true;
@@ -347,11 +389,32 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     return null;
   }
 
+  // The hover of the mouse: picked once a frame, only after the mouse moved.
+  const hoverHandlers: ((data: T | null) => void)[] = [];
+  const hoverAt = { x: 0, y: 0, moved: false, on: false };
+  let hovered: T | null = null;
+  function stepHover(): void {
+    if (!hoverAt.moved) return;
+    hoverAt.moved = false;
+    const data = hoverAt.on && inputOn && pointers.size === 0 ? pick(hoverAt.x, hoverAt.y) : null;
+    if (data === hovered) return;
+    hovered = data;
+    canvas.style.cursor = data !== null ? 'pointer' : '';
+    for (const fn of hoverHandlers) fn(data);
+  }
+
   // Pointer input.
   let inputOn = true;
   const tapHandlers: ((data: T | null) => void)[] = [];
   const pointers = new Map<number, { x: number; y: number }>();
-  let down: { x: number; y: number; t: number; moved: boolean } | null = null;
+  let down: {
+    x: number;
+    y: number;
+    t: number;
+    moved: boolean;
+    /** A press that began on a DOM tag: its tap runs this, not the pick. */
+    tap: (() => void) | null;
+  } | null = null;
   let pinch = 0;
   const pinchDist = (): number => {
     const [a, b] = [...pointers.values()];
@@ -362,7 +425,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     // A drag or a zoom ends a flight where it is.
     flight = null;
   }
-  canvas.addEventListener('pointerdown', (ev) => {
+  /** A press on the canvas, or on a tag that hands its pointer to the canvas. */
+  function press(ev: PointerEvent, tap: (() => void) | null): void {
     if (!inputOn) return;
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     try {
@@ -372,16 +436,26 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     }
     down =
       pointers.size === 1
-        ? { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false }
+        ? { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false, tap }
         : null;
     if (pointers.size === 2) pinch = pinchDist();
     lastInput = clock;
+    hoverAt.moved = true;
+  }
+  canvas.addEventListener('pointerdown', (ev) => press(ev, null));
+  canvas.addEventListener('pointerleave', () => {
+    hoverAt.on = false;
+    hoverAt.moved = true;
   });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pointers.get(ev.pointerId);
     if (!p) {
-      if (ev.pointerType === 'mouse' && inputOn)
-        canvas.style.cursor = pick(ev.clientX, ev.clientY) !== null ? 'pointer' : '';
+      if (ev.pointerType === 'mouse') {
+        hoverAt.x = ev.offsetX;
+        hoverAt.y = ev.offsetY;
+        hoverAt.on = true;
+        hoverAt.moved = true;
+      }
       return;
     }
     const dx = ev.clientX - p.x;
@@ -410,7 +484,15 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     down = null;
     pinch = 0;
     if (cancel || !inputOn || !d || d.moved || performance.now() - d.t > TAP_MS) return;
-    const data = pick(ev.clientX, ev.clientY);
+    if (d.tap) {
+      d.tap();
+      return;
+    }
+    const r = canvas.getBoundingClientRect();
+    const data = pick(
+      ((ev.clientX - r.left) / r.width) * width,
+      ((ev.clientY - r.top) / r.height) * height,
+    );
     for (const fn of tapHandlers) fn(data);
   }
   canvas.addEventListener('pointerup', (ev) => up(ev, false));

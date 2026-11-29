@@ -1,11 +1,10 @@
 // The eagle of the sky: the site's own eagle model and animator, on the omphalos. It looks
 // around, squawks, and flies a loop from its base.
 import { MeshLambertMaterial, type Mesh } from 'three';
-import { easeInOutCubic } from '../../../lib/ease';
+import { bump, easeInOutCubic, ramp } from '../../../lib/ease';
 import { createAnimator } from '../../../eagle/animator';
 import { TUNING } from '../../../eagle/actions';
 import { buildEagle } from '../../../eagle/model';
-import { bump, ramp } from '../../../yaldaq/scene/cast/core';
 import { hash01, type FigureInfo } from './core';
 import { draft } from './spec';
 
@@ -68,7 +67,7 @@ export const EAGLE: FigureInfo = {
         if (clock > nextLook && anim.bodyLeft() === 0) {
           lookSide = -lookSide;
           const hold = 1.4 + rnd() * 1.6;
-          look(lookSide * (0.4 + 0.5 * rnd()) * (1 - 0.7 * rest), hold);
+          look(lookSide * (0.25 + 0.2 * rnd()) * (1 - 0.7 * rest), hold);
           nextLook = clock + hold + 1.2 + 2.5 * rnd();
         }
         anim.update(dt * (1 - 0.5 * rest));
@@ -94,7 +93,7 @@ export const EAGLE: FigureInfo = {
           dur: 1.6,
           start(o) {
             lookSide = -lookSide;
-            look(typeof o.yaw === 'number' ? o.yaw : lookSide * 0.9, 1.6);
+            look(typeof o.yaw === 'number' ? o.yaw : lookSide * 0.45, 1.6);
             nextLook = clock + 2.4;
           },
         },

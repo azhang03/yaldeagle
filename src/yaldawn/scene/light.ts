@@ -7,6 +7,7 @@ import {
   Fog,
   HemisphereLight,
   type Object3D,
+  PointLight,
   type Scene,
   Vector3,
 } from 'three';
@@ -56,7 +57,7 @@ export const PHASE_SPECS: Readonly<Record<Phase, PhaseSpec>> = {
     skyLow: '#f39a8e',
     horizon: '#ffd3a6',
     sun: '#ffe2bd',
-    sunI: 2.3,
+    sunI: 2.7,
     sunDir: [-0.8, 0.5, -0.3],
     disc: '#fff1cf',
     discDir: [-0.3, 0.07, -1],
@@ -64,11 +65,11 @@ export const PHASE_SPECS: Readonly<Record<Phase, PhaseSpec>> = {
     halo: 0.9,
     hemiSky: '#eeedf9',
     hemiGround: '#fff2e6',
-    hemiI: 2.0,
+    hemiI: 1.55,
     fill: '#fff0e4',
-    fillI: 0.95,
+    fillI: 0.8,
     rim: '#ffb08a',
-    rimI: 0.6,
+    rimI: 0.75,
     mist: '#fff3ea',
     stars: 0,
   },
@@ -78,7 +79,7 @@ export const PHASE_SPECS: Readonly<Record<Phase, PhaseSpec>> = {
     skyLow: '#c4defa',
     horizon: '#eaf3fd',
     sun: '#fff6e6',
-    sunI: 2.0,
+    sunI: 2.4,
     sunDir: [-0.7, 0.75, -0.2],
     disc: '#fffdf2',
     discDir: [-0.32, 0.55, -1],
@@ -86,7 +87,7 @@ export const PHASE_SPECS: Readonly<Record<Phase, PhaseSpec>> = {
     halo: 0.45,
     hemiSky: '#eef3ff',
     hemiGround: '#f6f1ea',
-    hemiI: 1.85,
+    hemiI: 1.5,
     fill: '#ffffff',
     fillI: 0.55,
     rim: '#fff4e4',
@@ -100,7 +101,7 @@ export const PHASE_SPECS: Readonly<Record<Phase, PhaseSpec>> = {
     skyLow: '#ee7356',
     horizon: '#ffae6c',
     sun: '#ffa66e',
-    sunI: 2.2,
+    sunI: 2.5,
     sunDir: [0.8, 0.45, -0.3],
     disc: '#ffd59a',
     discDir: [0.34, 0.05, -1],
@@ -108,7 +109,7 @@ export const PHASE_SPECS: Readonly<Record<Phase, PhaseSpec>> = {
     halo: 1,
     hemiSky: '#e2d4ea',
     hemiGround: '#ffd8bc',
-    hemiI: 1.8,
+    hemiI: 1.45,
     fill: '#ffe2d6',
     fillI: 0.65,
     rim: '#ff8c5c',
@@ -279,9 +280,13 @@ export function createSkyLight(scene: Scene): SkyLight {
   sun.target.position.copy(SHADOW_MID);
   const fill = new DirectionalLight();
   fill.position.set(5, 7, 16);
+  // A warm glow in the temple, from the vapour of the tripod: the roof hides the sun there, so
+  // without it the Pythia stands in shade. It casts no shadow.
+  const temple = new PointLight('#ffd6a0', 7, 7, 1.6);
+  temple.position.set(0, 3.4, -3.3);
   const fog = new Fog('#ffffff', 40, 160);
   scene.fog = fog;
-  const parts: Object3D[] = [hemi, sun, sun.target, fill];
+  const parts: Object3D[] = [hemi, sun, sun.target, fill, temple];
   scene.add(...parts);
 
   const look = newLook();
@@ -331,6 +336,7 @@ export function createSkyLight(scene: Scene): SkyLight {
       scene.remove(...parts);
       sun.dispose();
       fill.dispose();
+      temple.dispose();
       hemi.dispose();
       if (scene.fog === fog) scene.fog = null;
     },

@@ -7,7 +7,7 @@ import { Vector3, type Object3D } from 'three';
 import { easeInOutCubic, smoothstep } from '../lib/ease';
 import { createHud, type CardContent } from './hud/hud';
 import { createTags } from './hud/tags';
-import { buildFigure, figureFor, type Figure } from './scene/cast';
+import { buildFigure, figureFor, unknownTint, type Figure } from './scene/cast';
 import { createClouds } from './scene/clouds';
 import { createHeavens } from './scene/heavens';
 import {
@@ -19,12 +19,13 @@ import {
   TYCHE_AT,
   arcSpots,
   plinthRadius,
+  type ArcShape,
   type Spot,
 } from './scene/layout';
 import { createSkyLight, type Phase } from './scene/light';
 import { updateRim } from './scene/rim';
 import { buildSet, type LandmarkId, type Slot } from './scene/set';
-import { PLINTH_TOP } from './scene/set-specs';
+import { PLINTH_TOP, TEMPLE_SUN } from './scene/set-specs';
 import { createSkyStage, type Orbit } from './scene/stage';
 import { lerpAngle } from '../yaldaq/scene/kit';
 
@@ -79,6 +80,14 @@ interface Member {
   pop: number;
   /** The time since the figure began to leave (s). -1: it stays. */
   leaving: number;
+  /** True until the arc places the figure for the first time. The first place is a snap. */
+  fresh: boolean;
+  /** The color of an unknown god, for its tag and its card. null: the default colors. */
+  readonly tint: string | null;
+  /** True while the mouse is on the figure or on its tag. */
+  hot: boolean;
+  /** The hover lift, eased from 0 to 1. */
+  hover: number;
 }
 
 type Subject = { kind: 'member'; m: Member } | { kind: 'landmark'; id: LandmarkId };
@@ -109,9 +118,13 @@ const LANDMARK_VIEW: Readonly<Record<LandmarkId, { y: number; dist: number }>> =
   stele: { y: 1.6, dist: 8.5 },
 };
 
-/** The camera starts this far under its home height on the arrival. */
-const RISE = 16;
-const SETTLE_S = 0.35;
+/**
+ * The camera leaves the cloud floor at this part of the eased rise. The switch's cloud layer
+ * clears the screen at the same moment.
+ */
+const BREAK = 0.8;
+/** The settle after the rise. It matches the settle of the switch's lift. */
+const SETTLE_S = 0.4;
 const POP_S = 0.42;
 const LEAVE_S = 0.4;
 
@@ -139,7 +152,7 @@ export function mountSky(
   const set = buildSet();
   scene.add(set.root);
   const hud = createHud(host);
-  const tags = createTags($('.yd-tags'));
+  const tags = createTags($('.yd-tags'), stage.grab);
 
   // ---------------------------------------------------------------- the cast
   const members = new Map<string, Member>();
@@ -154,7 +167,7 @@ export function mountSky(
     parent: Object3D,
     at: Spot,
     turns: boolean,
-    tag: { sub: string; kind: 'arm' | 'god' | 'unknown' } | null,
+    tag: { sub: string; kind: 'arm' | 'god' | 'unknown'; tint?: string } | null,
   ): Member {
     slot.pivot.add(figure.group);
     slot.root.position.set(at.x, 0, at.z);
@@ -169,6 +182,10 @@ export function mountSky(
       turns,
       pop: -1,
       leaving: -1,
+      fresh: true,
+      tint: tag?.tint ?? null,
+      hot: false,
+      hover: 0,
     };
     members.set(key, m);
     stage.addHit(slot.root, key);
@@ -181,6 +198,10 @@ export function mountSky(
         anchor: figure.group,
         y: figure.tagY,
         onTap: () => open({ kind: 'member', m }),
+        onHover: (on) => {
+          m.hot = on;
+        },
+        ...(tag.tint ? { tint: tag.tint } : {}),
       });
     return m;
   }
@@ -211,9 +232,11 @@ export function mountSky(
     const slot = pythia
       ? set.makeSlot('none', 0)
       : set.makeSlot(id === 'unknown' ? 'altar' : 'round', plinthRadius(figure.radius));
+    const unknown = id === 'unknown';
     addMember(armKey(arm), figure, slot, pythia ? set.pythiaBase : scene, AT_ORIGIN, !pythia, {
       sub: arm,
-      kind: id === 'unknown' ? 'unknown' : 'arm',
+      kind: unknown ? 'unknown' : 'arm',
+      ...(unknown ? { tint: unknownTint(arm) } : {}),
     });
     if (animate) figure.play('arrive');
   }
@@ -227,21 +250,28 @@ export function mountSky(
     members.delete(m.key);
   }
 
-  /** Places the arms on the arc, in roster order. `snap` skips the ease. */
+  /** The arc shape that the arms stand on now. A resize across the square changes it. */
+  let shapeNow: ArcShape = stage.tall() ? 'tall' : 'wide';
+  /** Places the arms on the arc, in roster order. `snap` skips the ease. A new figure always snaps. */
   function layoutArc(snap: boolean): void {
+    shapeNow = stage.tall() ? 'tall' : 'wide';
     const onArc = roster
       .map((a) => members.get(armKey(a)))
       .filter((m): m is Member => !!m && m.leaving < 0 && m.turns);
-    const spots = arcSpots(onArc.map((m) => plinthRadius(m.figure.radius)));
+    const spots = arcSpots(
+      onArc.map((m) => plinthRadius(m.figure.radius)),
+      shapeNow,
+    );
     for (const [i, m] of onArc.entries()) {
       const s = spots[i];
       if (!s) continue;
       m.goal.set(s.x, 0, s.z);
       m.goalFace = s.face;
-      if (snap) {
+      if (snap || m.fresh) {
         m.slot.root.position.copy(m.goal);
         m.slot.root.rotation.y = s.face;
       }
+      m.fresh = false;
     }
   }
 
@@ -250,7 +280,7 @@ export function mountSky(
   const homePoints: Vector3[] = [];
   function updateHome(): void {
     homePoints.length = 0;
-    const top = 6.9;
+    const top = TEMPLE_SUN[1] + 0.65;
     for (const x of [TEMPLE_RECT.x0, TEMPLE_RECT.x1]) {
       homePoints.push(new Vector3(x, 0, TEMPLE_RECT.z1), new Vector3(x, top, TEMPLE_AT.z));
     }
@@ -279,7 +309,15 @@ export function mountSky(
         else m.leaving = 0;
       }
     }
-    for (const arm of next) if (!members.has(armKey(arm))) addArm(arm, !first);
+    for (const arm of next) {
+      const m = members.get(armKey(arm));
+      if (!m) addArm(arm, !first);
+      else if (m.leaving >= 0) {
+        // An arm that comes back while it leaves stays, and comes in again.
+        m.leaving = -1;
+        m.figure.play('arrive');
+      }
+    }
     roster = next;
     layoutArc(first);
     set.root.updateMatrixWorld(true);
@@ -308,7 +346,7 @@ export function mountSky(
     const f = s.m.figure;
     const kicker =
       s.m === themis ? 'The read' : s.m === tyche ? 'Random books' : (f.arm ?? 'On the omphalos');
-    hud.showCard({ kicker, name: f.name, line: f.line });
+    hud.showCard({ kicker, name: f.name, line: f.line, tint: s.m.tint });
   }
 
   const tmpV = new Vector3();
@@ -399,6 +437,12 @@ export function mountSky(
     }
   }
 
+  /** The key of the figure or landmark under the mouse on the canvas, or null. */
+  let hoverKey: string | null = null;
+  stage.onHover((key) => {
+    hoverKey = key;
+    tags.setHot(key);
+  });
   stage.onTap((key) => {
     const s = key === null ? null : subjectOf(key);
     if (s) open(s);
@@ -411,20 +455,25 @@ export function mountSky(
   });
 
   // ---------------------------------------------------------------- the arrival and the departure
-  type Motion = { kind: 'arrive' | 'settle' | 'depart'; t: number; dur: number };
+  type Motion = { kind: 'arrive' | 'settle' | 'depart'; t: number; dur: number; depth: number };
   let motion: Motion | null = null;
   const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
   function lifting(on: boolean): void {
     host.classList.toggle('yd-lifting', on);
     stage.setInput(!on);
   }
+  /** How far under its home height the camera starts the rise, so it breaks out at BREAK. */
+  function riseDepth(): number {
+    const home = stage.home();
+    return (home.target.y + home.dist * Math.sin(home.el) - 0.4) / (1 - BREAK);
+  }
   function stepMotion(dt: number): void {
     if (!motion) return;
     motion.t += dt;
     const u = Math.min(1, motion.t / motion.dur);
     if (motion.kind === 'arrive') {
-      stage.lift = -RISE * (1 - easeInOutCubic(u));
-      if (u >= 1) motion = { kind: 'settle', t: 0, dur: SETTLE_S };
+      stage.lift = -motion.depth * (1 - easeInOutCubic(u));
+      if (u >= 1) motion = { kind: 'settle', t: 0, dur: SETTLE_S, depth: 0 };
     } else if (motion.kind === 'settle') {
       // A small rise past the home height, and back.
       stage.lift = 0.32 * Math.sin(Math.PI * u) * (1 - u * 0.3);
@@ -434,7 +483,7 @@ export function mountSky(
         lifting(false);
       }
     } else {
-      stage.lift = -RISE * easeInOutCubic(u);
+      stage.lift = -motion.depth * easeInOutCubic(u);
       if (u >= 1) motion = null;
     }
   }
@@ -494,6 +543,10 @@ export function mountSky(
         m.leaving += dt;
         s *= Math.max(0, 1 - easeInOutCubic(m.leaving / LEAVE_S));
       }
+      // The mouse on a figure or on its tag lifts it a little: it can be tapped.
+      const hot = m.hot || hoverKey === m.key;
+      m.hover += ((hot ? 1 : 0) - m.hover) * (1 - Math.exp(-dt * 12));
+      s *= 1 + 0.06 * m.hover;
       m.slot.pivot.scale.setScalar(s);
     }
     hideBlockers();
@@ -514,15 +567,21 @@ export function mountSky(
   stage.setRunning(false);
 
   new ResizeObserver(() => {
+    stage.measure();
     hud.measure();
     tags.measure();
     stage.setFree(hud.free(current !== null));
+    if ((stage.tall() ? 'tall' : 'wide') !== shapeNow) {
+      layoutArc(true);
+      set.root.updateMatrixWorld(true);
+      updateHome();
+      if (atHomeView()) stage.jumpHome();
+    }
     if (current) stage.flyTo(viewFor(current), 0.3);
   }).observe(host);
   void document.fonts?.ready.then(() => tags.measure());
 
-  const extra =
-    import.meta.env.DEV && new URLSearchParams(location.search).has('extra') ? ['A-weekend'] : [];
+  const extra = new URLSearchParams(location.search).has('extra') ? ['A-weekend'] : [];
   setRoster([...ROSTER_NOW, ...extra]);
   stage.setFree(hud.free(false));
   stage.jumpHome();
@@ -531,14 +590,20 @@ export function mountSky(
     setActive(active) {
       if (active) {
         host.dataset.active = 'true';
-        // A view that left with the departure comes back at home, above the clouds.
-        if (!motion && stage.lift !== 0) {
+        // A view that mounted hidden has a 1 px canvas until its resize observer runs. Read
+        // the size now, so an arrival at once fits the home view to the real screen.
+        stage.measure();
+        hud.measure();
+        tags.measure();
+        stage.setFree(hud.free(current !== null));
+        // A view that left with the departure comes back at home, above the clouds. The
+        // departure may still run: its frame time is capped, so it can lag the switch.
+        if (motion?.kind === 'depart' || (!motion && stage.lift !== 0)) {
+          motion = null;
           stage.lift = 0;
           lifting(false);
           stage.jumpHome();
         }
-        hud.measure();
-        tags.measure();
         stage.setRunning(true);
       } else {
         stage.setRunning(false);
@@ -554,16 +619,19 @@ export function mountSky(
         return;
       }
       leave(false);
+      stage.measure();
       stage.setFree(hud.free(false));
       stage.jumpHome();
-      stage.lift = -RISE;
-      motion = { kind: 'arrive', t: 0, dur: Math.max(0.1, seconds) };
+      const depth = riseDepth();
+      stage.lift = -depth;
+      // `seconds` holds the settle: the rise takes the rest.
+      motion = { kind: 'arrive', t: 0, dur: Math.max(0.1, seconds - SETTLE_S), depth };
       lifting(true);
     },
     depart(seconds) {
       if (reduced()) return;
       leave(false);
-      motion = { kind: 'depart', t: 0, dur: Math.max(0.1, seconds) };
+      motion = { kind: 'depart', t: 0, dur: Math.max(0.1, seconds), depth: riseDepth() };
       lifting(true);
     },
     setRoster,
@@ -574,6 +642,9 @@ export function mountSky(
     tyche: () => tyche.figure,
     eagle: () => eagle.figure,
   };
-  if (new URLSearchParams(location.search).has('debug')) Reflect.set(window, 'yaldawn', view);
+  if (new URLSearchParams(location.search).has('debug')) {
+    Reflect.set(window, 'yaldawn', view);
+    Reflect.set(window, 'yaldawnStage', stage);
+  }
   return view;
 }

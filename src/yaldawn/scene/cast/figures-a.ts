@@ -1,9 +1,8 @@
 // The figures of the first four arms: the Pythia (R), the acolyte (R20), Tiresias
 // (A-nosearch), and Hermes (A-headline).
 import { Mesh, MeshLambertMaterial, MeshBasicMaterial, Quaternion, type Group } from 'three';
-import { easeInOutCubic, smoothstep } from '../../../lib/ease';
+import { bump, easeInOutCubic, env, ramp, smoothstep } from '../../../lib/ease';
 import { unitBox } from '../../../yaldaq/scene/kit';
-import { bump, env, ramp } from '../../../yaldaq/scene/cast/core';
 import type { FigureInfo, Rig } from './core';
 import { GOLD, GOLD_DARK, PERSON, WOOD, draft, person, wreath, type ModelSpec } from './spec';
 

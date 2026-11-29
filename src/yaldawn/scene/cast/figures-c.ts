@@ -1,8 +1,7 @@
 // The two figures with no arm: Themis with the scales of the read, and Tyche with the wheel
 // of chance (the random books).
-import { easeOutCubic, smoothstep } from '../../../lib/ease';
+import { bump, easeOutCubic, env, smoothstep } from '../../../lib/ease';
 import { clamp } from '../../../yaldaq/scene/kit';
-import { bump, env } from '../../../yaldaq/scene/cast/core';
 import type { FigureInfo } from './core';
 import { GOLD, GOLD_DARK, draft, person, wreath, type ModelSpec } from './spec';
 

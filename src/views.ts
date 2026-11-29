@@ -51,19 +51,17 @@ export const LIFT = {
 
 /**
  * The lift between Nick's room and the sky. The cloud layer is `frac` of the screen height, so for
- * a moment the screen is all cloud. Its blocky edges reach `edgeFrac` of the screen height past
- * the layer: one value for each of the two front depths, the mid one first.
+ * a moment the screen is all cloud. The settle has the length of the sky camera's settle.
  */
 export const CLOUDS = {
   durationS: 2,
   settleS: 0.4,
   settleAmp: 0.015,
-  frac: 1.15,
-  edgeFrac: [0.1, 0.18],
+  frac: 1.2,
 } as const;
 
 /** The long ride between the firm and the sky, past Nick's room: one ease and one settle. */
-export const RIDE = { durationS: 2.25, settleS: 0.35, settleAmp: 0.015 } as const;
+export const RIDE = { durationS: 2.2, settleS: 0.4, settleAmp: 0.015 } as const;
 
 export function slabHeight(h: number): number {
   return Math.min(LIFT.slabMax, Math.max(LIFT.slabMin, Math.round(LIFT.slabFrac * h)));
@@ -73,29 +71,19 @@ export function cloudHeight(h: number): number {
   return Math.round(CLOUDS.frac * h);
 }
 
-/** How far the blocky edges of the mid and the front depth reach past the cloud layer, in px. */
-export function cloudEdges(h: number): readonly [number, number] {
-  return [Math.round(CLOUDS.edgeFrac[0] * h), Math.round(CLOUDS.edgeFrac[1] * h)];
-}
-
 /** The move between two views: the slab lift, the cloud lift, or the long ride. */
 export function motionFor(from: ViewName, to: ViewName): Motion {
   if (from !== 'yaldawn' && to !== 'yaldawn') return LIFT;
   return from === 'nick' || to === 'nick' ? CLOUDS : RIDE;
 }
 
-/**
- * The CSS translateY (px) of each container and of the two layers between them, for a move from
- * one view to another. `depths` is the extra translateY of the mid and the front cloud depth in
- * the cloud layer.
- */
+/** The CSS translateY (px) of each container and of the two layers between them. */
 export interface ShaftFrame {
   yaldawn: number;
   clouds: number;
   nick: number;
   slab: number;
   yaldaq: number;
-  depths: [number, number];
 }
 
 /**
@@ -103,9 +91,6 @@ export interface ShaftFrame {
  * slides the shaft from one view to another, so the floors between them pass the screen. u is the
  * progress: 0 at the start, 1 at the end of the move, above 1 during the settle (the time over
  * `motionFor(from, to).durationS`). h is the screen height.
- *
- * The cloud depths move faster than the layer (parallax). They lie one edge height away from
- * their place when the layer is one screen away, so at rest their edges never show.
  */
 export function shaftFrame(u: number, from: ViewName, to: ViewName, h: number): ShaftFrame {
   const C = cloudHeight(h);
@@ -122,19 +107,12 @@ export function shaftFrame(u: number, from: ViewName, to: ViewName, h: number): 
   const dist = top[to] - top[from];
   // The bounce goes on past the end in the direction of the move.
   const at = top[from] + p * dist + Math.sign(dist) * e;
-  const clouds = h - at;
-  // How far the middle of the cloud layer is from the middle of the screen, and the same at rest.
-  const d = clouds + (C - h) / 2;
-  const rest = (h + C) / 2;
-  const k = Math.min(1, Math.max(-1, d / rest));
-  const [e0, e1] = cloudEdges(h);
   // "+ 0" turns -0 into 0.
   return {
     yaldawn: -at + 0,
-    clouds: clouds + 0,
+    clouds: h - at + 0,
     nick: top.nick - at + 0,
     slab: 2 * h + C - at + 0,
     yaldaq: top.yaldaq - at + 0,
-    depths: [k * e0 + 0, k * e1 + 0],
   };
 }

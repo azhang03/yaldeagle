@@ -16,9 +16,8 @@ import {
   SpriteMaterial,
   Vector3,
 } from 'three';
-import { easeOutBack, easeOutCubic, smoothstep } from '../../../lib/ease';
+import { bump, easeOutBack, easeOutCubic, ramp, smoothstep } from '../../../lib/ease';
 import { kit, painter, unitBox, type Kit } from '../../../yaldaq/scene/kit';
-import { bump, ramp } from '../../../yaldaq/scene/cast/core';
 import { CREAM, ROOT, type ModelSpec } from './spec';
 import type { Figure, FigureId } from './index';
 
@@ -317,11 +316,16 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
   K.box([0.05, 0.11, 0.03], [-0.04, -0.005, 0.07], '#8f1c16', [0, 0, 0.18], broken);
   K.box([0.05, 0.09, 0.03], [0.045, 0.01, 0.07], '#8f1c16', [0, 0, -0.25], broken);
 
-  // The materials of the figure's own boxes, for the emissive lift.
+  // The materials of the figure's own boxes, for the emissive lift. Small boxes (eyes, trims,
+  // coins) cast no shadow: their shadows do not show, and each caster costs a draw in the
+  // shadow map.
   const lit: MeshLambertMaterial[] = [];
   inner.traverse((o) => {
     const m = (o as Mesh).material;
     if (m instanceof MeshLambertMaterial && !lit.includes(m) && !hasFx(o)) lit.push(m);
+    const s = o.scale;
+    if ((o as Mesh).isMesh && (Math.max(s.x, s.y, s.z) < 0.22 || s.x * s.y * s.z < 0.003))
+      o.castShadow = false;
   });
 
   const common: Record<string, ActDef> = {

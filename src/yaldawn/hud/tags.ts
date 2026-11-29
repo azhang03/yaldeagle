@@ -18,11 +18,15 @@ export interface TagSpec {
   readonly anchor: Object3D;
   readonly y: number;
   onTap(): void;
+  /** The pointer went onto the tag (true) or off it (false). */
+  onHover?(on: boolean): void;
 }
 
 export interface Tags {
   add(spec: TagSpec): void;
   remove(key: string): void;
+  /** Marks the tag of this key as the one under the mouse, or none (null). */
+  setHot(key: string | null): void;
   /**
    * Places the tags for this frame. `toScreen` writes the canvas px of a world point (z above
    * 1: behind the camera). `camera` gives the distance for the shrink.
@@ -67,7 +71,14 @@ const MIN_SCALE = 0.72;
 const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
 
-export function createTags(layer: HTMLElement): Tags {
+/**
+ * `grab` hands a press on a tag to the stage, so a drag or a pinch that starts on a tag still
+ * turns or zooms the scene. A tap on the tag runs its onTap.
+ */
+export function createTags(
+  layer: HTMLElement,
+  grab: (ev: PointerEvent, tap: () => void) => void,
+): Tags {
   const tags = new Map<string, Tag>();
   const order: Tag[] = [];
   /** The boxes placed this frame: the first `nPlaced` of a pool that only grows. */
@@ -104,7 +115,16 @@ export function createTags(layer: HTMLElement): Tags {
       s.textContent = spec.sub;
       el.append(b, s);
       if (spec.tint) el.style.setProperty('--yd-tint', spec.tint);
-      el.addEventListener('click', () => spec.onTap());
+      el.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        grab(ev, () => spec.onTap());
+      });
+      // A click with no pointer (detail 0) comes from the keyboard.
+      el.addEventListener('click', (ev) => {
+        if (ev.detail === 0) spec.onTap();
+      });
+      el.addEventListener('pointerenter', () => spec.onHover?.(true));
+      el.addEventListener('pointerleave', () => spec.onHover?.(false));
       layer.appendChild(el);
       const t: Tag = {
         spec,
@@ -130,6 +150,9 @@ export function createTags(layer: HTMLElement): Tags {
       t.el.remove();
       tags.delete(key);
       order.splice(order.indexOf(t), 1);
+    },
+    setHot(key) {
+      for (const t of order) t.el.classList.toggle('yd-tag-hot', t.spec.key === key);
     },
     position({ toScreen, camera, width, height, hidden, blockers, top }) {
       for (const t of order) {

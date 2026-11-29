@@ -21,12 +21,6 @@ if (import.meta.env.DEV && firmHost && params.has('badges')) {
 } else if (import.meta.env.DEV && skyHost && params.has('cast')) {
   alone(skyHost);
   void import('./yaldawn/scene/cast/gallery').then((m) => m.mountCastGallery(skyHost));
-} else if (import.meta.env.DEV && skyHost && params.has('sky')) {
-  // Temporary, until the switch knows the view: the sky alone.
-  alone(skyHost);
-  void import('./yaldawn/entry').then((m) =>
-    m.mountSky(skyHost, { onVisitChange: () => {} }).setActive(true),
-  );
 } else {
   startSwitch();
 }

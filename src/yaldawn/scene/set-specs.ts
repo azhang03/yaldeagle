@@ -46,8 +46,15 @@ export const TEMPLE_FLOOR = 0.75;
 /** The temple's size on the floor: width along x, depth along z. */
 export const TEMPLE_W = 7.4;
 export const TEMPLE_D = 5.4;
+/**
+ * The top of the column shafts. The columns are tall enough that the front beam stays above
+ * the Pythia's head from the home camera.
+ */
+const SHAFT_TOP = 4.4;
+/** The top of the beams: the roof steps start here. */
+const BEAM_TOP = SHAFT_TOP + 0.46;
 /** The top of the roof steps, and the place of Apollo's sun on the gable. */
-export const TEMPLE_SUN: Vec3 = [0, 6.25, 2.2];
+export const TEMPLE_SUN: Vec3 = [0, BEAM_TOP + 2.0, 2.2];
 
 function temple(): BoxSpec[] {
   const { boxes, box } = list('temple');
@@ -65,32 +72,35 @@ function temple(): BoxSpec[] {
   for (const [x, z] of cols) {
     const id = `shaft ${x} ${z}`;
     box([0.62, 0.14, 0.62], [x, span(0.75, 0.89).y, z], MARBLE_3);
-    box([0.42, 2.9, 0.42], [x, span(0.89, 3.79).y, z], MARBLE, { id });
-    box([0.48, 2.7, 0.2], [x, span(0.99, 3.69).y, z], MARBLE_2, { joined: [id] });
-    box([0.72, 0.16, 0.72], [x, span(3.79, 3.95).y, z], MARBLE_3);
+    box([0.42, SHAFT_TOP - 0.89, 0.42], [x, span(0.89, SHAFT_TOP).y, z], MARBLE, { id });
+    box([0.48, SHAFT_TOP - 1.09, 0.2], [x, span(0.99, SHAFT_TOP - 0.1).y, z], MARBLE_2, {
+      joined: [id],
+    });
+    box([0.72, 0.16, 0.72], [x, span(SHAFT_TOP, SHAFT_TOP + 0.16).y, z], MARBLE_3);
   }
   // The back wall of the inner room, behind the Pythia.
-  s = span(0.75, 3.55);
+  s = span(0.75, SHAFT_TOP - 0.24);
   box([4.0, s.h, 0.3], [0, s.y, -1.2], MARBLE_3);
   // The beams on the capitals. The side beams meet the front and back beams end to end.
-  s = span(3.95, 4.25);
+  s = span(SHAFT_TOP + 0.16, BEAM_TOP);
   box([6.3, s.h, 0.72], [0, s.y, 1.75], MARBLE_2);
   box([6.3, s.h, 0.72], [0, s.y, -1.75], MARBLE_2);
   box([0.72, s.h, 2.78], [-2.65, s.y, 0], MARBLE_2);
   box([0.72, s.h, 2.78], [2.65, s.y, 0], MARBLE_2);
   // The frieze on the front beam: a lapis band and a gold line above it.
-  box([6.0, 0.13, 0.05], [0, span(3.99, 4.12).y, 2.135], LAPIS);
-  box([6.0, 0.06, 0.05], [0, span(4.15, 4.21).y, 2.135], GOLD);
+  box([6.0, 0.13, 0.05], [0, span(SHAFT_TOP + 0.2, SHAFT_TOP + 0.33).y, 2.135], LAPIS);
+  box([6.0, 0.06, 0.05], [0, span(SHAFT_TOP + 0.36, SHAFT_TOP + 0.42).y, 2.135], GOLD);
   // The roof: steps that make the gable, in the blocky style.
   const widths = [6.9, 5.6, 4.3, 3.0, 1.7];
-  let y = 4.25;
+  let y = BEAM_TOP;
   for (const [k, w] of widths.entries()) {
     box([w, 0.3, 4.7], [0, y + 0.15, 0], k % 2 ? MARBLE_2 : MARBLE);
     y += 0.3;
   }
   // Gold ends on the corners of the lowest roof step.
   for (const x of [-3.2, 3.2])
-    for (const z of [-2.1, 2.1]) box([0.3, 0.3, 0.3], [x, span(4.55, 4.85).y, z], GOLD);
+    for (const z of [-2.1, 2.1])
+      box([0.3, 0.3, 0.3], [x, span(BEAM_TOP + 0.3, BEAM_TOP + 0.6).y, z], GOLD);
   return boxes;
 }
 
