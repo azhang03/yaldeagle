@@ -2,7 +2,7 @@
 // with a "Show more" button, and a sideways scroll inside the frame for a wide table.
 //
 // The table of the arms has no sort (no ranking of the arms). Pass `sortable: false` for it.
-import { button, h, type Child } from './dom';
+import { append, button, h, plural, type Child } from './dom';
 
 /** Rows that render at one time. A longer list gets a "Show more" button (rule 10). */
 export const CHUNK = 60;
@@ -10,6 +10,8 @@ export const CHUNK = 60;
 export interface Column<R> {
   key: string;
   label: string;
+  /** The header as built content (a term) for a column with no sort. Default: `label`. */
+  head?(): Child;
   /** A longer text for the header's tooltip. */
   title?: string;
   /** Numbers align right. */
@@ -31,7 +33,7 @@ export interface TableOpts<R> {
   sort?: { key: string; dir: 'asc' | 'desc' };
   /** Rows for each chunk. Default 60. */
   chunk?: number;
-  /** A tap or Enter on a row. The row gets the look of a link. */
+  /** A tap on a row, or on the button in its first cell. The row gets the look of a link. */
   onRow?(row: R): void;
   /** The words for a row's link, for a screen reader ("Open arm R"). */
   rowLabel?(row: R): string;
@@ -109,7 +111,7 @@ export function createTable<R>(opts: TableOpts<R>): Table<R> {
         ),
       );
     } else {
-      th.textContent = c.label;
+      append(th, c.head ? c.head() : c.label);
     }
     return th;
   });
@@ -137,30 +139,35 @@ export function createTable<R>(opts: TableOpts<R>): Table<R> {
   const rowEl = (r: R): HTMLTableRowElement => {
     const cls = opts.rowClass?.(r) ?? '';
     const tr = h('tr', cls || null);
-    for (const c of opts.columns) {
+    const go = opts.onRow;
+    for (const [i, c] of opts.columns.entries()) {
+      let content = c.cell(r);
+      // A table with an action puts it on a button in the first cell, so the row stays a row
+      // and a screen reader still reads each number.
+      if (go && i === 0) {
+        content = h(
+          'button',
+          {
+            class: 'yd-rowbtn',
+            attrs: { type: 'button', 'aria-label': opts.rowLabel?.(r) },
+            on: { click: () => go(r) },
+          },
+          content,
+        );
+      }
       tr.appendChild(
         h(
           'td',
           `${c.align === 'right' ? 'yd-r yd-num' : ''} ${c.cls ?? ''}`.trim() || null,
-          c.cell(r),
+          content,
         ),
       );
     }
-    if (opts.onRow) {
-      const go = opts.onRow;
-      tr.tabIndex = 0;
-      tr.setAttribute('role', 'link');
-      if (opts.rowLabel) tr.setAttribute('aria-label', opts.rowLabel(r));
+    if (go) {
       tr.addEventListener('click', (ev) => {
         // A link or a button inside the row keeps its own action.
-        if ((ev.target as Element).closest('a, button')) return;
+        if ((ev.target as Element).closest('a, button, summary, input, select')) return;
         go(r);
-      });
-      tr.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          go(r);
-        }
       });
     }
     return tr;
@@ -175,7 +182,7 @@ export function createTable<R>(opts: TableOpts<R>): Table<R> {
     const left = view.length - shown;
     moreBox.hidden = left <= 0;
     more.textContent = `Show ${Math.min(chunk, left)} more`;
-    status.textContent = `${shown} of ${view.length} rows shown.`;
+    status.textContent = `${shown} of ${plural(view.length, 'row')} shown.`;
   };
 
   const render = (): void => {

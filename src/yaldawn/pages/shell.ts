@@ -74,6 +74,11 @@ export interface PageCtx extends PageEnv {
   feed: Feed;
   /** Opens another document on the stack (a link inside a document). */
   open(target: PageTarget): void;
+  /**
+   * Swaps the document on top of the stack for another one, with no new Back step (a week
+   * picker, the previous and next session).
+   */
+  replace(target: PageTarget): void;
   /** The wall clock when the document was built (UTC ms). */
   now: number;
 }
@@ -83,7 +88,7 @@ export interface PageDef<D> {
   frame: FrameKind;
   /** The small line over the title, and the title. */
   head(target: PageTarget, env: PageEnv): { kicker: string; title: string };
-  /** Asks the feed for the files. Resolves to null when the store does not have them. */
+  /** Asks the feed for the files. Null: the store does not have them. A rejection: a network error. */
   load(feed: Feed, target: PageTarget): Promise<D | null>;
   /** The plain words for a document whose file the store does not have. */
   missing(target: PageTarget): string;
@@ -293,7 +298,10 @@ function closeMotion(kind: FrameKind, frame: HTMLElement): Animation[] {
   ];
 }
 
-/** Runs the animations with will-change on, and resolves when they end. */
+/**
+ * Runs the animations with will-change on, and resolves when they end. At the end no effect
+ * stays on the frame or its content: no transform, no clip, no opacity, no will-change.
+ */
 async function run(frame: HTMLElement, anims: Animation[]): Promise<void> {
   if (!anims.length) return;
   frame.classList.add('yd-moving');
@@ -303,6 +311,131 @@ async function run(frame: HTMLElement, anims: Animation[]): Promise<void> {
     // A cancelled animation ends the wait too.
   } finally {
     frame.classList.remove('yd-moving');
+  }
+}
+
+/** Removes each open animation of a frame, so that its end state has no effect left on. */
+function settle(frame: HTMLElement, anims: Animation[]): void {
+  for (const a of anims) a.cancel();
+  // WebKit can leave text unpainted in a scroll box whose layers changed during an animation
+  // (the text comes back on the next layout). One forced layout of the scroll box paints it.
+  const scroller = frame.querySelector<HTMLElement>('.yd-doc-scroll');
+  if (!scroller) return;
+  const top = scroller.scrollTop;
+  scroller.style.display = 'none';
+  void scroller.offsetHeight;
+  scroller.style.display = '';
+  scroller.scrollTop = top;
+}
+
+// ------------------------------------------------------------------ the stack and the load (pure)
+
+/** What one change of the stack did: the entries it took off, and a change of the open state. */
+export interface StackStep<T> {
+  /** Entries that left the stack: their frames close. */
+  closed: T[];
+  /** The record was closed and now is open: remember the focus, start the timers. */
+  opened: boolean;
+  /** The record was open and now is closed. */
+  ended: boolean;
+}
+
+/**
+ * The stack of open documents and the open state of the record, with no DOM. The open state is
+ * its own flag, so a document that replaces the whole stack (from the scene) or the top of it
+ * never counts as a first open.
+ */
+export interface StackModel<T> {
+  readonly items: readonly T[];
+  readonly open: boolean;
+  /** From the scene: all entries close and `item` opens alone. */
+  openAlone(item: T): StackStep<T>;
+  /** A link inside a document: `item` goes on top. */
+  push(item: T): StackStep<T>;
+  /** `item` takes the place of the top entry. */
+  replace(item: T): StackStep<T>;
+  /** The top entry closes. The last one closes the record. */
+  back(): StackStep<T>;
+  closeAll(): StackStep<T>;
+}
+
+export function createStack<T>(): StackModel<T> {
+  const items: T[] = [];
+  let open = false;
+  const step = (closed: T[], wasOpen: boolean): StackStep<T> => {
+    open = items.length > 0;
+    return { closed, opened: !wasOpen && open, ended: wasOpen && !open };
+  };
+  return {
+    items,
+    get open() {
+      return open;
+    },
+    openAlone(item) {
+      const was = open;
+      const closed = items.splice(0);
+      items.push(item);
+      return step(closed, was);
+    },
+    push(item) {
+      const was = open;
+      items.push(item);
+      return step([], was);
+    },
+    replace(item) {
+      const was = open;
+      const closed = items.splice(items.length - 1, 1);
+      items.push(item);
+      return step(closed, was);
+    },
+    back() {
+      const was = open;
+      const e = items.pop();
+      return step(e === undefined ? [] : [e], was);
+    },
+    closeAll() {
+      const was = open;
+      return step(items.splice(0), was);
+    },
+  };
+}
+
+/** The outcome of the load of one document. */
+export type LoadState =
+  | { kind: 'data'; data: unknown }
+  /** The store has no file for this document (204, or a file that fails its guard). */
+  | { kind: 'missing' }
+  /** The store has no YALDAWN files at all. */
+  | { kind: 'no-record' }
+  /** The first poll of live.json failed: the store could not be reached. */
+  | { kind: 'unreachable' }
+  /** A file could not be loaded and no copy is in memory. */
+  | { kind: 'error' };
+
+/** The words of each state that is not data. */
+export const LOAD_WORDS = {
+  'no-record': 'No record yet. The store has no YALDAWN files.',
+  unreachable: 'The store could not be reached. Check the network and try again.',
+  error: 'The record could not be read. Check the network and try again.',
+} as const;
+
+/**
+ * Loads the data of one document. A loader that rejects means a network error; a loader that
+ * resolves null means that the store has no file. Before live.json is in memory, it polls once.
+ */
+export async function loadDocument(
+  feed: Feed,
+  def: PageDef<unknown>,
+  target: PageTarget,
+): Promise<LoadState> {
+  if (!feed.live && feed.status !== 'empty') await feed.refresh();
+  if (!feed.live && !def.noLive)
+    return { kind: feed.status === 'empty' ? 'no-record' : 'unreachable' };
+  try {
+    const data = await def.load(feed, target);
+    return data === null ? { kind: 'missing' } : { kind: 'data', data };
+  } catch {
+    return { kind: 'error' };
   }
 }
 
@@ -318,11 +451,14 @@ interface Entry {
   /** `built_at` of live.json when the content was built. */
   builtAt: string | null;
   anims: Animation[];
-  closing: boolean;
 }
 
 let uid = 0;
 const AGE_TICK_MS = 30e3;
+
+/** The controls that the Tab key moves through, inside the document on top. */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input, select, textarea, details > summary, [tabindex="0"]';
 
 const sameTarget = (a: PageTarget, b: PageTarget): boolean =>
   a.page === b.page && (a.arm ?? '') === (b.arm ?? '') && (a.session ?? '') === (b.session ?? '');
@@ -336,13 +472,14 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
   const root = h('div', { class: 'yd-record', attrs: { 'data-open': 'false' } });
   host.appendChild(root);
 
-  const stack: Entry[] = [];
+  const stack = createStack<Entry>();
   let stale: StaleInfo = { stale: false, session: null };
   let returnFocus: HTMLElement | null = null;
   let ageTimer: ReturnType<typeof setInterval> | undefined;
 
   const env = (): PageEnv => ({ live: feed.live, figureLine: deps.figureLine });
-  const top = (): Entry | undefined => stack[stack.length - 1];
+  const top = (): Entry | undefined => stack.items[stack.items.length - 1];
+  const onStack = (e: Entry): boolean => stack.items.includes(e);
 
   const renderFoot = (e: Entry): void => {
     clear(e.foot);
@@ -372,7 +509,7 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     }
   };
   const renderFeet = (): void => {
-    for (const e of stack) renderFoot(e);
+    for (const e of stack.items) renderFoot(e);
   };
 
   const onKey = (ev: KeyboardEvent): void => {
@@ -386,11 +523,9 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     // Focus stays inside the document on top.
     const e = top();
     if (!e) return;
-    const els = [
-      ...e.frame.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input, select, textarea, [tabindex="0"]',
-      ),
-    ].filter((x) => x.offsetParent !== null);
+    const els = [...e.frame.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (x) => x.offsetParent !== null,
+    );
     const first = els[0];
     const last = els[els.length - 1];
     if (!first || !last) return;
@@ -407,16 +542,27 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     }
   };
 
-  const setOpen = (open: boolean): void => {
-    root.dataset.open = String(open);
-    if (open) {
+  /** Applies a change of the open state: the focus, the keys, the age timer, the scene. */
+  const applyStep = (s: StackStep<Entry>): void => {
+    for (const e of s.closed) void closeFrame(e);
+    if (s.opened) {
+      returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      root.dataset.open = 'true';
       document.addEventListener('keydown', onKey);
+      clearInterval(ageTimer);
       ageTimer = setInterval(renderFeet, AGE_TICK_MS);
-    } else {
+      deps.onOpenChange(true);
+    }
+    if (s.ended) {
+      root.dataset.open = 'false';
       document.removeEventListener('keydown', onKey);
       clearInterval(ageTimer);
+      ageTimer = undefined;
+      deps.onOpenChange(false);
+      const f = returnFocus;
+      returnFocus = null;
+      if (f && f.isConnected) f.focus({ preventScroll: true });
     }
-    deps.onOpenChange(open);
   };
 
   feed.onChange(renderFeet);
@@ -469,7 +615,7 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
         ? h('div', { class: 'yd-roller yd-roller-bottom', attrs: { 'aria-hidden': 'true' } })
         : null,
     );
-    return { target, def, frame, title, content, foot, builtAt: null, anims: [], closing: false };
+    return { target, def, frame, title, content, foot, builtAt: null, anims: [] };
   };
 
   const waiting = (e: Entry): void => {
@@ -491,18 +637,17 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     );
   };
 
-  /** Builds the content from loaded data. */
-  const build = (e: Entry, data: unknown | null): void => {
+  /** Puts the outcome of a load into the frame. */
+  const finishLoad = (e: Entry, s: LoadState): void => {
     e.builtAt = feed.live?.built_at ?? null;
-    if (data === null) {
-      plain(e, e.def.missing(e.target));
-    } else {
+    if (s.kind === 'data') {
       try {
-        const el = e.def.build(data, {
+        const el = e.def.build(s.data, {
           ...env(),
           target: e.target,
           feed,
           open: push,
+          replace,
           now: Date.now(),
         });
         clear(e.content);
@@ -511,148 +656,124 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
         console.error('[record] build failed', err);
         plain(e, 'This document could not be built from the feed.');
       }
+    } else if (s.kind === 'missing') {
+      plain(e, e.def.missing(e.target));
+    } else if (s.kind === 'no-record') {
+      plain(e, LOAD_WORDS['no-record']);
+    } else {
+      plain(e, LOAD_WORDS[s.kind], () => void fill(e));
     }
     renderFoot(e);
   };
 
-  /** The data of a document. Null: no record or no file. Before the first poll ends, it waits. */
-  const load = async (e: Entry): Promise<unknown | null> => {
-    if (!feed.live && feed.status === 'connecting') await feed.refresh();
-    if (!feed.live && !e.def.noLive) return null;
-    return e.def.load(feed, e.target);
-  };
-
-  const noRecord = (e: Entry): boolean => !feed.live && !e.def.noLive;
-
   /** Loads and builds the content of an open document again (for newer data or a retry). */
   const fill = async (e: Entry): Promise<void> => {
     waiting(e);
-    let data: unknown = null;
-    let failed = false;
-    try {
-      data = await load(e);
-    } catch {
-      failed = true;
-    }
-    if (stack.includes(e)) finishLoad(e, data, failed);
+    const s = await loadDocument(feed, e.def, e.target);
+    if (onStack(e)) finishLoad(e, s);
   };
 
-  /** Opens a document on top of the stack. */
+  /** Shows a new entry: its frame, the open motion, and its content. */
+  const show = async (e: Entry, under: Entry[]): Promise<void> => {
+    for (const u of under) {
+      u.frame.classList.add('yd-under');
+      u.frame.inert = true;
+    }
+    waiting(e);
+    renderFoot(e);
+    root.appendChild(e.frame);
+    let state: LoadState | null = null;
+    const p = loadDocument(feed, e.def, e.target).then((s) => (state = s));
+    // A file in memory resolves at once: then the content is in the frame when it opens.
+    await Promise.race([p, nextFrame()]);
+    if (!onStack(e)) return;
+    const early: LoadState | null = state;
+    if (early) finishLoad(e, early);
+    const motion = !reducedMotion();
+    e.title.focus({ preventScroll: true });
+    if (motion) {
+      e.anims = openMotion(e.def.frame, e.frame);
+      await run(e.frame, e.anims);
+      settle(e.frame, e.anims);
+      e.anims = [];
+    }
+    // On a phone the document covers the screen, so the ones under it can rest.
+    for (const u of under) if (onStack(u)) u.frame.classList.add('yd-rest');
+    if (!early) {
+      const late = await p;
+      if (!onStack(e)) return;
+      finishLoad(e, late);
+      if (motion && !e.anims.length) {
+        e.anims = stagger(e.frame, 0);
+        await run(e.frame, e.anims);
+        settle(e.frame, e.anims);
+        e.anims = [];
+      }
+    }
+  };
+
+  const closeFrame = async (e: Entry): Promise<void> => {
+    for (const a of e.anims) a.cancel();
+    e.anims = [];
+    e.frame.inert = true;
+    if (!reducedMotion()) await run(e.frame, closeMotion(e.def.frame, e.frame));
+    e.frame.remove();
+  };
+
+  /** Opens a document on top of the stack (a link inside a document). */
   const push = (target: PageTarget): void => {
     const cur = top();
     if (cur && sameTarget(cur.target, target)) {
       cur.title.focus({ preventScroll: true });
       return;
     }
-    const def = PAGES[target.page];
-    const e = buildFrame(target, def, stack.length > 0);
-    const under = stack.slice();
-    stack.push(e);
-    for (const u of under) {
-      u.frame.classList.add('yd-under');
-      u.frame.inert = true;
-    }
-    if (stack.length === 1) {
-      returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setOpen(true);
-    }
+    const under = stack.items.slice();
+    const e = buildFrame(target, PAGES[target.page], under.length > 0);
+    applyStep(stack.push(e));
     void show(e, under);
   };
 
-  const show = async (e: Entry, under: Entry[]): Promise<void> => {
-    waiting(e);
-    renderFoot(e);
-    root.appendChild(e.frame);
-    let data: unknown = undefined;
-    let failed = false;
-    const p = load(e).then(
-      (d) => (data = d ?? null),
-      () => (failed = true),
-    );
-    // A file in memory resolves at once: then the content is in the frame when it opens.
-    await Promise.race([p, nextFrame()]);
-    if (!stack.includes(e)) return;
-    const ready = data !== undefined || failed;
-    if (ready) finishLoad(e, data, failed);
-    const motion = !reducedMotion();
-    if (motion) {
-      e.anims = openMotion(e.def.frame, e.frame);
-      e.title.focus({ preventScroll: true });
-      await run(e.frame, e.anims);
-    } else {
-      e.title.focus({ preventScroll: true });
-    }
-    // On a phone the document covers the screen, so the ones under it can rest.
-    for (const u of under) if (stack.includes(u)) u.frame.classList.add('yd-rest');
-    if (!ready) {
-      await p;
-      if (!stack.includes(e)) return;
-      finishLoad(e, data, failed);
-      if (motion) e.anims = stagger(e.frame, 0);
-    }
-  };
-
-  const finishLoad = (e: Entry, data: unknown, failed: boolean): void => {
-    if (failed) plain(e, 'The record could not be read. Check the network.', () => void fill(e));
-    else if (noRecord(e)) plain(e, 'No record yet. The store has no YALDAWN files.');
-    else build(e, (data as unknown | null) ?? null);
-  };
-
-  const closeFrame = async (e: Entry): Promise<void> => {
-    e.closing = true;
-    for (const a of e.anims) a.cancel();
-    if (!reducedMotion()) await run(e.frame, closeMotion(e.def.frame, e.frame));
-    e.frame.remove();
+  /** Swaps the document on top of the stack, with no new Back step. */
+  const replace = (target: PageTarget): void => {
+    const cur = top();
+    if (!cur) return push(target);
+    if (sameTarget(cur.target, target)) return;
+    const under = stack.items.slice(0, -1);
+    const e = buildFrame(target, PAGES[target.page], under.length > 0);
+    applyStep(stack.replace(e));
+    void show(e, under);
   };
 
   const back = (): void => {
-    const e = stack.pop();
-    if (!e) return;
-    if (!stack.length) {
-      void closeFrame(e);
-      finishClose();
-      return;
-    }
+    const s = stack.back();
     const prev = top();
     if (prev) {
       prev.frame.classList.remove('yd-under', 'yd-rest');
       prev.frame.inert = false;
       renderFoot(prev);
+      prev.title.focus({ preventScroll: true });
     }
-    void closeFrame(e).then(() => prev?.title.focus({ preventScroll: true }));
-  };
-
-  const finishClose = (): void => {
-    setOpen(false);
-    const f = returnFocus;
-    returnFocus = null;
-    if (f && f.isConnected) f.focus({ preventScroll: true });
+    applyStep(s);
   };
 
   const closeAll = (): void => {
-    if (!stack.length) return;
-    const all = stack.splice(0);
-    for (const e of all) void closeFrame(e);
-    finishClose();
+    if (stack.open) applyStep(stack.closeAll());
   };
 
   return {
     open(target) {
       const cur = top();
-      if (cur && sameTarget(cur.target, target)) {
+      if (cur && stack.items.length === 1 && sameTarget(cur.target, target)) {
         cur.title.focus({ preventScroll: true });
         return;
       }
-      if (stack.length) {
-        // From the scene: the open documents close, and the new one opens alone.
-        for (const e of stack.splice(0)) void closeFrame(e);
-        push(target);
-        return;
-      }
-      push(target);
+      // From the scene: the open documents close, and the new one opens alone.
+      const e = buildFrame(target, PAGES[target.page], false);
+      applyStep(stack.openAlone(e));
+      void show(e, []);
     },
     close: closeAll,
-    isOpen: () => stack.length > 0,
+    isOpen: () => stack.open,
     setStale(info) {
       stale = { stale: info.stale, session: info.session };
       renderFeet();

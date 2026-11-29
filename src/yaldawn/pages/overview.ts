@@ -16,7 +16,7 @@ import {
   fmtUsd,
 } from '../data/format';
 import { armColor, lineChart, type LineChartData, type LineSeries } from './chart';
-import { docLink, h, note, num, section, sessionYear, switcher, textWithNums } from './dom';
+import { docLink, h, note, num, section, sessionYear, switcher, term, textWithNums } from './dom';
 import { readLines } from './read';
 import type { PageDef } from './shell';
 import { createTable, type Column } from './table';
@@ -95,6 +95,15 @@ export function runningTotal(
     sum += v * 1e4;
     return sum;
   });
+}
+
+/**
+ * The change of a running total since the index `at`: the value minus the value at `at`, from
+ * `at` on (a difference of two running totals). Null before `at`, or where either value is null.
+ */
+export function changeSince(totals: readonly (number | null)[], at: number): (number | null)[] {
+  const base = totals[at] ?? null;
+  return totals.map((v, k) => (k < at || v === null || base === null ? null : v - base));
 }
 
 /** The book value of each session, or its change since the session `from` (a difference). */
@@ -181,12 +190,14 @@ function armTable(live: LiveFile, open: (arm: string) => void): HTMLElement {
     {
       key: 'days',
       label: 'Scored days',
+      head: () => term('scored day', 'Scored days'),
       align: 'right',
       cell: (a) => (a.scored_days === null ? DASH : String(a.scored_days)),
     },
     {
       key: 'nav',
       label: 'Book value',
+      head: () => term('book value', 'Book value'),
       title: 'Cash plus positions at the close, of $1,000 paper money',
       align: 'right',
       cell: (a) => fmtUsd(a.nav),
@@ -194,6 +205,7 @@ function armTable(live: LiveFile, open: (arm: string) => void): HTMLElement {
     {
       key: 'net',
       label: 'Total net',
+      head: () => term('net return', 'Total net'),
       title: 'The sum of the daily net returns',
       align: 'right',
       cell: (a) => num(fmtBp(a.total_net_bp), a.total_net_bp),
@@ -201,6 +213,7 @@ function armTable(live: LiveFile, open: (arm: string) => void): HTMLElement {
     {
       key: 'hedged',
       label: 'Total hedged',
+      head: () => term('hedged return', 'Total hedged'),
       title: 'The sum of the daily hedged returns',
       align: 'right',
       cls: 'yd-keycol',
@@ -216,6 +229,7 @@ function armTable(live: LiveFile, open: (arm: string) => void): HTMLElement {
     {
       key: 't',
       label: 't',
+      head: () => term('t'),
       title: 'The mean over its standard error',
       align: 'right',
       cell: (a) => fmtT(a.t),
@@ -223,6 +237,7 @@ function armTable(live: LiveFile, open: (arm: string) => void): HTMLElement {
     {
       key: 'rand',
       label: 'Random books',
+      head: () => term('random books', 'Random books'),
       title: 'The share of 1,000 random books that did as well or better',
       align: 'right',
       cell: (a) => fmtShare(a.c_rand_p),
@@ -333,12 +348,17 @@ function chart2(
       series: live.arms.map((a, i): LineSeries => {
         const f = files[i] ?? null;
         const hedged = hedgedTotals[i] ?? [];
+        // From one session, the hedged total over the same span: a difference of running totals.
+        const since = changeSince(hedged, off).slice(off);
         return {
           key: a.arm,
           label: a.arm,
           color: armColor(a.arm),
           values: f ? navSeries(view, f.days, from) : view.map(() => null),
-          extra: (k) => `hedged ${fmtBp(hedged[k + off] ?? null)}`,
+          extra:
+            from === null
+              ? (k) => `hedged ${fmtBp(hedged[k] ?? null)}`
+              : (k) => `hedged ${fmtBp(since[k] ?? null)}`,
         };
       }),
     };
@@ -355,7 +375,7 @@ function chart2(
     noteEl.textContent =
       from === null
         ? 'Each book starts with $1,000 of paper money on its first scored day. The books started on different days, so compare them from one session. The readout shows the hedged total beside each book value.'
-        : `Each line shows the change of the book value since ${sessionYear(from)}, in dollars. An arm with no book value on that session has no line. The readout shows the hedged total beside it.`;
+        : `Each line shows the change of the book value since ${sessionYear(from)}, in dollars. An arm with no book value on that session has no line. The readout shows the change of the hedged total over the same sessions beside it.`;
   };
   setNote();
   select.disabled = true;
@@ -402,7 +422,8 @@ export const overviewPage: PageDef<OverviewData> = {
   missing: () => 'No record yet.',
   build({ live, files }, ctx) {
     const sessions = axisSessions(files);
-    const lines = readLines(live.read);
+    const cashArm = live.arms.find((a) => a.arm === live.read.cash_check_arm) ?? null;
+    const lines = readLines(live.read, cashArm?.total_hedged_bp ?? null);
     const lost = live.arms.filter((_, i) => !files[i]).map((a) => a.arm);
     return h(
       'div',

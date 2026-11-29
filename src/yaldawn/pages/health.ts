@@ -2,7 +2,7 @@
 // the fills and the misses, the failed steps), the age of the feed, and the feed's own findings.
 import type { HealthFile, HealthSession, LiveFile, Step } from '../data/contract';
 import { DASH, fmtAge, fmtBp, fmtET, fmtETDay, fmtSession } from '../data/format';
-import { fact, facts, feedText, h, list, note, section, sessionYear } from './dom';
+import { fact, facts, feedText, h, list, note, plural, section, sessionYear } from './dom';
 import type { PageDef } from './shell';
 import { createTable } from './table';
 
@@ -35,7 +35,11 @@ function runsCell(s: HealthSession): HTMLElement | string {
         'div',
         null,
         `${fmtET(a).replace(' ET', '')} to ${fmtET(b)}, ${fmtETDay(a)}`,
-        h('div', 'yd-muted', `${r.steps} steps, ${r.failed} failed, ${r.skipped} skipped`),
+        h(
+          'div',
+          'yd-muted',
+          `${plural(r.steps, 'step')}, ${r.failed} failed, ${r.skipped} skipped`,
+        ),
       );
     }),
   );
@@ -69,11 +73,7 @@ function failedCell(s: HealthSession): HTMLElement | string {
   return h(
     'details',
     'yd-steps',
-    h(
-      'summary',
-      null,
-      `${s.failed_steps.length} ${s.failed_steps.length === 1 ? 'step' : 'steps'}`,
-    ),
+    h('summary', null, plural(s.failed_steps.length, 'step')),
     h(
       'ul',
       'yd-list',

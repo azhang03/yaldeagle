@@ -18,8 +18,9 @@ import {
   clear,
   fact,
   facts,
-  feedText,
   foldText,
+  term,
+  words,
   h,
   note,
   num,
@@ -87,7 +88,7 @@ function pickSession(live: LiveFile | null, session: string | undefined): string
   return all[all.length - 1] ?? null;
 }
 
-const meanCell = (mean: number | null): HTMLElement => num(fmtBp(mean, 2), mean);
+const meanCell = (mean: number | null): HTMLElement => num(fmtBp(mean), mean);
 
 function gapsTable(gaps: readonly ReviewGap[]): HTMLElement {
   const cols: Column<ReviewGap>[] = [
@@ -137,7 +138,7 @@ function groupsTable(groups: readonly ReviewGroup[]): HTMLElement {
     rows: groups,
     sortable: false,
     columns: [
-      { key: 'group', label: 'Group', cell: (g) => g.group },
+      { key: 'group', label: 'Group', cell: (g) => words(g.group) },
       { key: 'after', label: 'After', cell: (g) => horizonText(g.horizon) },
       { key: 'rows', label: 'Rows', align: 'right', cell: (g) => String(g.rows) },
       { key: 'mean', label: 'Mean', align: 'right', cell: (g) => meanCell(g.mean_bp) },
@@ -158,7 +159,7 @@ function namesColumns(entry: ReviewEntry): Column<ReviewName>[] {
     key: k,
     label: returnLabel(k),
     align: 'right',
-    cell: (n) => num(fmtBp(n[k], 2), n[k]),
+    cell: (n) => num(fmtBp(n[k]), n[k]),
     sort: (n) => n[k],
     cls: k.startsWith('hedged') ? 'yd-rev-hedged' : undefined,
   }));
@@ -170,11 +171,11 @@ function namesColumns(entry: ReviewEntry): Column<ReviewName>[] {
       cell: (n) => fmtSession(n.session),
       sort: (n) => n.session,
     },
-    { key: 'group', label: 'Group', cell: (n) => n.group, sort: (n) => n.group },
+    { key: 'group', label: 'Group', cell: (n) => words(n.group), sort: (n) => n.group },
     {
       key: 'edge',
       label: 'Edge class',
-      cell: (n) => (n.edge_class === null ? DASH : feedText(n.edge_class)),
+      cell: (n) => (n.edge_class === null ? DASH : term(n.edge_class)),
       sort: (n) => n.edge_class,
     },
     {
@@ -209,7 +210,9 @@ function reviewBody(review: ReviewFile): HTMLElement {
     h('option', { attrs: { value: 'all' } }, `All groups (${review.names.length})`),
   );
   for (const g of groupCounts(review.names))
-    groupFilter.appendChild(h('option', { attrs: { value: g.group } }, `${g.group} (${g.count})`));
+    groupFilter.appendChild(
+      h('option', { attrs: { value: g.group } }, `${words(g.group)} (${g.count})`),
+    );
 
   let names: Table<ReviewName> | null = null;
   const filterNames = (): void =>
@@ -280,11 +283,15 @@ function reviewBody(review: ReviewFile): HTMLElement {
       h(
         'p',
         null,
-        'The hedged return of the bought names less the rejected names, over all decisions of the range.',
+        'The ',
+        term('hedged return'),
+        ' of the bought names less the rejected names, over all decisions of the range.',
       ),
       gapsTable(review.gaps),
       note(
-        'Each side has its count of rows and its t. A t needs 5 rows. The review gives no t of the gap.',
+        'Each side has its count of rows and its ',
+        term('t'),
+        '. A t needs 5 rows. The review gives no t of the gap.',
       ),
     ),
     section(
@@ -292,7 +299,9 @@ function reviewBody(review: ReviewFile): HTMLElement {
       h('div', 'yd-chart-tools', switches[0]),
       groupsBox,
       note(
-        'Each group over all decisions of the range: its rows, mean, and t, as the review gives them.',
+        'Each group over all decisions of the range: its rows, mean, and ',
+        term('t'),
+        ', as the review gives them.',
       ),
     ),
     section(
@@ -343,7 +352,9 @@ export const reviewPage: PageDef<ReviewData> = {
               'The review',
               picks.map((s) => ({ value: s, text: `Week to ${fmtSession(s)}` })),
               review.session,
-              (s) => ctx.open({ page: 'review', session: s }),
+              (s) => {
+                if (s !== review.session) ctx.replace({ page: 'review', session: s });
+              },
             ),
           )
         : null,

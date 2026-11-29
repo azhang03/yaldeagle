@@ -6,11 +6,25 @@
 import type { CompareArm, CompareDay, CompareFile } from '../data/contract';
 import { fmtBp, fmtDays, fmtShare } from '../data/format';
 import { armColor, lineChart } from './chart';
-import { feedText, h, note, num, section, sessionYear } from './dom';
+import { feedText, feedTextKind, h, note, num, section, sessionYear, term } from './dom';
 import type { PageDef } from './shell';
 import { createTable } from './table';
 
 // ------------------------------------------------------------------ text and sums (pure)
+
+/**
+ * The feed's compare text, shaped to follow "<arm> against R measures: ". One short phrase
+ * ("Web search.") starts lower case; any other text, and the withheld text, stays as the feed
+ * wrote it.
+ */
+export function measureText(text: string | null): string | null {
+  if (text === null || feedTextKind(text) !== 'text') return text;
+  const t = text.trim();
+  const short = !/[.!?]\s/.test(t) && t.split(/\s+/).length <= 8;
+  // A name such as "R20" or "R's" keeps its capital: only a common first word starts lower case.
+  if (!short || !/^[A-Z](?:[a-z]|\s)/.test(t)) return t;
+  return t.charAt(0).toLowerCase() + t.slice(1);
+}
 
 /** Why this is the fair comparison, in one line. */
 export function fairLine(base: string): string {
@@ -141,7 +155,11 @@ export const comparePage: PageDef<CompareFile> = {
         'The sums on the shared days',
         table(c, (arm) => ctx.open({ page: 'arm', arm })),
         note(
-          `Each sum is over the hedged returns of the days that the arm and ${base} both have. The difference is the arm's sum less ${base}'s. Tap a row to open the arm.`,
+          'Each sum is over the ',
+          term('hedged return', 'hedged returns'),
+          ` of the days that the arm and ${base} both have, in `,
+          term('bp'),
+          `. The difference is the arm's sum less ${base}'s. Tap a row to open the arm.`,
         ),
       ),
       section(
@@ -156,7 +174,15 @@ export const comparePage: PageDef<CompareFile> = {
         h(
           'ul',
           'yd-compare-texts',
-          ...c.arms.map((a) => h('li', null, armCell(a.arm), ': ', feedText(a.compare_text))),
+          ...c.arms.map((a) =>
+            h(
+              'li',
+              null,
+              armCell(a.arm),
+              ` against ${base} measures: `,
+              feedText(measureText(a.compare_text)),
+            ),
+          ),
         ),
       ),
     );

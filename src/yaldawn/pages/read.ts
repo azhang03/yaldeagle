@@ -3,7 +3,18 @@
 // feed's `passed`.
 import type { LiveFile, Read, ReadNow } from '../data/contract';
 import { DASH, fmtBp, fmtDays, fmtFracBp, fmtSession, fmtT, fmtUsd } from '../data/format';
-import { docLink, fact, facts, h, num, section, sessionYear, signClass, textWithNums } from './dom';
+import {
+  docLink,
+  fact,
+  facts,
+  h,
+  num,
+  section,
+  sessionYear,
+  signClass,
+  term,
+  textWithNums,
+} from './dom';
 import type { PageDef } from './shell';
 
 // ------------------------------------------------------------------ text (pure)
@@ -34,8 +45,11 @@ export interface ReadLines {
   cash: string;
 }
 
-/** The lines of R against the next read, from `read` of live.json. */
-export function readLines(read: ReadNow): ReadLines {
+/**
+ * The lines of R against the next read, from `read` of live.json. `cashHedgedBp` is the hedged
+ * total of the arm of condition 2 (R20), shown beside its net (rule 2).
+ */
+export function readLines(read: ReadNow, cashHedgedBp: number | null): ReadLines {
   const n = read.scored_days;
   const day = read.next_read_day;
   const days =
@@ -50,7 +64,7 @@ export function readLines(read: ReadNow): ReadLines {
     read.next_threshold === null
       ? `R's t is ${fmtT(read.t)}.`
       : `R's t is ${fmtT(read.t)}. The read needs ${fmtT(read.next_threshold)} or more.`;
-  const cash = `${read.cash_check_arm}'s net is ${fmtUsd(read.cash_check_net_usd, { signed: true })} (${fmtFracBp(read.cash_check_net_return)}): ${signWords(read.cash_check_net_usd)}.`;
+  const cash = `${read.cash_check_arm}'s net is ${fmtUsd(read.cash_check_net_usd, { signed: true })} (${fmtFracBp(read.cash_check_net_return)}), ${signWords(read.cash_check_net_usd)}; its hedged total is ${fmtBp(cashHedgedBp)}.`;
   return { days, next, t, cash };
 }
 
@@ -84,11 +98,12 @@ function trackPos(days: number, reads: readonly Read[]): number {
 
 function track(live: LiveFile): HTMLElement {
   const reads = live.reads;
-  const days = live.read.scored_days ?? 0;
-  const pos = trackPos(days, reads);
+  const days = live.read.scored_days;
+  // With no count in the feed, the track shows a dash and no fill.
+  const pos = days === null ? 0 : trackPos(days, reads);
   const fill = h('div', 'yd-track-fill');
   fill.style.transform = `scaleX(${pos / 100})`;
-  const mark = h('div', 'yd-track-r', h('span', null, `R: ${days}`));
+  const mark = h('div', 'yd-track-r', h('span', null, `R: ${days === null ? DASH : days}`));
   mark.style.left = `${pos}%`;
   const stops = reads.map((r, i) => {
     const res = readResult(r);
@@ -141,15 +156,21 @@ export const readPage: PageDef<LiveFile> = {
   missing: () => 'No record yet.',
   build(live, ctx) {
     const read = live.read;
-    const lines = readLines(read);
-    const [rule1, rule2] = passRule(live.reads);
     const r20 = live.arms.find((a) => a.arm === read.cash_check_arm) ?? null;
+    const lines = readLines(read, r20?.total_hedged_bp ?? null);
+    const [rule1, rule2] = passRule(live.reads);
     return h(
       'div',
       'yd-page-read',
       section(
         'The pass rule',
-        h('p', 'yd-lead', 'YALDAWN has a consistent profit when both are true at a read:'),
+        h(
+          'p',
+          'yd-lead',
+          'YALDAWN has a consistent profit when both are true at a ',
+          term('read'),
+          ':',
+        ),
         h('ol', 'yd-rule', h('li', null, rule1), h('li', null, rule2)),
       ),
       section(
@@ -169,7 +190,7 @@ export const readPage: PageDef<LiveFile> = {
             read.days_to_next_read === null ? null : `${fmtDays(read.days_to_next_read)} to go`,
           ),
           fact(
-            "R's t",
+            h('span', null, "R's ", term('t')),
             num(fmtT(read.t)),
             read.next_threshold === null
               ? null
@@ -194,7 +215,6 @@ export const readPage: PageDef<LiveFile> = {
             ),
           ),
         ),
-        textWithNums(`${lines.t} ${lines.cash}`, 'p', 'yd-note'),
       ),
       section(
         'The four reads',

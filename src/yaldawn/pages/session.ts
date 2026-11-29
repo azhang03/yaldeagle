@@ -20,7 +20,7 @@ import type {
   Source,
   Verdict,
 } from '../data/contract';
-import { DASH, fmtET, fmtFracBp, fmtSession, fmtShare, fmtUsd } from '../data/format';
+import { DASH, fmtET, fmtFracBp, fmtPrice, fmtSession, fmtShare, fmtUsd } from '../data/format';
 import { armColor } from './chart';
 import {
   button,
@@ -36,6 +36,8 @@ import {
   section,
   sessionYear,
   switcher,
+  term,
+  words,
   type Child,
 } from './dom';
 import { etWhen, stepLine } from './health';
@@ -57,7 +59,7 @@ const ACTION_WORD = new Map(ACTIONS);
 
 /** The words of an action: "open_long" is "open". An unknown word shows as it is. */
 export function actionWord(action: string): string {
-  return ACTION_WORD.get(action) ?? action.replace(/_/g, ' ');
+  return ACTION_WORD.get(action) ?? words(action);
 }
 
 /** The count of candidates for each action, known actions first in their order. */
@@ -133,14 +135,21 @@ export function timesText(day: DayFile): string[] {
       : `The market opens ${open} and closes ${close}.`,
     `Decisions are due by ${fmtET(Date.parse(day.deadline))}.`,
   ];
-  if (day.slots.length) lines.push(`Fills at ${day.slots.map(slotText).join(', ')}.`);
+  if (day.slots.length)
+    lines.push(`Fills at ${day.slots.map((s) => slotTime(s.slot_et, day.slots)).join(', ')}.`);
   return lines;
 }
 
-/** A slot: "10:30 ET". On a half day the label stays and the real time follows. */
-export function slotText(slot: Slot): string {
+/**
+ * The New York time of a menu slot of this session, from the day's `slots`. On a full day it is
+ * the label: "15:58 ET". On a half day the real time comes first: "12:58 ET (the 15:58 slot)".
+ * A label that the menu does not list stays as it is.
+ */
+export function slotTime(label: string, slots: readonly Slot[]): string {
+  const slot = slots.find((s) => s.slot_et === label);
+  if (!slot) return `${label} ET`;
   const real = fmtET(Date.parse(slot.at));
-  return real === `${slot.slot_et} ET` ? real : `${slot.slot_et} (at ${real})`;
+  return real === `${label} ET` ? real : `${real} (the ${label} slot)`;
 }
 
 /** The sessions with a file before and after this one, from `live.sessions`. */
@@ -258,8 +267,8 @@ export function slotGroups(fills: readonly Fill[], slots: readonly Slot[]): Slot
 }
 
 /** The header of a slot: "10:30 ET: 9 buys ($234.10), 3 sells ($120.00)". */
-export function slotHeader(g: SlotGroup): string {
-  const time = g.at ? slotText({ slot_et: g.slot, at: g.at }) : `${g.slot} ET`;
+export function slotHeader(g: SlotGroup, slots: readonly Slot[]): string {
+  const time = slotTime(g.slot, slots);
   const part = (n: number, word: string, usd: number): string =>
     `${n} ${n === 1 ? word : `${word}s`}${n ? ` (${fmtUsd(usd)})` : ''}`;
   const other = g.fills.length - g.buys - g.sells;
@@ -267,11 +276,11 @@ export function slotHeader(g: SlotGroup): string {
 }
 
 /** One miss in words. */
-export function missLine(m: Miss): string {
+export function missLine(m: Miss, slots: readonly Slot[]): string {
   const tried =
     m.intent_slot_et === m.slot_et
-      ? `at ${m.slot_et} ET`
-      : `ordered for ${m.intent_slot_et} ET, last tried ${m.slot_et} ET`;
+      ? `at ${slotTime(m.slot_et, slots)}`
+      : `ordered for ${slotTime(m.intent_slot_et, slots)}, last tried ${slotTime(m.slot_et, slots)}`;
   return `${m.side} ${m.symbol}, ${tried}`;
 }
 
@@ -294,10 +303,49 @@ export function weightText(w: number | null): string {
   return fmtShare(w);
 }
 
-/** A date and a New York wall time: "Mon 30 Nov, 15:58 ET". */
-function exitText(session: string | null, time: string | null): string {
+/**
+ * When a name leaves the book: "this session, 12:58 ET (the 15:58 slot)" or "Mon 30 Nov,
+ * 15:58 ET". An exit on another session keeps its menu label: the page has only this day's slots.
+ */
+export function exitWhen(
+  session: string | null,
+  time: string | null,
+  day: Pick<DayFile, 'session' | 'slots'>,
+): string {
   if (session === null && time === null) return DASH;
-  return `${session ? fmtSession(session) : DASH}, ${time ? `${time} ET` : DASH}`;
+  if (session === null || session === day.session)
+    return time ? `this session, ${slotTime(time, day.slots)}` : 'this session';
+  return time ? `${fmtSession(session)}, ${time} ET` : fmtSession(session);
+}
+
+/**
+ * The entry and exit of a candidate in words, from the keys that the feed gives for it. A close
+ * has only its time: "Closes at 15:58 ET." A hold, a reject, and a name with no evidence have no
+ * times, so they get no line (null).
+ */
+export function candidateTimes(
+  c: Candidate,
+  day: Pick<DayFile, 'session' | 'slots'>,
+): string | null {
+  if (c.action === 'close' && c.exit_session === null)
+    return c.exit_time_et ? `Closes at ${slotTime(c.exit_time_et, day.slots)}.` : null;
+  if (c.entry_time_et === null && (c.action === 'reject' || c.action === 'hold')) return null;
+  const parts: string[] = [];
+  if (c.entry_time_et) parts.push(`Entry ${slotTime(c.entry_time_et, day.slots)}.`);
+  if (c.exit_session !== null || c.exit_time_et !== null)
+    parts.push(`Exit ${exitWhen(c.exit_session, c.exit_time_et, day)}.`);
+  return parts.length ? parts.join(' ') : null;
+}
+
+/**
+ * The words of a source's link. A news item of the packet has no title in the feed, because the
+ * title is licensed. Another source with no title shows its id.
+ */
+export function sourceLabel(s: Source): { text: string; note: string | null } {
+  if (s.title !== null) return { text: s.title, note: null };
+  if (/^N\d+$/.test(s.source_id))
+    return { text: `News item ${s.source_id}`, note: '(the title is licensed and is not shown)' };
+  return { text: s.source_id, note: null };
 }
 
 // ------------------------------------------------------------------ the page
@@ -353,7 +401,7 @@ function thesisEl(thesis: string | null): HTMLElement {
   return el;
 }
 
-function candidateCard(c: Candidate): HTMLElement {
+function candidateCard(c: Candidate, day: DayFile): HTMLElement {
   const top = h(
     'div',
     'yd-cand-top',
@@ -362,18 +410,12 @@ function candidateCard(c: Candidate): HTMLElement {
     h(
       'span',
       `yd-tag yd-tag-${ACTION_WORD.has(c.action) ? c.action : 'other'}`,
-      actionWord(c.action),
+      term(c.action, actionWord(c.action)),
     ),
-    h('span', 'yd-cand-edge', c.edge_class === null ? 'edge class –' : feedText(c.edge_class)),
+    h('span', 'yd-cand-edge', c.edge_class === null ? 'edge class –' : term(c.edge_class)),
   );
-  const times =
-    c.entry_time_et !== null || c.exit_session !== null || c.exit_time_et !== null
-      ? h(
-          'div',
-          'yd-cand-times yd-num',
-          `Entry ${c.entry_time_et ? `${c.entry_time_et} ET` : DASH}. Exit ${exitText(c.exit_session, c.exit_time_et)}.`,
-        )
-      : null;
+  const when = candidateTimes(c, day);
+  const times = when ? h('div', 'yd-cand-times', when) : null;
   const more: HTMLElement[] = [];
   if (c.action === 'reject' || c.abstain_reason !== null)
     more.push(lazy('Why rejected', () => feedText(c.abstain_reason, 'p'), 'yd-cand-more'));
@@ -396,7 +438,7 @@ function candidateCard(c: Candidate): HTMLElement {
 }
 
 /** The candidates with a filter by action and the list in chunks. */
-function candidatesBlock(cands: readonly Candidate[]): HTMLElement {
+function candidatesBlock(cands: readonly Candidate[], day: DayFile): HTMLElement {
   const ordered = orderCandidates(cands);
   const ul = h('ul', 'yd-cands');
   const moreBox = h('div', 'yd-more-box');
@@ -405,7 +447,7 @@ function candidatesBlock(cands: readonly Candidate[]): HTMLElement {
   let shown = 0;
   const addChunk = (): void => {
     const frag = document.createDocumentFragment();
-    for (const c of view.slice(shown, shown + CHUNK)) frag.appendChild(candidateCard(c));
+    for (const c of view.slice(shown, shown + CHUNK)) frag.appendChild(candidateCard(c, day));
     ul.appendChild(frag);
     shown = Math.min(view.length, shown + CHUNK);
     const left = view.length - shown;
@@ -448,16 +490,18 @@ function sourcesBlock(sources: readonly Source[]): HTMLElement {
       h(
         'ul',
         'yd-sources',
-        ...sources.map((s) =>
-          h(
+        ...sources.map((s) => {
+          const label = sourceLabel(s);
+          return h(
             'li',
             null,
             h('span', 'yd-src-id', s.source_id),
             ' ',
-            link(s.url, s.title ?? s.source_id),
+            link(s.url, label.text),
+            label.note ? h('span', 'yd-muted', ` ${label.note}`) : null,
             s.published_at ? h('span', 'yd-muted yd-num', ` ${etWhen(s.published_at)}`) : null,
-          ),
-        ),
+          );
+        }),
       ),
     'yd-ses-fold',
   );
@@ -466,9 +510,9 @@ function sourcesBlock(sources: readonly Source[]): HTMLElement {
 function proofBlock(block: DecisionBlock): HTMLElement {
   const countWord =
     block.counts === true
-      ? 'This decision counts: it was on time, with the same hash in its meta and its receipt.'
+      ? 'It counts: it was pushed on time, and the pushed file is the one the run wrote.'
       : block.counts === false
-        ? 'This decision does not count: the record needs it on time, with the same hash in its meta and its receipt.'
+        ? 'It does not count: a decision counts only when it is pushed on time and the pushed file is the one the run wrote.'
         : null;
   return h(
     'div',
@@ -485,7 +529,7 @@ function proofBlock(block: DecisionBlock): HTMLElement {
   );
 }
 
-function linesTable(lines: readonly CodeLine[]): HTMLElement {
+function linesTable(lines: readonly CodeLine[], day: DayFile): HTMLElement {
   return createTable<CodeLine>({
     caption: 'The lines that code built',
     rows: lines,
@@ -501,15 +545,22 @@ function linesTable(lines: readonly CodeLine[]): HTMLElement {
       {
         key: 'entry',
         label: 'Entry',
-        cell: (l) => (l.entry_time_et ? `${l.entry_time_et} ET` : DASH),
+        cell: (l) => (l.entry_time_et ? slotTime(l.entry_time_et, day.slots) : DASH),
       },
-      { key: 'exit', label: 'Exit', cell: (l) => exitText(l.exit_session, l.exit_time_et) },
+      {
+        key: 'exit',
+        label: 'Exit',
+        cell: (l) => {
+          const when = exitWhen(l.exit_session, l.exit_time_et, day);
+          return when.charAt(0).toUpperCase() + when.slice(1);
+        },
+      },
     ],
     empty: 'No lines.',
   }).el;
 }
 
-function decisionBlock(block: DecisionBlock): HTMLElement {
+function decisionBlock(block: DecisionBlock, day: DayFile): HTMLElement {
   if (block.lines) {
     return h(
       'div',
@@ -521,7 +572,7 @@ function decisionBlock(block: DecisionBlock): HTMLElement {
         `Code built this book from ${block.decision_arm}'s decision. It has no research run of its own.`,
       ),
       proofBlock(block),
-      linesTable(block.lines),
+      linesTable(block.lines, day),
       note('Weight 0 closes a name. A line with no weight moves the exit of a held name.'),
     );
   }
@@ -539,7 +590,7 @@ function decisionBlock(block: DecisionBlock): HTMLElement {
     proofBlock(block),
     subhead(`The candidates (${cands.length})`),
     h('p', 'yd-muted', countsText(cands), '.'),
-    cands.length ? candidatesBlock(cands) : null,
+    cands.length ? candidatesBlock(cands, day) : null,
     block.sources ? sourcesBlock(block.sources) : null,
   );
 }
@@ -568,7 +619,7 @@ function verdictsBlock(block: DecisionBlock, verdicts: readonly Verdict[]): HTML
   );
 }
 
-function fillsTable(fills: readonly Fill[]): HTMLElement {
+function fillsTable(fills: readonly Fill[], slots: readonly Slot[]): HTMLElement {
   return createTable<Fill>({
     caption: 'The fills of one slot',
     rows: fills,
@@ -585,11 +636,16 @@ function fillsTable(fills: readonly Fill[]): HTMLElement {
         label: 'Side',
         cell: (f) =>
           f.intent_slot_et !== f.slot_et
-            ? h('span', null, f.side, h('span', 'yd-muted', ` (ordered ${f.intent_slot_et})`))
+            ? h(
+                'span',
+                null,
+                f.side,
+                h('span', 'yd-muted', ` (ordered for ${slotTime(f.intent_slot_et, slots)})`),
+              )
             : f.side,
       },
       { key: 'symbol', label: 'Symbol', cell: (f) => f.symbol },
-      { key: 'price', label: 'Price', align: 'right', cell: (f) => fmtUsd(f.price) },
+      { key: 'price', label: 'Price', align: 'right', cell: (f) => fmtPrice(f.price) },
       { key: 'usd', label: 'Dollars', align: 'right', cell: (f) => fmtUsd(f.usd) },
     ],
   }).el;
@@ -616,7 +672,11 @@ function resultBlock(r: ResultBlock | undefined, day: DayFile, settled: boolean)
     null,
     subhead('What happened'),
     facts(
-      fact('Net', num(fmtFracBp(r.net_return), r.net_return)),
+      fact(
+        'Net',
+        num(fmtFracBp(r.net_return), r.net_return),
+        `hedged ${fmtFracBp(r.hedged_return)}`,
+      ),
       fact('Hedge', num(fmtFracBp(r.hedge_return), r.hedge_return)),
       fact('Hedged', num(fmtFracBp(r.hedged_return), r.hedged_return), null, { key: true }),
       fact('Book value', num(fmtUsd(r.nav)), `hedged ${fmtFracBp(r.hedged_return)}`),
@@ -632,7 +692,11 @@ function resultBlock(r: ResultBlock | undefined, day: DayFile, settled: boolean)
           'div',
           'yd-slots',
           ...groups.map((g) =>
-            lazy(slotHeader(g), () => fillsTable(g.fills), 'yd-ses-fold yd-slot'),
+            lazy(
+              slotHeader(g, day.slots),
+              () => fillsTable(g.fills, day.slots),
+              'yd-ses-fold yd-slot',
+            ),
           ),
         )
       : null,
@@ -641,7 +705,9 @@ function resultBlock(r: ResultBlock | undefined, day: DayFile, settled: boolean)
           'div',
           null,
           h('p', 'yd-ses-label', 'Misses'),
-          list(r.misses.map((m) => h('span', null, missLine(m), ': ', feedText(m.reason)))),
+          list(
+            r.misses.map((m) => h('span', null, missLine(m, day.slots), ': ', feedText(m.reason))),
+          ),
         )
       : null,
   );
@@ -676,7 +742,7 @@ function armBody(
     'yd-ses-body',
     h('p', 'yd-ses-text', feedText(text)),
     block
-      ? decisionBlock(block)
+      ? decisionBlock(block, day)
       : h(
           'div',
           null,
@@ -769,12 +835,12 @@ export const sessionPage: PageDef<SessionData> = {
           { class: 'yd-ses-nav', attrs: { 'aria-label': 'Other sessions' } },
           prev
             ? docLink(`\u2039 ${fmtSession(prev)}`, () =>
-                ctx.open({ page: 'session', session: prev }),
+                ctx.replace({ page: 'session', session: prev }),
               )
             : h('span', 'yd-muted', 'The first session'),
           next
             ? docLink(`${fmtSession(next)} \u203a`, () =>
-                ctx.open({ page: 'session', session: next }),
+                ctx.replace({ page: 'session', session: next }),
               )
             : h('span', 'yd-muted', 'The newest session'),
         ),
@@ -796,13 +862,20 @@ export const sessionPage: PageDef<SessionData> = {
       section(
         'Failed or skipped steps',
         steps.length
-          ? list(
-              steps.map((s) =>
-                h(
-                  'span',
-                  null,
-                  stepLine(s),
-                  s.detail ? h('span', 'yd-muted', '. ', feedText(s.detail)) : null,
+          ? h(
+              'div',
+              null,
+              h('p', 'yd-muted', "These are the run's own log lines."),
+              h(
+                'ul',
+                'yd-ses-log',
+                ...steps.map((s) =>
+                  h(
+                    'li',
+                    null,
+                    stepLine(s),
+                    s.detail ? h('span', null, '. ', feedText(s.detail)) : null,
+                  ),
                 ),
               ),
             )

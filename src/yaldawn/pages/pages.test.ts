@@ -4,11 +4,21 @@ import { describe, expect, it } from 'vitest';
 import type { LiveArm, Read } from '../data/contract';
 import { BUILT_AT, FIXTURE } from '../data/test-fixture';
 import { ARM_COLORS, armColor, binText, dateTicks, niceTicks, shortDate, tickText } from './chart';
-import { feedTextKind, isSafeUrl, sessionYear, signClass, WITHHELD } from './dom';
-import { dailyValue, decisionLine, navSeries, runningTotal, statusLines } from './overview';
+import { feedTextKind, isSafeUrl, plural, sessionYear, signClass, WITHHELD } from './dom';
+import { define, GLOSSARY, words } from './glossary';
+import {
+  changeSince,
+  dailyValue,
+  decisionLine,
+  navSeries,
+  runningTotal,
+  statusLines,
+} from './overview';
 import { randomLine } from './random';
 import { FAIL_LINE, passRule, readLines, readResult, signWords } from './read';
-import { footerText, staleText } from './shell';
+import { createStack, footerText, loadDocument, PAGES, staleText } from './shell';
+import { createFeed } from '../data/feed';
+import { FIXTURE_FILES, fixtureFetch } from '../data/test-fixture';
 import { compareValues } from './table';
 
 const HOUR = 3600e3;
@@ -88,28 +98,31 @@ describe('the read', () => {
       cash_check_net_usd: -27.71,
       cash_check_net_return: -0.02770874,
     };
-    const l = readLines(read);
+    const l = readLines(read, -200.2);
     expect(l.days).toBe('R has 10 of the 20 scored days of the next read.');
     expect(l.next).toBe('The next read is on Fri 11 Dec 2026, at day 20: 10 days to go.');
     expect(l.t).toBe("R's t is \u22121.77. The read needs 2.54 or more.");
     expect(l.cash).toBe(
-      `${read.cash_check_arm}'s net is \u2212$27.71 (\u2212277.1 bp): below zero.`,
+      `${read.cash_check_arm}'s net is \u2212$27.71 (\u2212277.1 bp), below zero; its hedged total is \u2212200.2 bp.`,
     );
   });
 
   it('shows a dash for a null and says when no read is to come', () => {
-    const l = readLines({
-      ...live.read,
-      t: null,
-      next_read_day: null,
-      next_read_date: null,
-      next_threshold: null,
-      cash_check_net_usd: null,
-      cash_check_net_return: null,
-    });
+    const l = readLines(
+      {
+        ...live.read,
+        t: null,
+        next_read_day: null,
+        next_read_date: null,
+        next_threshold: null,
+        cash_check_net_usd: null,
+        cash_check_net_return: null,
+      },
+      null,
+    );
     expect(l.t).toBe("R's t is \u2013.");
     expect(l.next).toBe('No read is to come.');
-    expect(l.cash).toMatch(/not in the record\.$/);
+    expect(l.cash).toMatch(/not in the record; its hedged total is \u2013\.$/);
   });
 
   it('takes the verdict only from the feed', () => {
@@ -267,5 +280,145 @@ describe('the table kit', () => {
     expect([...v].sort((a, b) => compareValues(a, b, 'asc'))).toEqual([1, 3, null]);
     expect([...v].sort((a, b) => compareValues(a, b, 'desc'))).toEqual([3, 1, null]);
     expect(compareValues('a', 'b', 'asc')).toBeLessThan(0);
+  });
+});
+
+describe('the stack of documents', () => {
+  it('counts only the first open, also when the scene opens a document over open ones', () => {
+    const st = createStack<string>();
+    expect(st.push('overview')).toMatchObject({ opened: true, ended: false, closed: [] });
+    expect(st.push('arm')).toMatchObject({ opened: false, ended: false });
+    // From the scene while open: the two close, the new one opens alone, no second first open.
+    const s = st.openAlone('read');
+    expect(s).toMatchObject({ opened: false, ended: false });
+    expect(s.closed).toEqual(['overview', 'arm']);
+    expect(st.items).toEqual(['read']);
+    expect(st.open).toBe(true);
+  });
+
+  it('replaces the top with no new step and closes on the last back', () => {
+    const st = createStack<string>();
+    st.push('overview');
+    st.push('session:1');
+    expect(st.replace('session:2')).toMatchObject({
+      opened: false,
+      ended: false,
+      closed: ['session:1'],
+    });
+    expect(st.items).toEqual(['overview', 'session:2']);
+    expect(st.back()).toMatchObject({ ended: false, closed: ['session:2'] });
+    expect(st.back()).toMatchObject({ ended: true, closed: ['overview'] });
+    expect(st.open).toBe(false);
+    expect(st.closeAll()).toMatchObject({ ended: false, closed: [] });
+  });
+
+  it('opens after a full close as a first open again', () => {
+    const st = createStack<string>();
+    st.openAlone('about');
+    expect(st.closeAll()).toMatchObject({ ended: true });
+    expect(st.openAlone('about')).toMatchObject({ opened: true });
+  });
+});
+
+describe('the load of a document', () => {
+  const BASE = 'https://store.test/feed/v1/yaldawn/';
+  const failing: typeof fetch = () => Promise.reject(new TypeError('network'));
+  /** The fixture's files, with some paths failing on the network. */
+  const withFailures = (paths: string[]): typeof fetch => {
+    const ok = fixtureFetch(FIXTURE_FILES);
+    return (input, init) => {
+      const url = String(input);
+      return paths.some((p) => url.endsWith(`/yaldawn/${p}`))
+        ? failing(input, init)
+        : ok(input, init);
+    };
+  };
+
+  it('says the store could not be reached when the first poll fails', async () => {
+    const feed = createFeed(BASE, { fetch: failing, pollMs: 3600e3 });
+    expect(await loadDocument(feed, PAGES.read, { page: 'read' })).toEqual({ kind: 'unreachable' });
+  });
+
+  it('says there is no record when the store has no live.json', async () => {
+    const feed = createFeed(BASE, { fetch: fixtureFetch({}), pollMs: 3600e3 });
+    expect(await loadDocument(feed, PAGES.read, { page: 'read' })).toEqual({ kind: 'no-record' });
+  });
+
+  it('gives the error state for a file that fails on the network', async () => {
+    const feed = createFeed(BASE, { fetch: withFailures(['health.json']), pollMs: 3600e3 });
+    expect(await loadDocument(feed, PAGES.health, { page: 'health' })).toEqual({ kind: 'error' });
+  });
+
+  it('gives the missing state for a file that the store does not have', async () => {
+    const files = { ...FIXTURE_FILES };
+    delete files['health.json'];
+    const feed = createFeed(BASE, { fetch: fixtureFetch(files), pollMs: 3600e3 });
+    expect(await loadDocument(feed, PAGES.health, { page: 'health' })).toEqual({ kind: 'missing' });
+  });
+
+  it('gives the data, and about shows with no record', async () => {
+    const feed = createFeed(BASE, { fetch: fixtureFetch(FIXTURE_FILES), pollMs: 3600e3 });
+    const s = await loadDocument(feed, PAGES.read, { page: 'read' });
+    expect(s.kind).toBe('data');
+    const empty = createFeed(BASE, { fetch: failing, pollMs: 3600e3 });
+    expect((await loadDocument(empty, PAGES.about, { page: 'about' })).kind).toBe('data');
+  });
+});
+
+describe('the hedged change from one session', () => {
+  it('is the difference of the running totals from the picked session on', () => {
+    expect(changeSince([null, 10, 25, 5], 1)).toEqual([null, 0, 15, -5]);
+    expect(changeSince([10, null, 25], 0)).toEqual([0, null, 15]);
+    // No base value: a dash for each session.
+    expect(changeSince([null, 10, 25], 0)).toEqual([null, null, null]);
+  });
+});
+
+describe('the glossary', () => {
+  it('turns a code word into words', () => {
+    expect(words('news_label')).toBe('news label');
+    expect(words('no_reliable_evidence')).toBe('no reliable evidence');
+    expect(words('flow')).toBe('flow');
+  });
+
+  it('gives no definition where none is written, and none from the object prototype', () => {
+    expect(define('flow')).toBeNull();
+    expect(define('watch_short')).toBeNull();
+    expect(define('constructor')).toBeNull();
+    expect(define('t')).toBe(GLOSSARY.t);
+    for (const k of [
+      'hedged return',
+      'net return',
+      'bp',
+      'book value',
+      'scored day',
+      'read',
+      'random books',
+      'benchmarks',
+      'arm',
+      'session',
+      'fill',
+      'reading',
+      'joined_sources',
+      'news_label',
+      'open_long',
+      'hold',
+      'close',
+      'reject',
+      'no_reliable_evidence',
+    ]) {
+      expect(define(k), k).toBeTruthy();
+    }
+  });
+
+  it('writes a count with its noun', () => {
+    expect(plural(1, 'step')).toBe('1 step');
+    expect(plural(2, 'step')).toBe('2 steps');
+    expect(plural(0, 'entry', 'entries')).toBe('0 entries');
+  });
+
+  it('gives an arm named like an object key a colour', () => {
+    expect(armColor('constructor')).toMatch(/^hsl\(/);
+    expect(armColor('toString')).toMatch(/^hsl\(/);
   });
 });

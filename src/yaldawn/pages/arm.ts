@@ -34,8 +34,11 @@ import {
   h,
   note,
   num,
+  plural,
   section,
   sessionYear,
+  term,
+  words,
 } from './dom';
 import { runningTotal } from './overview';
 import type { PageDef } from './shell';
@@ -123,7 +126,7 @@ export function newestReview(live: LiveFile | null, arm: string): string | null 
 
 /** An edge class or a group label in plain words: "joined_sources" is "joined sources". */
 export function labelWords(s: string | null): string {
-  return s === null ? 'none named' : s.replace(/_/g, ' ');
+  return s === null ? 'none named' : words(s);
 }
 
 // ------------------------------------------------------------------ the page
@@ -133,16 +136,38 @@ interface ArmData {
   live: LiveFile | null;
 }
 
-/** The cost of a day: spread plus fees, in bp of the book (a sum). */
-const dayCost = (d: ArmDay): number | null =>
-  d.cost_spread_bp === null && d.cost_fees_bp === null
+/** The cost of a day: spread plus fees, in bp of the book (a sum). Null when either is missing. */
+export function dayCost(d: ArmDay): number | null {
+  return d.cost_spread_bp === null || d.cost_fees_bp === null
     ? null
-    : (d.cost_spread_bp ?? 0) + (d.cost_fees_bp ?? 0);
+    : d.cost_spread_bp + d.cost_fees_bp;
+}
+
+/** The range in use for two picked sessions: the earlier one first. */
+export function pickRange(a: string, b: string): [string, string] {
+  return a <= b ? [a, b] : [b, a];
+}
 
 const intText = (n: number | null): string => (n === null ? DASH : String(n));
 
 /** A size in bp with no sign (a spread or a cost is never below zero). */
 const sizeBp = (x: number | null, digits = 1): string => fmtBp(x, digits).replace(/^\+/, '');
+
+/** The book value card. The hedged total sits beside it, or the words that it has none yet. */
+function bookCard(a: ArmFile): HTMLElement {
+  return fact(
+    'Book value',
+    fmtUsd(a.nav),
+    h(
+      'span',
+      null,
+      a.nav_session ? `on ${fmtSession(a.nav_session)}, of $1,000; ` : 'of $1,000; ',
+      a.total_hedged_bp === null
+        ? 'no hedged number yet'
+        : h('span', null, 'hedged total ', num(fmtBp(a.total_hedged_bp), a.total_hedged_bp)),
+    ),
+  );
+}
 
 function numbers(a: ArmFile): HTMLElement {
   return facts(
@@ -155,17 +180,7 @@ function numbers(a: ArmFile): HTMLElement {
     fact('Mean hedged', num(fmtBp(a.mean_bp), a.mean_bp), meanSub(a.scored_days, a.t), {
       key: true,
     }),
-    fact(
-      'Book value',
-      fmtUsd(a.nav),
-      h(
-        'span',
-        null,
-        a.nav_session ? `on ${fmtSession(a.nav_session)}, of $1,000; ` : 'of $1,000; ',
-        'hedged total ',
-        num(fmtBp(a.total_hedged_bp), a.total_hedged_bp),
-      ),
-    ),
+    bookCard(a),
     fact(
       'Total net',
       num(fmtBp(a.total_net_bp), a.total_net_bp),
@@ -173,24 +188,28 @@ function numbers(a: ArmFile): HTMLElement {
     ),
     fact('Random books', fmtShare(a.c_rand_p), 'of 1,000 did as well or better'),
     fact('Hit rate', fmtShare(a.hit_rate), 'of scored days above zero, hedged'),
-    fact('In stocks', fmtShare(a.mean_in_stocks), 'the mean share of the book'),
     fact('Standard deviation', sizeBp(a.sd_bp), 'of the daily hedged return'),
     fact(
       '95% lower bound',
       num(fmtBp(a.cs_lower_bp), a.cs_lower_bp),
       a.cs_lower_bp === null ? 'the feed gives it from day 10' : 'of the mean hedged return',
     ),
-    fact('Average win', num(fmtBp(a.average_win_bp), a.average_win_bp), 'on days above zero'),
-    fact('Average loss', num(fmtBp(a.average_loss_bp), a.average_loss_bp), 'on days below zero'),
-    fact('Turnover', fmtShare(a.turnover_mean), 'the mean one-way turnover a day'),
     fact('Spread cost', sizeBp(a.cost_spread_bp_total), 'the sum, in bp of the book'),
     fact(
       'Fees',
       sizeBp(a.cost_fees_bp_total),
       `the sum, in bp of the book; ${fmtUsd(a.fees_usd_total)} booked`,
     ),
+    fact('In stocks', fmtShare(a.mean_in_stocks), 'the mean share of the book'),
+    fact('Average win', num(fmtBp(a.average_win_bp), a.average_win_bp), 'on days above zero'),
+    fact('Average loss', num(fmtBp(a.average_loss_bp), a.average_loss_bp), 'on days below zero'),
+    fact('Turnover', fmtShare(a.turnover_mean), 'the mean one-way turnover a day'),
   );
 }
+
+/** The line under the means that have no t in the feed (rule 3). */
+export const NO_T_LINE =
+  'In stocks, average win, average loss, and turnover are means. The feed gives no t for these.';
 
 function daysChart(a: ArmFile, sessions: readonly string[]): HTMLElement {
   const by = new Map(a.days.map((d) => [d.session, d]));
@@ -253,9 +272,10 @@ function partsBlock(a: ArmFile, sessions: readonly string[]): HTMLElement {
         : `The sums over ${fmtDays(s.days)}, ${sessionYear(from)} to ${sessionYear(to)}.`;
   };
   const onPick = (): void => {
-    from = fromEl.value;
-    to = toEl.value;
-    if (from > to) [from, to] = [to, from];
+    [from, to] = pickRange(fromEl.value, toEl.value);
+    // The selects show the range in use, also after a swap.
+    fromEl.value = from;
+    toEl.value = to;
     draw();
   };
   fromEl.addEventListener('change', onPick);
@@ -407,7 +427,7 @@ function daysTable(a: ArmFile): HTMLElement {
 function groupTable(rows: readonly GroupRow[], first: string, caption: string): HTMLElement {
   return createTable<GroupRow>({
     columns: [
-      { key: 'label', label: first, cell: (g) => labelWords(g.label) },
+      { key: 'label', label: first, cell: (g) => term(g.label) },
       { key: 'rows', label: 'Rows', align: 'right', cell: (g) => String(g.rows) },
       {
         key: 'hedged',
@@ -427,7 +447,7 @@ function groupTable(rows: readonly GroupRow[], first: string, caption: string): 
                 'span',
                 null,
                 num(fmtBp(g.mean_row_bp), g.mean_row_bp),
-                h('span', 'yd-muted', `, ${g.rows} ${g.rows === 1 ? 'row' : 'rows'}`),
+                h('span', 'yd-muted', `, ${plural(g.rows, 'row')}`),
               ),
       },
       { key: 'hit', label: 'Hit rate', align: 'right', cell: (g) => fmtShare(g.hit_rate) },
@@ -505,7 +525,7 @@ function positionsTable(a: ArmFile): HTMLElement {
     {
       key: 'edge',
       label: 'Edge class',
-      cell: (p) => labelWords(p.edge_class),
+      cell: (p) => (p.edge_class === null ? labelWords(null) : term(p.edge_class)),
       sort: (p) => p.edge_class,
     },
     { key: 'thesis', label: 'Thesis', cls: 'yd-wrap', cell: (p) => foldText(p.thesis) },
@@ -564,8 +584,26 @@ export const armPage: PageDef<ArmData> = {
       section(
         'The numbers',
         scored ? numbers(a) : h('p', 'yd-lead yd-no-score', noScoreLine(a)),
-        note(
-          'The hedged return is the net return less the hedge: what the market, the sector, and the style of the held stocks earned. Paper money: each book started with $1,000.',
+        !scored && a.nav !== null ? facts(bookCard(a)) : null,
+        scored ? note(NO_T_LINE) : null,
+        h(
+          'p',
+          'yd-note',
+          'The ',
+          term('hedged return'),
+          ' is the ',
+          term('net return'),
+          ' less the ',
+          term('hedge'),
+          ': what the market, the sector, and the style of the held stocks earned. A ',
+          term('t'),
+          ' says how far a mean is from zero against its noise. Returns are in ',
+          term('bp'),
+          '. The ',
+          term('random books'),
+          ' are matched to R. Paper money: each ',
+          term('book value'),
+          ' started at $1,000.',
         ),
       ),
       section(

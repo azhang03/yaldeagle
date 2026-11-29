@@ -4,7 +4,7 @@
 import type { LiveFile } from '../data/contract';
 import { fmtT } from '../data/format';
 import { armColor } from './chart';
-import { docLink, feedText, h, note, section, sessionYear } from './dom';
+import { docLink, feedText, h, note, plural, section, sessionYear } from './dom';
 import { FAIL_LINE, passRule } from './read';
 import type { PageDef } from './shell';
 
@@ -28,7 +28,7 @@ const WORDS: readonly (readonly [string, string])[] = [
   ],
   [
     'Hedged return',
-    'The net return less the hedge. This is the main number: it shows the skill in the picks with the move of the market taken out.',
+    'The net return less the hedge. This is the main number. It takes the move of the market, the sector, and the style out of the net return.',
   ],
   ['bp', 'One hundredth of one percent.'],
   [
@@ -135,7 +135,7 @@ export const aboutPage: PageDef<{ live: LiveFile | null }> = {
           : h('p', 'yd-muted', 'The record has no arms yet.'),
         arms.length
           ? note(
-              `${arms.length} arms run now, in the order of the feed. A new arm shows here when the feed has it.`,
+              `${plural(arms.length, 'arm')} ${arms.length === 1 ? 'runs' : 'run'} now, in the order of the feed. A new arm shows here when the feed has it.`,
             )
           : null,
       ),

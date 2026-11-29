@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ArmFile } from '../data/contract';
 import { FIXTURE, S1, S2 } from '../data/test-fixture';
 import {
+  dayCost,
   hasScore,
   labelWords,
   meanSub,
@@ -10,6 +11,7 @@ import {
   NO_TEXT,
   noScoreLine,
   PART_LABELS,
+  pickRange,
   sumParts,
 } from './arm';
 
@@ -121,5 +123,26 @@ describe('the links and the labels', () => {
   it('write a label in plain words', () => {
     expect(labelWords('joined_sources')).toBe('joined sources');
     expect(labelWords(null)).toBe('none named');
+  });
+});
+
+describe('the cost of a day', () => {
+  const d = R.days[0] as ArmFile['days'][number];
+
+  it('sums the spread and the fees', () => {
+    expect(dayCost(d)).toBeCloseTo(1.75, 6);
+  });
+
+  it('is null when either part is missing, so a part never looks like the whole', () => {
+    expect(dayCost({ ...d, cost_fees_bp: null })).toBeNull();
+    expect(dayCost({ ...d, cost_spread_bp: null })).toBeNull();
+  });
+});
+
+describe('the range picker', () => {
+  it('puts the earlier session first, so the selects can show the range in use', () => {
+    expect(pickRange(S1, S2)).toEqual([S1, S2]);
+    expect(pickRange(S2, S1)).toEqual([S1, S2]);
+    expect(pickRange(S2, S2)).toEqual([S2, S2]);
   });
 });

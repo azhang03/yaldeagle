@@ -94,7 +94,7 @@ export function mountPagesGallery(host: HTMLElement): void {
 
   const record = createRecord(host, {
     feed,
-    figureLine: (arm) => CAST[arm] ?? null,
+    figureLine: (arm) => (Object.hasOwn(CAST, arm) ? (CAST[arm] ?? null) : null),
     onOpenChange: (open) => host.classList.toggle('gal-open', open),
   });
   // For checks from the browser's console.

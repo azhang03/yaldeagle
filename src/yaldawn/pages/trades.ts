@@ -6,9 +6,20 @@
 // trades and does not follow the other filters. The page says so.
 import type { ArmFile, LiveFile, Trade, TradesFile } from '../data/contract';
 import { DASH, fmtBp, fmtFracBp, fmtUsd } from '../data/format';
-import { labelWords } from './arm';
+import { labelWords, pickRange } from './arm';
 import { armColor, histogram } from './chart';
-import { button, feedText, foldText, h, note, num, section, sessionYear } from './dom';
+import {
+  button,
+  feedText,
+  foldText,
+  h,
+  note,
+  num,
+  reducedMotion,
+  section,
+  sessionYear,
+  term,
+} from './dom';
 import type { PageDef } from './shell';
 import { createTable, type Column } from './table';
 
@@ -22,17 +33,18 @@ export function monthLabel(month: string): string {
   return m ? `${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : month;
 }
 
-const ENDED_BY: Readonly<Record<string, string>> = {
-  planned_exit: 'the written exit',
-  late_exit: 'the written exit, after a missed sale',
-  close_action: 'a close in the decision',
-  close_line: "a close line from the arm's own rule",
-};
+/** A Map, so a feed word such as "constructor" never finds a key of a plain object. */
+const ENDED_BY: ReadonlyMap<string, string> = new Map([
+  ['planned_exit', 'the written exit'],
+  ['late_exit', 'the written exit, after a missed sale'],
+  ['close_action', 'a close in the decision'],
+  ['close_line', "a close line from the arm's own rule"],
+]);
 
 /** What ended a trade, in plain words (FEED.md section 5). Null when the ledger does not say. */
 export function endedByText(s: string | null): string | null {
   if (s === null) return null;
-  const known = ENDED_BY[s];
+  const known = ENDED_BY.get(s);
   if (known) return known;
   const ca = /^corporate_action:(.+)$/.exec(s);
   if (ca) return `a corporate action (${labelWords(ca[1] ?? '')})`;
@@ -161,7 +173,7 @@ function columns(): Column<Trade>[] {
     {
       key: 'edge',
       label: 'Edge class',
-      cell: (t) => labelWords(t.edge_class),
+      cell: (t) => (t.edge_class === null ? labelWords(null) : term(t.edge_class)),
       sort: (t) => t.edge_class,
     },
     {
@@ -203,6 +215,12 @@ function setOptions(
       return o;
     }),
   );
+}
+
+/** The options of an exit select: "Any", then each exit session of the trades, oldest first. */
+export function exitOptions(trades: readonly Trade[]): [string, string][] {
+  const sessions = [...new Set(trades.map((t) => t.exit_session))].sort();
+  return [['', 'Any'], ...sessions.map((s): [string, string] => [s, sessionYear(s)])];
 }
 
 function edgeOptions(trades: readonly Trade[]): [string, string][] {
@@ -257,14 +275,9 @@ export const tradesPage: PageDef<TradesData> = {
       },
     });
     const edgeEl = picker('Edge class', edgeOptions(all), '');
-    // The exit dates run from the first day of the oldest month to the last settled session.
-    const range = {
-      type: 'date',
-      min: `${months[months.length - 1] ?? ''}-01`,
-      max: live.last_settled_session,
-    };
-    const fromEl = h('input', { attrs: { ...range, 'aria-label': 'Exit from' } });
-    const toEl = h('input', { attrs: { ...range, 'aria-label': 'Exit to' } });
+    // The exit range: two selects of the exit sessions in the loaded months, "Any" at first.
+    const fromEl = picker('Exit from', exitOptions(all), '');
+    const toEl = picker('Exit to', exitOptions(all), '');
     const table = createTable({
       columns: columns(),
       rows: all,
@@ -277,6 +290,10 @@ export const tradesPage: PageDef<TradesData> = {
       count.textContent = countLine(inView, total, loaded);
     });
     const apply = (): void => {
+      if (fromEl.value && toEl.value) {
+        // The selects show the range in use, also after a swap.
+        [fromEl.value, toEl.value] = pickRange(fromEl.value, toEl.value);
+      }
       filter.arm = armEl.value || null;
       filter.symbol = symEl.value;
       filter.edge = edgeEl.value || null;
@@ -324,6 +341,8 @@ export const tradesPage: PageDef<TradesData> = {
                 loaded.push(m);
                 all = all.concat(file.trades);
                 setOptions(edgeEl, edgeOptions(all), edgeEl.value);
+                setOptions(fromEl, exitOptions(all), fromEl.value);
+                setOptions(toEl, exitOptions(all), toEl.value);
                 table.setRows(all);
                 renderMore();
               } else {
@@ -392,6 +411,19 @@ export const tradesPage: PageDef<TradesData> = {
 
     const field = (label: string, el: HTMLElement): HTMLElement =>
       h('label', 'yd-field', h('span', null, label), el);
+    const histSec = section(
+      'The spread of the hedged return',
+      h('div', 'yd-chart-tools', field('Arm', histEl)),
+      histHolder,
+      histNote,
+    );
+    // On a phone the chart is below many rows, so a link near the top jumps to it.
+    const jump = button(
+      'The spread of the hedged returns',
+      () =>
+        histSec.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }),
+      'yd-doclink',
+    );
 
     return h(
       'div',
@@ -399,8 +431,13 @@ export const tradesPage: PageDef<TradesData> = {
       h(
         'p',
         'yd-lead',
-        'Each row is one position that closed: its first buy, the sale that set it to zero, and what it earned. The hedged return takes out what the market, the sector, and the style of the stock earned over the same hours.',
+        'Each row is one position that closed: its first buy, the sale that set it to zero, and what it earned. The ',
+        term('hedged return'),
+        ' takes out what the market, the sector, and the style of the stock earned over the same hours. Returns are in ',
+        term('bp'),
+        '.',
       ),
+      h('p', 'yd-links', jump),
       section(
         'The trades',
         h(
@@ -418,12 +455,7 @@ export const tradesPage: PageDef<TradesData> = {
         moreBox,
         note('Tap a header to sort. Tap a thesis to read all of it. The newest month loads first.'),
       ),
-      section(
-        'The spread of the hedged return',
-        h('div', 'yd-chart-tools', field('Arm', histEl)),
-        histHolder,
-        histNote,
-      ),
+      histSec,
     );
   },
 };

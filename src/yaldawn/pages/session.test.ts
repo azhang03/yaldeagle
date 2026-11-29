@@ -1,6 +1,7 @@
 // Tests of the text builders of the session scroll. They run in Node with the made-up fixture.
 import { describe, expect, it } from 'vitest';
 import type { Candidate, DayFile, DecisionBlock, ResultBlock } from '../data/contract';
+import { fmtPrice } from '../data/format';
 import { FIXTURE, S1, S2, S3 } from '../data/test-fixture';
 import {
   actionCounts,
@@ -17,7 +18,10 @@ import {
   sessionState,
   slotGroups,
   slotHeader,
-  slotText,
+  slotTime,
+  sourceLabel,
+  candidateTimes,
+  exitWhen,
   stateText,
   summaryParts,
   timesText,
@@ -107,11 +111,16 @@ describe('the header', () => {
     expect(timesText(day2)[0]).toBe(
       'A half day: the market opens 09:30 ET and closes early, 13:00 ET.',
     );
+    expect(timesText(day2)[2]).toBe(
+      'Fills at 10:30 ET, 12:50 ET (the 15:50 slot), 12:58 ET (the 15:58 slot).',
+    );
   });
 
-  it('keeps the menu label of a slot and adds its real time on a half day', () => {
-    expect(slotText({ slot_et: '10:30', at: '2026-07-02T14:30:00Z' })).toBe('10:30 ET');
-    expect(slotText({ slot_et: '15:58', at: '2026-07-02T16:58:00Z' })).toBe('15:58 (at 12:58 ET)');
+  it('shows the real time of a slot first on a half day, and the label on a full day', () => {
+    expect(slotTime('15:58', day1.slots)).toBe('15:58 ET');
+    expect(slotTime('10:30', day2.slots)).toBe('10:30 ET');
+    expect(slotTime('15:58', day2.slots)).toBe('12:58 ET (the 15:58 slot)');
+    expect(slotTime('14:00', day2.slots)).toBe('14:00 ET');
   });
 
   it('finds the sessions before and after from live.json', () => {
@@ -177,8 +186,10 @@ describe('what happened', () => {
     const r = day2.results[0] as ResultBlock;
     const groups = slotGroups(r.fills, day2.slots);
     expect(groups.map((g) => g.slot)).toEqual(['10:30', '15:58']);
-    expect(slotHeader(groups[0]!)).toBe('10:30 ET: 0 buys, 1 sell ($301.00)');
-    expect(slotHeader(groups[1]!)).toBe('15:58 (at 12:58 ET): 1 buy ($250.00), 0 sells');
+    expect(slotHeader(groups[0]!, day2.slots)).toBe('10:30 ET: 0 buys, 1 sell ($301.00)');
+    expect(slotHeader(groups[1]!, day2.slots)).toBe(
+      '12:58 ET (the 15:58 slot): 1 buy ($250.00), 0 sells',
+    );
   });
 
   it('keeps a fill of a slot that the menu does not list', () => {
@@ -189,9 +200,9 @@ describe('what happened', () => {
 
   it('says a miss in words, with a roll', () => {
     const m = (day2.results[1] as ResultBlock).misses[0]!;
-    expect(missLine(m)).toBe('buy TRUS, at 15:58 ET');
-    expect(missLine({ ...m, intent_slot_et: '10:30' })).toBe(
-      'buy TRUS, ordered for 10:30 ET, last tried 15:58 ET',
+    expect(missLine(m, day1.slots)).toBe('buy TRUS, at 15:58 ET');
+    expect(missLine({ ...m, intent_slot_et: '10:30' }, day2.slots)).toBe(
+      'buy TRUS, ordered for 10:30 ET, last tried 12:58 ET (the 15:58 slot)',
     );
   });
 
@@ -203,5 +214,63 @@ describe('what happened', () => {
         { symbol: 'C', verdict: 'keep', reason: null },
       ]),
     ).toBe('2 keep, 1 veto');
+  });
+});
+
+describe('the entry and the exit of a candidate', () => {
+  it('reads well for each action, from the keys that the feed gives', () => {
+    const open = cand({
+      action: 'open_long',
+      entry_time_et: '15:58',
+      exit_session: S3,
+      exit_time_et: '15:58',
+    });
+    expect(candidateTimes(open, day1)).toBe('Entry 15:58 ET. Exit Mon 6 Jul, 15:58 ET.');
+    expect(candidateTimes(cand({ action: 'close', exit_time_et: '15:58' }), day1)).toBe(
+      'Closes at 15:58 ET.',
+    );
+    for (const action of ['hold', 'reject', 'watch_short', 'no_reliable_evidence'])
+      expect(candidateTimes(cand({ action }), day1)).toBeNull();
+    expect(candidateTimes(cand({ action: 'reject', exit_time_et: '15:58' }), day1)).toBeNull();
+  });
+
+  it('shows the real time on a half day, and keeps the label of an exit on another day', () => {
+    const open = cand({
+      action: 'open_long',
+      entry_time_et: '15:58',
+      exit_session: S3,
+      exit_time_et: '15:58',
+    });
+    expect(candidateTimes(open, day2)).toBe(
+      'Entry 12:58 ET (the 15:58 slot). Exit Mon 6 Jul, 15:58 ET.',
+    );
+    expect(candidateTimes(cand({ action: 'close', exit_time_et: '15:50' }), day2)).toBe(
+      'Closes at 12:50 ET (the 15:50 slot).',
+    );
+    expect(exitWhen(S2, '15:58', day2)).toBe('this session, 12:58 ET (the 15:58 slot)');
+    expect(exitWhen(null, null, day2)).toBe('–');
+  });
+});
+
+describe('the sources', () => {
+  it('names a news item with no title and says why', () => {
+    expect(
+      sourceLabel({ source_id: 'N129445805', title: null, url: null, published_at: null }),
+    ).toEqual({ text: 'News item N129445805', note: '(the title is licensed and is not shown)' });
+    expect(sourceLabel({ source_id: 'PKT', title: null, url: null, published_at: null })).toEqual({
+      text: 'PKT',
+      note: null,
+    });
+    expect(
+      sourceLabel({ source_id: 'S1', title: 'A report', url: null, published_at: null }).text,
+    ).toBe('A report');
+  });
+});
+
+describe('the prices', () => {
+  it("show the feed's digits, cut to 2 when the rest are zeros", () => {
+    expect(fmtPrice(233.42)).toBe('$233.42');
+    expect(fmtPrice(12.3456)).toBe('$12.3456');
+    expect(fmtPrice(4.8)).toBe('$4.80');
   });
 });

@@ -6,6 +6,9 @@
 // The pure functions (isSafeUrl, feedTextKind, signClass, sessionYear, MISSING_TEXT) touch no
 // DOM, so the tests run them in Node.
 import { DASH, fmtSession } from '../data/format';
+import { define, words } from './glossary';
+
+export { words };
 
 /** The words for a text that the feed does not have (rule 8). */
 export const MISSING_TEXT = 'not in the record';
@@ -27,6 +30,11 @@ export function feedTextKind(s: string | null | undefined): 'text' | 'missing' |
 export function signClass(x: number | null | undefined): '' | 'yd-pos' | 'yd-neg' {
   if (x === null || x === undefined || !Number.isFinite(x) || x === 0) return '';
   return x > 0 ? 'yd-pos' : 'yd-neg';
+}
+
+/** A count with its noun: "1 step", "2 steps". `many` is the plural when it is not noun + "s". */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 /** A session date with its year, for dates that can be in another year: "Fri 11 Dec 2026". */
@@ -134,7 +142,8 @@ export function link(url: string | null | undefined, text: string | null | undef
   const label = feedTextKind(text) === 'missing' ? (url ?? MISSING_TEXT) : (text ?? '');
   if (!isSafeUrl(url)) return feedTextKind(text) === 'missing' ? feedText(null) : feedText(label);
   const a = document.createElement('a');
-  a.className = 'yd-out';
+  // The withheld text keeps its muted look, also as the title of a link.
+  a.className = feedTextKind(text) === 'withheld' ? 'yd-out yd-muted yd-withheld' : 'yd-out';
   a.href = url;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
@@ -190,7 +199,7 @@ export function section(title: string, ...children: Child[]): HTMLElement {
  * of a group (the hedged return).
  */
 export function fact(
-  label: string,
+  label: Child,
   value: Child,
   sub?: Child,
   opts: { key?: boolean; wide?: boolean } = {},
@@ -258,6 +267,100 @@ export function textWithNums(text: string, tag: 'span' | 'p' = 'span', cls = '')
   }
   if (at < text.length) el.appendChild(document.createTextNode(text.slice(at)));
   return el;
+}
+
+// ------------------------------------------------------------------ terms
+
+let pop: { el: HTMLElement; owner: HTMLElement } | null = null;
+
+function closePop(): void {
+  if (!pop) return;
+  pop.owner.setAttribute('aria-expanded', 'false');
+  pop.el.remove();
+  pop = null;
+  document.removeEventListener('pointerdown', onOutside, true);
+  document.removeEventListener('keydown', onPopKey, true);
+  document.removeEventListener('scroll', closePop, true);
+}
+
+function onOutside(ev: PointerEvent): void {
+  const t = ev.target as Node;
+  if (pop && !pop.el.contains(t) && !pop.owner.contains(t)) closePop();
+}
+
+function onPopKey(ev: KeyboardEvent): void {
+  if (ev.key !== 'Escape' || !pop) return;
+  // Esc closes the definition first, not the document.
+  ev.preventDefault();
+  ev.stopPropagation();
+  const owner = pop.owner;
+  closePop();
+  owner.focus({ preventScroll: true });
+}
+
+function openPop(owner: HTMLElement, text: string): void {
+  closePop();
+  const frame = owner.closest<HTMLElement>('.yd-doc') ?? document.body;
+  const id = `yd-pop-${Math.random().toString(36).slice(2, 8)}`;
+  const el = h('div', { class: 'yd-pop', attrs: { role: 'tooltip', id } }, text);
+  frame.appendChild(el);
+  owner.setAttribute('aria-expanded', 'true');
+  owner.setAttribute('aria-describedby', id);
+  // Under the term, inside the frame.
+  const f = frame.getBoundingClientRect();
+  const o = owner.getBoundingClientRect();
+  const w = el.offsetWidth;
+  const ht = el.offsetHeight;
+  const left = Math.max(8, Math.min(o.left - f.left, f.width - w - 8));
+  const below = o.bottom - f.top + 6;
+  const top = below + ht > f.height - 8 ? Math.max(8, o.top - f.top - ht - 6) : below;
+  el.style.left = `${Math.round(left)}px`;
+  el.style.top = `${Math.round(top)}px`;
+  pop = { el, owner };
+  document.addEventListener('pointerdown', onOutside, true);
+  document.addEventListener('keydown', onPopKey, true);
+  document.addEventListener('scroll', closePop, true);
+}
+
+/**
+ * A term of the record with a dotted underline. A tap or the focus shows its short plain
+ * definition from glossary.ts in a small popover; one popover shows at a time, and Esc or a tap
+ * elsewhere closes it. `key` is a glossary key or a code word of the feed (`news_label`); `text`
+ * is the word on the page (default: the key in words). A key with no definition gives the plain
+ * word. Do not put a term inside another button (a sort header).
+ */
+export function term(key: string, text?: string): HTMLElement {
+  const label = text ?? words(key);
+  const def = define(key);
+  if (!def) return h('span', null, label);
+  // A press focuses the button before its click: the click alone toggles then.
+  let pressing = false;
+  const b = h(
+    'button',
+    {
+      class: 'yd-term',
+      attrs: { type: 'button', 'aria-expanded': 'false' },
+      on: {
+        pointerdown: () => {
+          pressing = true;
+        },
+        click: (ev) => {
+          ev.stopPropagation();
+          pressing = false;
+          if (pop?.owner === b) closePop();
+          else openPop(b, def);
+        },
+        focus: () => {
+          if (!pressing && pop?.owner !== b) openPop(b, def);
+        },
+        blur: () => {
+          if (pop?.owner === b) closePop();
+        },
+      },
+    },
+    label,
+  );
+  return b;
 }
 
 /** Resolves on the next animation frame (at once where there are no frames). */

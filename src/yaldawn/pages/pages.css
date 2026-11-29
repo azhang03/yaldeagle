@@ -101,7 +101,7 @@
   outline: none;
   overflow-wrap: anywhere;
 }
-#yaldawn .yd-close,
+#yaldawn .yd-record .yd-close,
 #yaldawn .yd-back {
   display: inline-flex;
   flex: none;
@@ -122,7 +122,7 @@
     transform 0.1s ease,
     box-shadow 0.15s ease;
 }
-#yaldawn .yd-close {
+#yaldawn .yd-record .yd-close {
   padding: 0;
   font-size: 22px;
   line-height: 1;
@@ -132,12 +132,12 @@
   line-height: 1;
   margin-top: -2px;
 }
-#yaldawn .yd-close:hover,
+#yaldawn .yd-record .yd-close:hover,
 #yaldawn .yd-back:hover {
   background: #fff3d6;
   box-shadow: 0 2px 6px rgba(80, 50, 30, 0.15);
 }
-#yaldawn .yd-close:active,
+#yaldawn .yd-record .yd-close:active,
 #yaldawn .yd-back:active {
   transform: scale(0.94);
 }
@@ -169,7 +169,8 @@
 /* The scroll: papyrus between two wooden rollers. The lower roller travels when it unrolls. */
 #yaldawn .yd-scroll {
   top: 8px;
-  right: 18px;
+  /* The rollers run 18 px past the sheet on each side (the knobs too): keep them in view. */
+  right: 32px;
   bottom: 8px;
   width: min(700px, calc(100vw - 360px));
   color: var(--yd-papyrus-ink);
@@ -192,7 +193,6 @@
     ),
     linear-gradient(#f6e6c0, #efdcb0);
   box-shadow: 0 16px 44px rgba(40, 20, 30, 0.32);
-  clip-path: inset(0 0 0 0);
 }
 #yaldawn .yd-scroll .yd-doc-head {
   padding-top: 24px;
@@ -429,7 +429,7 @@
   color: #8c2f1c;
   font-weight: 600;
 }
-#yaldawn .yd-stale-icon {
+#yaldawn .yd-record .yd-stale-icon {
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -621,7 +621,7 @@
   #yaldawn .yd-record input {
     min-height: 42px;
   }
-  #yaldawn .yd-close,
+  #yaldawn .yd-record .yd-close,
   #yaldawn .yd-back {
     min-width: 42px;
     height: 42px;
@@ -990,7 +990,7 @@
 }
 
 /* The overview: the status line and the decisions. */
-#yaldawn .yd-status-line {
+#yaldawn .yd-record .yd-status-line {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 18px;
@@ -1008,10 +1008,10 @@
 #yaldawn .yd-decision b {
   white-space: nowrap;
 }
-#yaldawn .yd-read-lines {
+#yaldawn .yd-record .yd-read-lines {
   margin: 0;
 }
-#yaldawn .yd-read-lines .yd-doclink {
+#yaldawn .yd-record .yd-read-lines .yd-doclink {
   margin-left: 4px;
 }
 #yaldawn .yd-chart-block {
@@ -1137,7 +1137,7 @@
   padding: 0;
   list-style: none;
 }
-#yaldawn .yd-read {
+#yaldawn .yd-record .yd-read {
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1147,7 +1147,7 @@
   background: rgba(255, 255, 255, 0.75);
   font-size: 12px;
 }
-#yaldawn .yd-read.yd-next {
+#yaldawn .yd-record .yd-read.yd-next {
   border-color: var(--yd-gold);
   background: #fff8e6;
 }
@@ -1215,17 +1215,29 @@
   font-size: 18px;
   font-weight: 700;
 }
-#yaldawn .yd-gauge {
-  height: 6px;
-  margin: 5px 0;
-  overflow: hidden;
-  border-radius: 3px;
-  background: #efe8da;
+/* A neutral scale from 0% to 100% with one mark at the share. */
+#yaldawn .yd-scale {
+  position: relative;
+  height: 14px;
+  margin: 6px 6px 4px;
+  border-bottom: 1px solid #cbbda4;
 }
-#yaldawn .yd-gauge-fill {
-  width: 100%;
-  height: 100%;
-  transform-origin: left;
+#yaldawn .yd-scale-tick {
+  position: absolute;
+  bottom: -1px;
+  width: 1px;
+  height: 6px;
+  background: #cbbda4;
+}
+#yaldawn .yd-scale-mark {
+  position: absolute;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border: 2px solid var(--yd-ink);
+  border-radius: 50%;
+  background: #fffdf8;
 }
 #yaldawn .yd-rand-line {
   margin: 0;
@@ -1454,7 +1466,7 @@
   font-size: 12px;
   white-space: normal;
 }
-#yaldawn .yd-tag {
+#yaldawn .yd-record .yd-tag {
   display: inline-block;
   padding: 0 7px;
   border-radius: 9px;
@@ -1464,18 +1476,18 @@
   font-weight: 600;
   line-height: 18px;
 }
-#yaldawn .yd-tag-open_long,
+#yaldawn .yd-record .yd-tag-open_long,
 #yaldawn .yd-crit-keep .yd-tag {
   background: #dcebd9;
   color: #2f5f3b;
 }
-#yaldawn .yd-tag-close,
-#yaldawn .yd-tag-reject,
+#yaldawn .yd-record .yd-tag-close,
+#yaldawn .yd-record .yd-tag-reject,
 #yaldawn .yd-crit-veto .yd-tag {
   background: #f3dcd3;
   color: #8a3522;
 }
-#yaldawn .yd-tag-hold {
+#yaldawn .yd-record .yd-tag-hold {
   background: #dde6f0;
   color: #2f4f73;
 }
@@ -1555,6 +1567,34 @@
   #yaldawn .yd-cands {
     grid-template-columns: 1fr;
   }
+}
+
+/* A term inside a candidate's label keeps the look of the label. */
+#yaldawn .yd-record .yd-tag .yd-term,
+#yaldawn .yd-cand-edge .yd-term {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* The session's failed or skipped steps: the run's own log lines, in a block that wraps. */
+#yaldawn .yd-ses-log {
+  margin: 4px 0;
+  padding: 8px 10px 8px 26px;
+  border: 1px solid rgba(120, 80, 30, 0.2);
+  border-radius: 4px;
+  background: rgba(255, 252, 242, 0.7);
+  font:
+    11.5px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#yaldawn .yd-ses-log li + li {
+  margin-top: 4px;
 }
 
 /* ------------------------------------------------------------------ page F, the weekly review */
@@ -1671,4 +1711,158 @@
   #yaldawn .yd-fold summary {
     max-width: 240px;
   }
+}
+
+/* ------------------------------------------------------------------ terms and their definitions */
+
+#yaldawn .yd-term {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: rgba(47, 39, 48, 0.55);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+  -webkit-appearance: none;
+  appearance: none;
+}
+#yaldawn .yd-term:hover,
+#yaldawn .yd-term[aria-expanded='true'] {
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  /* A larger hit area with the same look. */
+  #yaldawn .yd-term {
+    padding: 9px 0;
+    margin: -9px 0;
+  }
+}
+#yaldawn .yd-pop {
+  position: absolute;
+  z-index: 20;
+  width: max-content;
+  max-width: min(300px, calc(100% - 16px));
+  padding: 8px 10px;
+  border: 1px solid #d8c9a8;
+  border-radius: 6px;
+  background: #fffdf8;
+  box-shadow: 0 6px 18px rgba(60, 40, 30, 0.22);
+  color: var(--yd-ink);
+  font: 13px/1.45 var(--yd-sans);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  pointer-events: none;
+}
+
+/* The button of a row in a table with an action. It keeps the look of the cell. */
+#yaldawn .yd-rowbtn {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+@media (pointer: coarse) {
+  #yaldawn .yd-rowbtn {
+    min-height: 36px;
+  }
+}
+
+/* ------------------------------------------------------------------ touch and the phone */
+
+/* Each control is at least 36 px tall for a finger. Where the look must stay small, padding
+   grows the hit area and a negative margin keeps the layout. */
+@media (pointer: coarse), (max-width: 699px) {
+  #yaldawn .yd-btn,
+  #yaldawn .yd-switch-btn,
+  #yaldawn .yd-legend-item,
+  #yaldawn .yd-record select,
+  #yaldawn .yd-record input {
+    min-height: 38px;
+  }
+  #yaldawn .yd-record .yd-close,
+  #yaldawn .yd-back {
+    min-width: 40px;
+    height: 40px;
+  }
+  #yaldawn .yd-sort {
+    min-height: 36px;
+    margin: -10px 0;
+    padding: 10px 0;
+  }
+  #yaldawn .yd-doclink {
+    display: inline-block;
+    min-height: 36px;
+    margin: -9px 0;
+    padding: 9px 0;
+  }
+  #yaldawn .yd-links .yd-doclink {
+    margin: 0;
+  }
+  #yaldawn .yd-record summary {
+    min-height: 36px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  #yaldawn .yd-rowbtn {
+    min-height: 36px;
+  }
+  #yaldawn .yd-term {
+    padding: 10px 0;
+    margin: -10px 0;
+  }
+}
+
+/* No label under 12 px on a phone. */
+@media (max-width: 699px) {
+  #yaldawn .yd-fact-label,
+  #yaldawn .yd-fact-sub,
+  #yaldawn .yd-table th,
+  #yaldawn .yd-chart-unit,
+  #yaldawn .yd-chart .yd-zero-label,
+  #yaldawn .yd-readout-extra,
+  #yaldawn .yd-track-stop span,
+  #yaldawn .yd-track-r span,
+  #yaldawn .yd-verdict,
+  #yaldawn .yd-record .yd-tag,
+  #yaldawn .yd-readout,
+  #yaldawn .yd-note,
+  #yaldawn .yd-more-count {
+    font-size: 12px;
+  }
+  #yaldawn .yd-chart-svg text,
+  #yaldawn .yd-chart .yd-parts-group,
+  #yaldawn .yd-ses-h {
+    font-size: 12px;
+  }
+}
+
+/* A select with its own arrow, so that WebKit takes its height. */
+#yaldawn .yd-record select {
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236d6370' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-position: right 9px center;
+  background-repeat: no-repeat;
+  -webkit-appearance: none;
+  appearance: none;
 }

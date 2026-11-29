@@ -2,7 +2,15 @@
 // fixture.
 import { describe, expect, it } from 'vitest';
 import { FIXTURE, S1, S2 } from '../data/test-fixture';
-import { ALL_TRADES, countLine, endedByText, monthLabel, NO_EDGE, tradeMatches } from './trades';
+import {
+  ALL_TRADES,
+  countLine,
+  endedByText,
+  exitOptions,
+  monthLabel,
+  NO_EDGE,
+  tradeMatches,
+} from './trades';
 
 const trades = FIXTURE.trades.trades;
 const pick = (f: Partial<typeof ALL_TRADES>): string[] =>
@@ -15,6 +23,12 @@ describe('what ended a trade', () => {
     expect(endedByText('close_action')).toBe('a close in the decision');
     expect(endedByText('close_line')).toBe("a close line from the arm's own rule");
     expect(endedByText('corporate_action:cash_merger')).toBe('a corporate action (cash merger)');
+  });
+
+  it('never finds a key of a plain object for an unknown word', () => {
+    expect(endedByText('constructor')).toBe('constructor');
+    expect(endedByText('toString')).toBe('toString');
+    expect(endedByText('__proto__')).toBe('  proto  ');
   });
 
   it('is null when the ledger does not say', () => {
@@ -58,5 +72,12 @@ describe('the count and the months', () => {
   it('writes a month in words', () => {
     expect(monthLabel('2026-11')).toBe('Nov 2026');
     expect(monthLabel('2027-01')).toBe('Jan 2027');
+  });
+});
+
+describe('the exit range', () => {
+  it('offers "Any" and each exit session once, oldest first', () => {
+    expect(exitOptions(trades).map(([v]) => v)).toEqual(['', S2]);
+    expect(exitOptions(trades)[0]).toEqual(['', 'Any']);
   });
 });

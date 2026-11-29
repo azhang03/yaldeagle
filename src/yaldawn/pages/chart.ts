@@ -28,8 +28,7 @@ export const ARM_COLORS: Readonly<Record<string, string>> = {
 
 /** The colour of an arm. An unknown arm gets a steady colour from a hash of its name. */
 export function armColor(arm: string): string {
-  const known = ARM_COLORS[arm];
-  if (known) return known;
+  if (Object.hasOwn(ARM_COLORS, arm)) return ARM_COLORS[arm] ?? '#888';
   let hash = 2166136261;
   for (let i = 0; i < arm.length; i++) {
     hash ^= arm.charCodeAt(i);
@@ -171,7 +170,8 @@ function createPlot(spec: PlotSpec, extra: Child[] = []): Plot {
   let index: number | null = null;
   let pinned = false;
 
-  const show = (i: number | null): void => {
+  const show = (i: number | null, force = false): void => {
+    if (i === index && !force) return;
     index = i;
     clear(hover);
     clear(readout);
@@ -205,12 +205,19 @@ function createPlot(spec: PlotSpec, extra: Child[] = []): Plot {
     root.setAttribute('viewBox', `0 0 ${w} ${height}`);
     drawn = spec.draw(root, w, height);
     root.appendChild(hover);
-    show(index);
+    left = null;
+    show(index, true);
   };
 
+  // The left edge of the plot on the screen, read once and kept until a scroll or a draw.
+  let left: number | null = null;
+  const forget = (): void => {
+    left = null;
+  };
   const nearest = (clientX: number): number | null => {
     if (!drawn.xs.length) return null;
-    const x = clientX - root.getBoundingClientRect().left;
+    left ??= root.getBoundingClientRect().left;
+    const x = clientX - left;
     let best = 0;
     let bestD = Infinity;
     for (const [i, xi] of drawn.xs.entries()) {
@@ -235,13 +242,19 @@ function createPlot(spec: PlotSpec, extra: Child[] = []): Plot {
     if (ev.pointerType === 'mouse' || pinned) show(nearest(ev.clientX));
   });
   root.addEventListener('pointerdown', (ev) => {
+    forget();
     show(nearest(ev.clientX));
     if (ev.pointerType !== 'mouse') {
       pinned = true;
       document.addEventListener('pointerdown', outside, true);
     }
   });
+  root.addEventListener('pointerenter', () => {
+    forget();
+    document.addEventListener('scroll', forget, { capture: true, passive: true });
+  });
   root.addEventListener('pointerleave', (ev) => {
+    document.removeEventListener('scroll', forget, true);
     if (ev.pointerType === 'mouse' && !pinned) show(null);
   });
   plot.addEventListener('keydown', (ev) => {
@@ -367,7 +380,7 @@ interface Box {
 /** The left margin that the widest tick label needs. */
 function leftMargin(axis: { ticks: number[]; step: number }, prefix = ''): number {
   const widest = Math.max(...axis.ticks.map((t) => tickText(t, axis.step, prefix).length));
-  return Math.max(30, Math.round(widest * 6.6 + 12));
+  return Math.max(30, Math.round(widest * 7.2 + 12));
 }
 
 const chartHeight = (w: number): number => (w < 480 ? 200 : 240);
@@ -863,6 +876,19 @@ export function partsChart(
     for (const g of root.querySelectorAll('.yd-parts-row')) g.classList.remove('yd-on');
   });
   plot.el.insertBefore(h('div', 'yd-chart-unit', data.unit), plot.el.firstChild);
+  // The text of the chart for a screen reader: one item for each row, in the same order.
+  let group = '';
+  plot.el.appendChild(
+    h(
+      'ul',
+      'yd-sr',
+      ...rows.map((r) => {
+        if (r.group) group = r.group;
+        const v = r.value === null ? DASH : data.fmt(r.value);
+        return h('li', null, `${group ? `${group}: ` : ''}${r.label}: ${v}`);
+      }),
+    ),
+  );
   return plot.el;
 }
 
