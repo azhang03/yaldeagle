@@ -11,10 +11,11 @@ body {
   overflow: hidden;
 }
 
-/* The two views: Nick's room and the YALDAQ firm. Each fills the screen. A hidden view gets no
-   input. */
+/* The three views: Nick's room, the YALDAQ firm, and the YALDAWN sky. Each fills the screen. A
+   hidden view gets no input. */
 #nick,
-#yaldaq {
+#yaldaq,
+#yaldawn {
   position: fixed;
   inset: 0;
 }
@@ -23,7 +24,8 @@ body {
   z-index: 1;
 }
 
-#yaldaq {
+#yaldaq,
+#yaldawn {
   z-index: 2;
 }
 

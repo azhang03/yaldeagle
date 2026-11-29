@@ -1,4 +1,4 @@
-/* The view toggle at the top of the page, and the slab of the elevator lift. */
+/* The view toggle at the top of the page, the slab of the elevator lift, and the cloud layer. */
 
 #view-toggle {
   position: fixed;
@@ -7,7 +7,8 @@
   z-index: 40;
   display: flex;
   box-sizing: border-box;
-  width: 200px;
+  width: 270px;
+  max-width: calc(100vw - 20px);
   height: 40px;
   padding: 4px;
   border-radius: 20px;
@@ -42,12 +43,13 @@
   outline-offset: 2px;
 }
 
-#view-toggle button[data-view='nick'][aria-pressed='true'] {
-  color: #2a2208;
-}
-
+#view-toggle button[data-view='yaldawn'][aria-pressed='true'],
 #view-toggle button[data-view='yaldaq'][aria-pressed='true'] {
   color: #ffffff;
+}
+
+#view-toggle button[data-view='nick'][aria-pressed='true'] {
+  color: #2a2208;
 }
 
 /* The knob sits under the button of the shown view. */
@@ -55,18 +57,39 @@
   position: absolute;
   top: 4px;
   left: 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 8px) / 3);
   height: 32px;
   border-radius: 16px;
-  background: #e0a010;
+  background-color: #e0a010;
+  transform: translateX(100%);
   transition:
     transform 0.35s ease,
     background-color 0.35s ease;
 }
 
+/* The dawn colour of the sky. The gradient lies over the colour, so it fades in and out. */
+#view-toggle .knob::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #f08a5d, #e86a7a);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  content: '';
+}
+
+#view-toggle:has(button[data-view='yaldawn'][aria-pressed='true']) .knob {
+  background-color: #ec7a6b;
+  transform: none;
+}
+
+#view-toggle:has(button[data-view='yaldawn'][aria-pressed='true']) .knob::before {
+  opacity: 1;
+}
+
 #view-toggle:has(button[data-view='yaldaq'][aria-pressed='true']) .knob {
-  background: #121a33;
-  transform: translateX(100%);
+  background-color: #121a33;
+  transform: translateX(200%);
 }
 
 /* The firm's code loads. */
@@ -113,10 +136,150 @@ body.visiting-view #view-toggle {
   display: none;
 }
 
+/* The cloud layer between the sky and Nick's room during the lift. switch.ts sets its height, its
+   place, the place of the mid and the front depth in it, the reach of their edges (--e0 for the
+   mid depth, --e1 for the front depth), and the size of the blocks. Its upper part has the cream
+   and the warm peach light of the sky. Its lower part is white, as Nick's room is. */
+#lift-clouds {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 35;
+  width: 100%;
+  /* The top band has the colour of the foot of the upper rows of clouds, as deep as they reach. */
+  background: linear-gradient(#ffe2cc calc(3 * var(--e1)), #fff4ea 56%, #fbfcfe 72%, #fff);
+  pointer-events: none;
+}
+
+#lift-clouds[hidden] {
+  display: none;
+}
+
+#lift-clouds .lc-depth {
+  position: absolute;
+  inset: 0;
+}
+
+#lift-clouds .lc-mid,
+#lift-clouds .lc-front {
+  will-change: transform;
+}
+
+#lift-clouds svg {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
+#lift-clouds .lc-body {
+  top: 0;
+  height: 100%;
+  overflow: visible;
+}
+
+/* A row of clouds along an edge: as far into the core as past it. */
+#lift-clouds .lc-edge {
+  height: calc(2 * var(--e));
+}
+
+#lift-clouds .lc-top {
+  bottom: calc(100% - var(--e));
+}
+
+#lift-clouds .lc-bottom {
+  top: calc(100% - var(--e));
+}
+
+#lift-clouds .lc-mid {
+  --e: var(--e0);
+}
+
+#lift-clouds .lc-front {
+  --e: var(--e1);
+}
+
+/* The loose clouds inside the layer. --warm (1 high in the layer, 0 low) gives them the peach
+   light of the sky or the cool shade of Nick's white room. */
+#lift-clouds .lc-body .lc-fill {
+  fill: #fffdf9;
+}
+
+#lift-clouds .lc-body .lc-lit {
+  fill: color-mix(in srgb, #ffc49a calc(var(--warm) * 100%), #f2f5f9);
+}
+
+#lift-clouds .lc-body .lc-side {
+  fill: color-mix(in srgb, #f9e0cc calc(var(--warm) * 100%), #eef2f7);
+}
+
+#lift-clouds .lc-body .lc-shade {
+  fill: color-mix(in srgb, #f1d6c2 calc(var(--warm) * 100%), #e2e8f0);
+}
+
+#lift-clouds .lc-far .lc-body {
+  opacity: 0.7;
+}
+
+#lift-clouds .lc-mid .lc-body {
+  opacity: 0.85;
+}
+
+/* The upper edge: bright tips, lit peach from above by the low sun. The front depth is brighter. */
+#lift-clouds .lc-mid .lc-crest {
+  stop-color: #fff6ee;
+}
+
+#lift-clouds .lc-front .lc-crest {
+  stop-color: #fffcf8;
+}
+
+#lift-clouds .lc-mid .lc-top .lc-lit {
+  fill: #ffc099;
+}
+
+#lift-clouds .lc-mid .lc-top .lc-side {
+  fill: #f8d9c2;
+}
+
+#lift-clouds .lc-front .lc-top .lc-lit {
+  fill: #ffcca6;
+}
+
+#lift-clouds .lc-front .lc-top .lc-side {
+  fill: #fbe5d3;
+}
+
+/* The lower edge: white, cooler to the tips, with a cool shade on the lower faces. */
+#lift-clouds .lc-mid .lc-tip {
+  stop-color: #f1f4f9;
+}
+
+#lift-clouds .lc-front .lc-tip {
+  stop-color: #eaeff6;
+}
+
+#lift-clouds .lc-mid .lc-bottom .lc-shade {
+  fill: #e9eef5;
+}
+
+#lift-clouds .lc-mid .lc-bottom .lc-side {
+  fill: #f2f5f9;
+}
+
+#lift-clouds .lc-front .lc-bottom .lc-shade {
+  fill: #dde4ee;
+}
+
+#lift-clouds .lc-front .lc-bottom .lc-side {
+  fill: #ebf0f6;
+}
+
 /* No taps during the lift. Some parts of the views set pointer-events themselves. */
 body.lifting #nick,
 body.lifting #yaldaq,
+body.lifting #yaldawn,
 body.lifting #nick *,
-body.lifting #yaldaq * {
+body.lifting #yaldaq *,
+body.lifting #yaldawn * {
   pointer-events: none !important;
 }
