@@ -40,14 +40,18 @@ export const SEALED_KEYS = [
 const KALSHI = new Set<string>(KALSHI_KEYS);
 const SEALED = new Set<string>(SEALED_KEYS);
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+/** True for an object from a JSON object literal (not an array, not a class instance). */
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const proto: unknown = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
 }
 
 /** Visits every object key at any depth. The visitor returns a rule to stop the walk. */
-function findKey(v: unknown, visit: (key: string, value: unknown) => string | null): string | null {
+export function findKey(
+  v: unknown,
+  visit: (key: string, value: unknown) => string | null,
+): string | null {
   if (Array.isArray(v)) {
     for (const item of v) {
       const found = findKey(item, visit);
@@ -69,6 +73,9 @@ const fail = (rule: string): CheckResult => ({ ok: false, rule });
 export function checkUpload(path: string, data: unknown, nowMs: number): CheckResult {
   if (!FEED_PATH.test(path)) return fail('path');
   if (!isPlainObject(data) || data.schema !== 2) return fail('schema');
+  // The upload token also writes YALDAWN's files. A file with a top-level track key belongs
+  // to that track, so it must not land on a YALDAQ path.
+  if (Object.hasOwn(data, 'track')) return fail('track');
 
   const kalshi = findKey(data, (key) => (KALSHI.has(key) ? `kalshi-key:${key}` : null));
   if (kalshi) return fail(kalshi);

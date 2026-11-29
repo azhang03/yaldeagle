@@ -25,6 +25,24 @@ describe('checkUpload', () => {
     expect(checkUpload('live.json', live, NOW)).toEqual({ ok: false, rule: 'schema' });
   });
 
+  it('refuses a file with a top-level track key', () => {
+    const live = { ...copy(FIXTURE.live), track: 'yaldawn' };
+    expect(checkUpload('live.json', live, NOW)).toEqual({ ok: false, rule: 'track' });
+    const day = { ...copy(FIXTURE.days[0]!), track: 'yaldaq' };
+    expect(checkUpload('days/2026-11-01.json', day, NOW)).toEqual({ ok: false, rule: 'track' });
+  });
+
+  it('accepts a track key below the top level', () => {
+    const live = copy(FIXTURE.live);
+    Object.assign(live.events[0]!, { track: 'yaldawn' });
+    expect(checkUpload('live.json', live, NOW)).toEqual({ ok: true });
+  });
+
+  it('checks the schema before the track key', () => {
+    const live = { ...copy(FIXTURE.live), schema: 1, track: 'yaldawn' };
+    expect(checkUpload('live.json', live, NOW)).toEqual({ ok: false, rule: 'schema' });
+  });
+
   it('refuses a Kalshi key inside a reveal market', () => {
     const reveal = copy(FIXTURE.reveals[0]!);
     Object.assign(reveal.markets[0]!, { ticker: 'X' });
