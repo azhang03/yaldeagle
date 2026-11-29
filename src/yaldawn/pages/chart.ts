@@ -277,14 +277,32 @@ function createPlot(spec: PlotSpec, extra: Child[] = []): Plot {
   });
 
   if (typeof ResizeObserver === 'function') {
+    // The redraw waits for the next frame (one at most), so the observer never changes layout
+    // inside its own callback. The observer stops when the chart leaves the document.
     let last = -1;
-    new ResizeObserver(() => {
-      const w = Math.floor(plot.clientWidth);
-      if (w !== last) {
+    let pending = 0;
+    // A chart is built before it goes into the page: it stops only after it was in it.
+    let attached = false;
+    const ro = new ResizeObserver(() => {
+      if (!plot.isConnected) {
+        if (attached) {
+          ro.disconnect();
+          cancelAnimationFrame(pending);
+        }
+        return;
+      }
+      attached = true;
+      if (pending) return;
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        if (!plot.isConnected) return;
+        const w = Math.floor(plot.clientWidth);
+        if (w === last) return;
         last = w;
         draw();
-      }
-    }).observe(plot);
+      });
+    });
+    ro.observe(plot);
   }
   return { el, redraw: draw };
 }

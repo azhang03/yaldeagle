@@ -58,7 +58,7 @@
   }
 
   /* The stone look: marble with soft veins and a gold meander strip at the top. */
-  .yd-stone {
+  .yd-hud .yd-stone {
     background:
       var(--yd-meander) top left / 24px 12px repeat-x,
       linear-gradient(115deg, transparent 40%, var(--yd-vein) 42%, transparent 46%),
@@ -71,48 +71,66 @@
       inset 0 -3px 0 #ebe2d1;
   }
 
-  /* The title card. */
-  .yd-title {
+  /* The title card: compact, so the scene keeps the screen. A grid puts the subtitle beside the
+     title. Its box is a blocker for the tags and a bound of the home view. */
+  .yd-hud .yd-title {
     position: absolute;
     top: max(14px, env(safe-area-inset-top));
     left: 14px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: baseline;
+    column-gap: 10px;
     width: 300px;
-    padding: 20px 16px 12px;
+    padding: 15px 12px 8px;
     pointer-events: auto;
     touch-action: none;
     transition:
       opacity 0.3s ease,
       transform 0.3s ease;
 
+    > * {
+      grid-column: 1 / -1;
+    }
+
     h1 {
+      grid-column: 1;
       margin: 0;
-      font: 700 26px/1 var(--yd-serif);
-      letter-spacing: 0.16em;
+      font: 700 21px/1 var(--yd-serif);
+      letter-spacing: 0.14em;
       color: #a8532c;
     }
   }
 
-  .yd-sub {
-    margin: 4px 0 8px;
-    font: italic 15px var(--yd-serif);
+  .yd-hud .yd-sub {
+    grid-column: 2 / -1;
+    margin: 0;
+    font: italic 13px var(--yd-serif);
     color: var(--yd-soft);
   }
 
-  .yd-intro {
-    margin: 0;
-    font-size: 13px;
+  .yd-hud .yd-intro {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.35;
   }
 
-  .yd-short {
-    display: none;
+  .yd-hud .yd-asof {
+    margin: 5px 0 0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #ece6f4;
+    color: #4d3d6b;
+    font-size: 11.5px;
+    font-weight: 600;
   }
 
   /* The read card: a button in the title card that opens the read. */
   .yd-hud .yd-read {
     display: block;
     width: 100%;
-    margin: 8px 0 0;
-    padding: 7px 8px 7px;
+    margin: 4px 0 0;
+    padding: 4px 6px;
     border: 0;
     border-top: 1px solid #ebe2d1;
     border-radius: 0 0 4px 4px;
@@ -137,55 +155,35 @@
     }
   }
 
-  .yd-hud .yd-read-kicker {
-    display: block;
-    margin-bottom: 2px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--yd-blue);
-
-    &::after {
-      content: ' \203A';
-    }
-  }
-
-  .yd-hud .yd-read-note .yd-read-kicker {
-    display: none;
-  }
-
   .yd-hud .yd-read-line {
     display: block;
-    font: 13px/1.4 var(--yd-sans);
+    font: 12px/1.35 var(--yd-sans);
     font-variant-numeric: tabular-nums;
+  }
+
+  .yd-hud .yd-read-line + .yd-read-line {
+    margin-top: 2px;
   }
 
   .yd-hud .yd-read-note .yd-read-line {
     font: italic 14px var(--yd-serif);
   }
 
-  .yd-hud .yd-read-short {
-    display: none;
-  }
-
-  /* The status line under the read card. */
+  /* The status line: one muted line with the feed's time. */
   .yd-hud .yd-status,
   .yd-hud .yd-menu-status {
     color: var(--yd-soft);
-    font-size: 12px;
-    line-height: 1.4;
+    font-size: 11px;
+    line-height: 1.35;
     font-variant-numeric: tabular-nums;
   }
 
   .yd-hud .yd-status {
-    margin-top: 6px;
-    padding: 6px 8px 0;
-    border-top: 1px solid #ebe2d1;
+    padding: 3px 6px 0;
   }
 
   .yd-hud .yd-status-line {
-    margin: 0 0 2px;
+    margin: 0;
   }
 
   .yd-hud .yd-status-stale {
@@ -193,7 +191,7 @@
     gap: 6px;
     align-items: flex-start;
     margin: 4px 0 0;
-    padding: 4px 6px;
+    padding: 3px 6px;
     border-radius: 4px;
     background: #fbe9dc;
     color: #8a3a20;
@@ -204,24 +202,32 @@
     flex: none;
     display: inline-grid;
     place-items: center;
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     border-radius: 50%;
     background: #b4452f;
     color: #fff;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
   }
 
+  /* The legend of the glow. */
+  .yd-hud .yd-legend {
+    margin: 4px 0 0;
+    padding: 0 6px;
+    color: var(--yd-soft);
+    font: italic 11.5px/1.35 var(--yd-serif);
+  }
+
   /* The menu "The record": a button under the cards and the list it opens. */
-  .yd-menu-btn {
+  .yd-hud .yd-menu-btn {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
     width: 100%;
-    min-height: 36px;
-    margin-top: 9px;
+    min-height: 30px;
+    margin-top: 6px;
     padding: 6px 12px;
     border: 1px solid #dcc9a0;
     border-radius: 18px;
@@ -244,7 +250,7 @@
     }
   }
 
-  .yd-menu-icon {
+  .yd-hud .yd-menu-icon {
     width: 14px;
     height: 10px;
     border-top: 2px solid currentColor;
@@ -252,7 +258,7 @@
     background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
   }
 
-  .yd-menu {
+  .yd-hud .yd-menu {
     position: absolute;
     top: var(--yd-menu-top, 240px);
     left: 14px;
@@ -263,6 +269,8 @@
     overflow: hidden;
     padding: 16px 0 6px;
     pointer-events: auto;
+    /* A pinch on a panel must not zoom the page; the list inside still scrolls (pan-y). */
+    touch-action: none;
 
     &.yd-open {
       display: flex;
@@ -270,7 +278,7 @@
   }
 
   /* The list scrolls inside the stone frame. */
-  .yd-menu-body {
+  .yd-hud .yd-menu-body {
     min-height: 0;
     overflow-y: auto;
     padding: 0 10px 4px;
@@ -282,7 +290,7 @@
     display: none;
   }
 
-  .yd-menu-group {
+  .yd-hud .yd-menu-group {
     padding: 4px 0 6px;
 
     & + & {
@@ -299,8 +307,8 @@
     }
   }
 
-  .yd-menu-item,
-  .yd-menu-more {
+  .yd-hud .yd-menu-item,
+  .yd-hud .yd-menu-more {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -331,13 +339,13 @@
     }
   }
 
-  .yd-menu-more {
+  .yd-hud .yd-menu-more {
     color: var(--yd-blue);
     font-weight: 600;
   }
 
   /* The hint. */
-  .yd-hint {
+  .yd-hud .yd-hint {
     position: absolute;
     right: 14px;
     bottom: max(12px, env(safe-area-inset-bottom));
@@ -350,12 +358,12 @@
     transition: opacity 0.3s ease;
   }
 
-  .yd-visiting .yd-hint {
+  .yd-hud.yd-visiting .yd-hint {
     opacity: 0;
   }
 
   /* The card of a visit. It eases in from the side and settles. */
-  .yd-card {
+  .yd-hud .yd-card {
     position: absolute;
     top: var(--yd-top);
     right: 14px;
@@ -407,7 +415,7 @@
     }
   }
 
-  .yd-kicker {
+  .yd-hud .yd-kicker {
     margin: 4px 30px 0;
     font-size: 12px;
     font-weight: 700;
@@ -416,7 +424,7 @@
     color: var(--yd-soft);
   }
 
-  .yd-name {
+  .yd-hud .yd-name {
     margin: 4px 30px 8px;
     font: 700 24px/1.15 var(--yd-serif);
     letter-spacing: 0.08em;
@@ -424,7 +432,7 @@
     color: #7a3f5f;
   }
 
-  .yd-line {
+  .yd-hud .yd-line {
     margin: 0;
     padding-top: 10px;
     border-top: 1px solid #e8dfcd;
@@ -433,7 +441,7 @@
   }
 
   /* The tags over the figures. Each tag scales from its top left corner. */
-  .yd-tag {
+  .yd-tags .yd-tag {
     position: absolute;
     top: 0;
     left: 0;
@@ -487,7 +495,7 @@
     }
   }
 
-  .yd-tag-god {
+  .yd-tags .yd-tag-god {
     border-bottom-color: var(--yd-blue);
 
     span {
@@ -496,12 +504,12 @@
     }
   }
 
-  .yd-tag-unknown {
+  .yd-tags .yd-tag-unknown {
     border-bottom-color: var(--yd-tint, #999);
   }
 
   /* The fact line of an arm's tag: its hedged total. */
-  .yd-tag-fact {
+  .yd-tags .yd-tag-fact {
     font-size: 10px;
     font-style: normal;
     color: var(--yd-soft);
@@ -511,15 +519,11 @@
   /* A phone: a compact title card under the toggle, over the sky; the card of a visit comes up
      from the bottom. */
   @media (max-width: 760px) {
-    .yd-title {
+    .yd-hud .yd-title {
       top: var(--yd-top);
       left: 8px;
       right: 8px;
       width: auto;
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: baseline;
-      column-gap: 10px;
       padding: 14px 12px 8px;
       background-color: rgba(251, 248, 242, 0.9);
 
@@ -528,20 +532,18 @@
       }
     }
 
-    .yd-sub {
-      margin: 0;
-      font-size: 13px;
-    }
-
-    .yd-intro {
-      grid-column: 1 / -1;
+    .yd-hud .yd-intro {
+      grid-row: 2;
       margin-top: 4px;
-      font-size: 12px;
     }
 
-    /* Folded: one line of the read beside the menu button. */
-    .yd-hud .yd-read {
+    .yd-hud .yd-asof {
       grid-row: 3;
+    }
+
+    /* Folded: the first read line beside the menu button. */
+    .yd-hud .yd-read {
+      grid-row: 4;
       grid-column: 1 / 3;
       align-self: center;
       min-width: 0;
@@ -550,58 +552,49 @@
       border-radius: 4px;
     }
 
-    .yd-hud .yd-read-kicker,
-    .yd-hud .yd-read-lines,
-    .yd-tag-fact {
+    .yd-hud .yd-read-line {
+      font-size: 12px;
+    }
+
+    .yd-hud .yd-read-line + .yd-read-line,
+    .yd-hud .yd-status-sessions,
+    .yd-tags .yd-tag-fact {
       display: none;
     }
 
-    /* The folded card keeps the feed's time and the stale mark in view. The sessions line
+    /* The tag under the finger or the mouse shows its fact line, so the glow can be read. */
+    .yd-tags .yd-tag-hot .yd-tag-fact,
+    .yd-tags .yd-tag:focus-visible .yd-tag-fact {
+      display: block;
+    }
+
+    /* The folded card keeps the feed's time and the stale mark in view. The sessions part
        moves into the menu. */
     .yd-hud .yd-status {
-      grid-row: 4;
-      grid-column: 1 / -1;
-      margin-top: 4px;
-      padding: 4px 4px 0;
-      font-size: 11px;
-    }
-
-    .yd-hud .yd-status .yd-status-line:first-child {
-      display: none;
-    }
-
-    .yd-hud .yd-status-stale {
+      grid-row: 5;
       margin-top: 2px;
-      padding: 3px 6px;
-    }
-
-    .yd-hud .yd-read-short {
-      display: -webkit-box;
-      overflow: hidden;
+      padding: 2px 4px 0;
       font-size: 12px;
-      line-height: 1.35;
-      font-variant-numeric: tabular-nums;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
     }
 
-    .yd-hud .yd-read-note .yd-read-short {
-      font: italic 13px var(--yd-serif);
+    .yd-hud .yd-legend {
+      grid-row: 6;
+      padding: 0 4px;
+      font-size: 12px;
     }
 
-    .yd-menu-btn {
-      grid-row: 3;
+    .yd-hud .yd-menu-btn {
+      grid-row: 4;
       grid-column: 3;
       align-self: center;
       width: auto;
       min-height: 36px;
       margin-top: 6px;
       padding: 6px 10px;
-      font-size: 11px;
+      font-size: 12px;
     }
 
-    .yd-menu {
+    .yd-hud .yd-menu {
       left: 8px;
       right: 8px;
       width: auto;
@@ -611,29 +604,22 @@
     .yd-hud .yd-menu-status {
       display: block;
       margin: 0 6px 6px;
+      font-size: 12px;
     }
 
-    .yd-has-dock .yd-hint {
+    .yd-hud.yd-has-dock .yd-hint {
       display: none;
-    }
-
-    .yd-long {
-      display: none;
-    }
-
-    .yd-short {
-      display: inline;
     }
 
     /* Opacity, not visibility: a change of visibility inside the faded HUD layer does not
        always repaint in WebKit, so the card stayed on the screen. */
-    .yd-visiting .yd-title {
+    .yd-hud.yd-visiting .yd-title {
       opacity: 0;
       transform: translateY(-8px);
       pointer-events: none;
     }
 
-    .yd-hint {
+    .yd-hud .yd-hint {
       left: 8px;
       right: 8px;
       bottom: max(8px, env(safe-area-inset-bottom));
@@ -641,7 +627,7 @@
       text-align: center;
     }
 
-    .yd-card {
+    .yd-hud .yd-card {
       top: auto;
       left: 0;
       right: 0;
@@ -661,16 +647,17 @@
       top: 14px;
     }
 
-    .yd-name {
+    .yd-hud .yd-name {
       font-size: 21px;
     }
 
-    .yd-tag {
+    .yd-tags .yd-tag {
       padding: 2px 6px 3px;
 
       b,
-      span {
-        font-size: 10px;
+      span,
+      .yd-tag-fact {
+        font-size: 11px;
       }
     }
   }

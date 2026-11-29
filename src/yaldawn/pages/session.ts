@@ -409,7 +409,7 @@ function candidateCard(c: Candidate, day: DayFile): HTMLElement {
     h('b', 'yd-cand-sym', c.symbol),
     h(
       'span',
-      `yd-tag yd-tag-${ACTION_WORD.has(c.action) ? c.action : 'other'}`,
+      `yd-act yd-act-${ACTION_WORD.has(c.action) ? c.action : 'other'}`,
       term(c.action, actionWord(c.action)),
     ),
     h('span', 'yd-cand-edge', c.edge_class === null ? 'edge class –' : term(c.edge_class)),
@@ -610,7 +610,7 @@ function verdictsBlock(block: DecisionBlock, verdicts: readonly Verdict[]): HTML
           'li',
           `yd-crit yd-crit-${['keep', 'cut', 'veto'].includes(v.verdict) ? v.verdict : 'other'}`,
           h('b', 'yd-cand-sym', v.symbol),
-          h('span', 'yd-tag', v.verdict),
+          h('span', 'yd-act', v.verdict),
           v.reason !== null ? h('span', 'yd-crit-reason', feedText(v.reason)) : null,
         ),
       ),

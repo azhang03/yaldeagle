@@ -2,17 +2,7 @@
 // "The record". Pure functions of the feed and the scene, so the tests can read them.
 import type { LiveFile } from '../data/contract';
 import type { FeedStatus } from '../data/feed';
-import {
-  DASH,
-  fmtAge,
-  fmtBp,
-  fmtDays,
-  fmtET,
-  fmtETDay,
-  fmtSession,
-  fmtT,
-  fmtUsd,
-} from '../data/format';
+import { DASH, fmtAge, fmtBp, fmtET, fmtETDay, fmtSession, fmtT, fmtUsd } from '../data/format';
 import type { Scene } from '../data/model';
 import { signWords } from '../pages/read';
 import { staleText, type PageTarget, type StaleInfo } from '../pages/shell';
@@ -21,15 +11,14 @@ export const WAITING_LINE = 'Reading the record.';
 export const EMPTY_LINE = 'No record yet.';
 export const OFFLINE_LINE = 'The record could not be loaded.';
 
-/** The read card: its lines, and the one line that a folded card on a phone shows. */
+/** The read card: two short lines. A folded card on a phone shows the first one. */
 export interface ReadCard {
   lines: string[];
-  short: string;
   /** False when there is no record to open (the card is a plain note then). */
   opens: boolean;
 }
 
-const note = (line: string): ReadCard => ({ lines: [line], short: line, opens: false });
+const note = (line: string): ReadCard => ({ lines: [line], opens: false });
 
 /** The read card when the feed has no record in memory: waiting, empty, or not reached. */
 export function noRecordCard(status: FeedStatus): ReadCard {
@@ -39,8 +28,9 @@ export function noRecordCard(status: FeedStatus): ReadCard {
 }
 
 /**
- * The read card from live.json, or from the scene at the clock's time when there is one. The
- * cash check arm's net has its hedged total beside it.
+ * The read card from live.json, or from the scene at the clock's time when there is one:
+ * "R: 10 of 20 scored days. t −1.77, the read needs 2.54." and "R20 net −$27.71, hedged
+ * −200.2 bp: below zero. Next read Fri 11 Dec." The net has its hedged total beside it.
  */
 export function readCard(live: LiveFile, scene: Scene | null): ReadCard {
   const r = live.read;
@@ -59,43 +49,37 @@ export function readCard(live: LiveFile, scene: Scene | null): ReadCard {
   } else hedgedBp = live.arms.find((x) => x.arm === cashArm)?.total_hedged_bp ?? null;
 
   const n = days === null ? DASH : String(days);
-  const lines: string[] = [];
-  if (nextDay === null) {
-    lines.push(`${r.arm} has ${fmtDays(days)} scored. All four reads are done.`);
-    lines.push(`${r.arm}'s t is ${fmtT(t)}.`);
-  } else {
-    lines.push(`${r.arm} has ${n} of the ${nextDay} scored days of the next read.`);
-    if (nextDate)
-      lines.push(`The next read is on ${fmtSession(nextDate)} ${nextDate.slice(0, 4)}.`);
-    lines.push(
-      threshold === null
-        ? `${r.arm}'s t is ${fmtT(t)}.`
-        : `${r.arm}'s t is ${fmtT(t)}. The read needs ${fmtT(threshold)} or more.`,
-    );
-  }
-  lines.push(
-    `${cashArm}'s net is ${fmtUsd(net, { signed: true })} (hedged total ${fmtBp(hedgedBp)}): ${signWords(net)}.`,
-  );
-  const short =
+  const first =
     nextDay === null
-      ? `${r.arm}: ${fmtDays(days)}, t ${fmtT(t)}. Reads done.`
-      : `${r.arm}: ${n} of ${nextDay} days, t ${fmtT(t)}${threshold === null ? '' : ` (needs ${fmtT(threshold)})`}.`;
-  return { lines, short, opens: true };
+      ? `${r.arm}: ${n} scored days. t ${fmtT(t)}. All four reads are done.`
+      : `${r.arm}: ${n} of ${nextDay} scored days. t ${fmtT(t)}${threshold === null ? '.' : `, the read needs ${fmtT(threshold)}.`}`;
+  const next = nextDay !== null && nextDate ? ` Next read ${fmtSession(nextDate)}.` : '';
+  const second = `${cashArm} net ${fmtUsd(net, { signed: true })}, hedged ${fmtBp(hedgedBp)}: ${signWords(net)}.${next}`;
+  return { lines: [first, second], opens: true };
 }
+
+/** The line at the top of the card in a replay: "Replay: as of Tue 24 Nov, 10:30 ET". */
+export function replayLine(t: number): string {
+  return `Replay: as of ${fmtETDay(t)}, ${fmtET(t)}`;
+}
+
+/** The legend of the glow. */
+export const GLOW_LINE = 'A glow marks an arm with a hedged total above zero.';
 
 /** The status line's facts. */
 export interface StatusCard {
-  /** "Last settled Fri 27 Nov. Next Mon 30 Nov: 7 of 7 decisions are in." */
-  sessions: string;
-  /** "Feed updated 04:17 ET, Sun 29 Nov, 5 h ago." */
+  /** "Settled to Fri 27 Nov. Next Mon 30 Nov: 7 of 7 decisions in." Null in a replay. */
+  sessions: string | null;
+  /** "Feed updated 04:17 ET, Sun 29 Nov, 1 h ago." */
   feed: string;
   /** The stale mark, or null. */
   stale: string | null;
 }
 
 /**
- * The status line. `sealed` is the count of decisions in at the clock's time for `live.next_session`,
- * or null to count the pushes in live.json.
+ * The status line. `sealed` is the count of decisions in at the clock's time for
+ * `live.next_session`, or null to count the pushes in live.json. In a replay (`replay`) the
+ * sessions part hides, because it tells today's state; the feed's time stays.
  */
 export function statusCard(
   live: LiveFile,
@@ -103,6 +87,7 @@ export function statusCard(
   stale: StaleInfo,
   nowMs: number,
   sealed: number | null = null,
+  replay = false,
 ): StatusCard {
   const total = live.arms.length;
   const pushed =
@@ -110,14 +95,15 @@ export function statusCard(
     live.arms.filter((a) => a.next_decision.session === live.next_session && a.next_decision.pushed)
       .length;
   const last = live.last_settled_session
-    ? `Last settled ${fmtSession(live.last_settled_session)}.`
+    ? `Settled to ${fmtSession(live.last_settled_session)}.`
     : 'No session is settled yet.';
-  const decisions = `${pushed} of ${total} ${total === 1 ? 'decision is' : 'decisions are'} in`;
-  const sessions = `${last} Next ${fmtSession(live.next_session)}: ${decisions}.`;
+  const sessions = replay
+    ? null
+    : `${last} Next ${fmtSession(live.next_session)}: ${pushed} of ${total} ${total === 1 ? 'decision' : 'decisions'} in.`;
   const at = Date.parse(live.built_at);
   const feed = Number.isFinite(at)
-    ? `Paper money. Feed updated ${fmtET(at)}, ${fmtETDay(at)}, ${fmtAge(Math.max(0, nowMs - at))}.`
-    : 'Paper money. The feed gives no time of its last update.';
+    ? `Feed updated ${fmtET(at)}, ${fmtETDay(at)}, ${fmtAge(Math.max(0, nowMs - at))}.`
+    : 'The feed gives no time of its last update.';
   let mark = staleText(stale);
   if (status === 'offline')
     mark = `The feed could not be reached. ${mark ?? 'These numbers are from the last update.'}`;

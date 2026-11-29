@@ -272,8 +272,13 @@ export const STORY_RATE = 1 / 1200;
 /** The shortest and the longest story length of a gap between two beats, in seconds. */
 export const GAP_FLOOR_S = 2.5;
 export const GAP_CEIL_S = 5;
+/** A gap between two beats that start with a push: shorter, so the evening does not drag. */
+export const PUSH_GAP_FLOOR_S = 1.2;
+export const PUSH_GAP_CEIL_S = 1.8;
+/** The longest gap from a beat that starts with a push to the deadline (its floor is PUSH_GAP_FLOOR_S). */
+export const PUSH_TO_DEADLINE_CEIL_S = 2.5;
 /** The lead-in before the first moment: its story length and the real span it shows. */
-export const LEAD_S = 2;
+export const LEAD_S = 1.5;
 export const LEAD_MS = 30 * 60e3;
 /** The tail after the settle: its story length and the real span it shows. */
 export const TAIL_S = 3;
@@ -336,8 +341,11 @@ export function labelOf(m: Moment): string {
  * The story of a session's moments (in time order, as momentsOf gives them).
  *
  * Each distinct moment time is a knot. A gap of more than MERGE_MS from the start of the beat
- * gets the real gap times STORY_RATE, held between GAP_FLOOR_S and GAP_CEIL_S. A gap inside a
- * beat gets only the rate, so a beat plays as one. A lead-in comes before the first moment.
+ * gets the real gap times STORY_RATE, held between a floor and a ceiling by the kinds of the
+ * two beats (the kind of a beat is the kind of its first moment): from a push to a push,
+ * PUSH_GAP_FLOOR_S to PUSH_GAP_CEIL_S; from a push to the deadline, PUSH_GAP_FLOOR_S to
+ * PUSH_TO_DEADLINE_CEIL_S; else GAP_FLOOR_S to GAP_CEIL_S. A gap inside a beat gets only the
+ * rate, so a beat plays as one. A lead-in comes before the first moment.
  *
  * A settled session (a settle moment) ends with a tail after the settle. A session that is not
  * settled ends at its last moment, or at `endAt` (the present) when that is given: moments
@@ -361,6 +369,7 @@ export function storyOf(moments: readonly Moment[], endAt?: number): Story {
   };
 
   let beatStart = -Infinity;
+  let beatKind: MomentKind | null = null;
   for (const m of moments) {
     if (m.at > cutAt) break;
     if (m.at <= lastT) continue;
@@ -368,12 +377,26 @@ export function storyOf(moments: readonly Moment[], endAt?: number): Story {
       knot(m.at - LEAD_MS, 0);
       knot(m.at, LEAD_S);
       beatStart = m.at;
+      beatKind = m.kind;
       continue;
     }
     const rated = ((m.at - lastT) / 1000) * STORY_RATE;
-    const inBeat = m.at - beatStart <= MERGE_MS;
-    if (!inBeat) beatStart = m.at;
-    knot(m.at, lastS + (inBeat ? rated : Math.min(GAP_CEIL_S, Math.max(GAP_FLOOR_S, rated))));
+    if (m.at - beatStart <= MERGE_MS) {
+      knot(m.at, lastS + rated);
+      continue;
+    }
+    let floor = GAP_FLOOR_S;
+    let ceil = GAP_CEIL_S;
+    if (beatKind === 'push' && m.kind === 'push') {
+      floor = PUSH_GAP_FLOOR_S;
+      ceil = PUSH_GAP_CEIL_S;
+    } else if (beatKind === 'push' && m.kind === 'deadline') {
+      floor = PUSH_GAP_FLOOR_S;
+      ceil = PUSH_TO_DEADLINE_CEIL_S;
+    }
+    beatStart = m.at;
+    beatKind = m.kind;
+    knot(m.at, lastS + Math.min(ceil, Math.max(floor, rated)));
   }
 
   if (settled && kt.length) {

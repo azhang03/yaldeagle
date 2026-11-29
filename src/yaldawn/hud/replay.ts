@@ -1,33 +1,37 @@
-// The replay bar of the sky, in the pattern of the firm's bar (src/yaldaq/hud/replay.ts): play
-// and pause, the speed, "Live", the sessions, a scrubber with a mark at each moment, jumps to the
-// moments, the time in view, and "Open the session". It sits in a dock that folds to one button.
+// The replay bar of the sky, in the pattern of the firm's bar (src/yaldaq/hud/replay.ts). One
+// slim row along the bottom: play and pause, the speed, the time in view with "Live" or
+// "Replay", the scrubber with a mark at each moment, the session picker, and "Live". A chevron
+// opens a second row: the caption of the part of the story in view, the jumps to the moments,
+// and "Open the session". On a phone the bar folds to one button and opens as a sheet.
 // Style: day.css (.yd-dock, .yd-rp-*).
 //
 // The bar has no frame loop of its own. The sky's frame loop calls update(), which writes only
-// what changed.
+// what changed. A redraw updates the controls in place, so a focused control keeps the focus.
 import type { SessionRow } from '../data/contract';
 import { SPEEDS, type SessionClock, type Speed } from '../data/clock';
 import { fmtET, fmtETDay, fmtSession } from '../data/format';
-import type { Story, StoryMark } from '../data/story';
+import type { MomentKind, Story, StoryMark } from '../data/story';
 
-/** The bar shows this many session buttons. The older sessions are in the "Earlier" list. */
-const SESSION_BUTTONS = 3;
-/** A jump lands this many story seconds before its moment, so the moment's acts play. */
-const LEAD_S = 0.4;
+/** The picker shows this many sessions first. The older ones are in its "Earlier" group. */
+const SESSION_FIRST = 3;
 
 /** What the bar asks of the sky. */
 export interface BarControl {
   readonly clock: SessionClock;
   /** Plays a session from its start. */
   pick(session: string): void;
-  /** Goes to a story second of the session in view. In live mode it starts the replay first. */
+  /** Goes to a story second of the session in view (a drag). In live mode it starts the replay. */
   seek(s: number): void;
-  /** Starts the replay of the session in view at the present, for play, pause, or a speed. */
+  /** Plays from just before the moment at story second `s`. */
+  jump(s: number): void;
+  /** Starts the replay of the session in view at the present, for play or a speed. */
   toReplay(then: (clock: SessionClock) => void): void;
   live(): void;
   /** Opens the session's scroll in the record. */
   open(session: string): void;
-  /** The dock changed its size (a fold). */
+  /** The word after a session that is not settled: "next", "open", or "closed, not settled". */
+  word(session: string): string;
+  /** The dock changed its size. */
   onLayout(): void;
 }
 
@@ -38,14 +42,27 @@ export interface ReplayBar {
   setSessions(rows: readonly SessionRow[]): void;
   /** The session in view and its story, for the scrubber and the jumps. */
   setStory(session: string, story: Story | null): void;
-  /** The label of the arrival replay ("Replay of Fri 27 Nov"), or null to hide it. */
+  /** The label of the arrival replay ("Replay of Fri 27 Nov"), or null when it ends. */
   setArrival(label: string | null): void;
+  /** A note in the bar (a file that could not be loaded), or null. */
+  setNote(text: string | null): void;
+  /** The caption of the part of the story in view. */
+  setCaption(text: string): void;
   /** Call each frame. */
   update(): void;
   destroy(): void;
 }
 
-const kindClass = (m: StoryMark): string => `yd-mk-${m.moment.kind}`;
+const JUMP_WORD: Readonly<Record<MomentKind, string>> = {
+  push: 'pushes',
+  deadline: 'deadline',
+  open: 'open',
+  slot: 'fills',
+  close: 'close',
+  settle: 'settle',
+};
+
+const markKey = (m: StoryMark): string => `${m.moment.kind}|${m.at}|${m.s.toFixed(3)}`;
 
 export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   const dock = document.createElement('div');
@@ -53,22 +70,22 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   dock.innerHTML = `
     <div class="yd-dock-head">
       <div class="yd-arrival" hidden><span class="yd-arrival-label"></span><button class="yd-btn yd-arrival-skip" type="button">Skip to live</button></div>
-      <button class="yd-btn yd-dock-fold" type="button" aria-expanded="true"></button>
+      <button class="yd-btn yd-dock-fold" type="button" aria-expanded="false"></button>
     </div>
-    <div class="yd-replay">
-      <div class="yd-rp-row">
-        <button class="yd-btn yd-rp-play" type="button" aria-label="Play or pause"></button>
-        <div class="yd-seg yd-rp-speed">${SPEEDS.map((s) => `<button class="yd-btn" type="button" data-speed="${s}">${s}x</button>`).join('')}</div>
-        <button class="yd-btn yd-rp-live" type="button">Live</button>
-        <span class="yd-rp-time"></span>
-        <span class="yd-rp-state"></span>
-      </div>
-      <div class="yd-rp-row">
-        <div class="yd-rp-days"></div>
-        <button class="yd-btn yd-rp-open" type="button">Open the session</button>
-      </div>
-      <div class="yd-rp-track" role="slider" aria-label="The time of the session" tabindex="0"><div class="yd-rp-marks"></div><div class="yd-rp-thumb"></div></div>
-      <div class="yd-rp-moments"></div>
+    <div class="yd-rp-main">
+      <button class="yd-btn yd-rp-play" type="button" aria-label="Play or pause"></button>
+      <div class="yd-seg yd-rp-speed" role="group" aria-label="Speed">${SPEEDS.map((s) => `<button class="yd-btn" type="button" data-speed="${s}">${s}x</button>`).join('')}</div>
+      <span class="yd-rp-when"><span class="yd-rp-time"></span> <span class="yd-rp-state"></span></span>
+      <div class="yd-rp-track" role="slider" aria-label="The time of the session" tabindex="0" aria-valuemin="0"><div class="yd-rp-marks"></div><div class="yd-rp-thumb"></div></div>
+      <select class="yd-btn yd-rp-session" aria-label="The session"></select>
+      <button class="yd-btn yd-rp-live" type="button">Live</button>
+      <button class="yd-btn yd-rp-more-btn" type="button" aria-expanded="false" aria-label="More: the moments of the session">▴</button>
+    </div>
+    <div class="yd-rp-more">
+      <p class="yd-rp-note" hidden></p>
+      <p class="yd-rp-caption"></p>
+      <div class="yd-rp-jumps"></div>
+      <button class="yd-btn yd-rp-open" type="button">Open the session</button>
     </div>`;
   host.appendChild(dock);
   const $ = <T extends HTMLElement = HTMLElement>(s: string): T => {
@@ -78,18 +95,20 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   };
   const arrival = $('.yd-arrival');
   const arrivalLabel = $('.yd-arrival-label');
-  const skip = $('.yd-arrival-skip');
   const fold = $('.yd-dock-fold');
   const play = $('.yd-rp-play');
-  const liveBtn = $('.yd-rp-live');
   const time = $('.yd-rp-time');
   const state = $('.yd-rp-state');
-  const days = $('.yd-rp-days');
-  const openBtn = $<HTMLButtonElement>('.yd-rp-open');
   const track = $('.yd-rp-track');
   const marks = $('.yd-rp-marks');
   const thumb = $('.yd-rp-thumb');
-  const momentsEl = $('.yd-rp-moments');
+  const picker = $<HTMLSelectElement>('.yd-rp-session');
+  const liveBtn = $('.yd-rp-live');
+  const moreBtn = $('.yd-rp-more-btn');
+  const note = $('.yd-rp-note');
+  const caption = $('.yd-rp-caption');
+  const jumpsEl = $('.yd-rp-jumps');
+  const openBtn = $<HTMLButtonElement>('.yd-rp-open');
   const speedBtns = [...dock.querySelectorAll<HTMLButtonElement>('[data-speed]')];
   const { clock } = ctl;
 
@@ -97,18 +116,24 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   let story: Story | null = null;
   /** The marks that start a jump: one for each beat, and one for all the pushes. */
   let jumps: StoryMark[] = [];
+  let marksKey = '';
 
-  // ---------------------------------------------------------------- the fold
-  // The dock folds to one button. It starts folded on a tall screen.
+  // ---------------------------------------------------------------- the fold and the second row
+  // On a phone the dock folds to one button; it starts folded on a tall screen.
   let folded = innerWidth < innerHeight;
+  let more = false;
   let foldKey = '';
   function foldText(): void {
     const key = `${folded}|${clock.playing}|${clock.speed}|${clock.live}`;
     if (key === foldKey) return;
     foldKey = key;
-    fold.textContent = folded
-      ? `▴ Replay ${clock.live ? 'live' : clock.playing ? `${clock.speed}x` : 'paused'}`
-      : '▾ Hide';
+    fold.textContent = !folded
+      ? '▾ Hide'
+      : clock.live
+        ? '▴ Live'
+        : clock.playing
+          ? `▴ Replay ${clock.speed}x`
+          : '▴ Replay paused';
   }
   function setFold(f: boolean): void {
     folded = f;
@@ -117,7 +142,15 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
     foldText();
     ctl.onLayout();
   }
+  function setMore(m: boolean): void {
+    more = m;
+    dock.classList.toggle('yd-more-open', m);
+    moreBtn.setAttribute('aria-expanded', String(m));
+    moreBtn.textContent = m ? '▾' : '▴';
+    ctl.onLayout();
+  }
   fold.onclick = () => setFold(!folded);
+  moreBtn.onclick = () => setMore(!more);
 
   // ---------------------------------------------------------------- the controls
   play.onclick = () => {
@@ -125,7 +158,7 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
     else clock.toggle();
   };
   liveBtn.onclick = () => ctl.live();
-  skip.onclick = () => ctl.live();
+  $('.yd-arrival-skip').onclick = () => ctl.live();
   for (const b of speedBtns) {
     b.onclick = () => {
       const set = (c: SessionClock): void => {
@@ -139,18 +172,13 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   openBtn.onclick = () => {
     if (session) ctl.open(session);
   };
-  days.onclick = (ev) => {
-    const b = (ev.target as Element | null)?.closest<HTMLButtonElement>('[data-session]');
-    if (b?.dataset.session) ctl.pick(b.dataset.session);
+  picker.onchange = () => {
+    if (picker.value) ctl.pick(picker.value);
   };
-  days.onchange = (ev) => {
-    const sel = ev.target as HTMLSelectElement;
-    if (sel.value) ctl.pick(sel.value);
-  };
-  momentsEl.onclick = (ev) => {
+  jumpsEl.onclick = (ev) => {
     const b = (ev.target as Element | null)?.closest<HTMLButtonElement>('[data-jump]');
     const m = b ? jumps[Number(b.dataset.jump)] : undefined;
-    if (m) ctl.seek(Math.max(0, m.s - LEAD_S));
+    if (m) ctl.jump(m.s);
   };
 
   // The scrubber shows the story of the session in view. A drag on it moves the time.
@@ -174,51 +202,60 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
   track.addEventListener('keydown', (ev) => {
     if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
     ev.preventDefault();
-    if (clock.live) ctl.toReplay((c) => c.step(ev.key === 'ArrowRight' ? 1 : -1));
-    else clock.step(ev.key === 'ArrowRight' ? 1 : -1);
+    const dir = ev.key === 'ArrowRight' ? 1 : -1;
+    if (clock.live) ctl.toReplay((c) => c.step(dir));
+    else clock.step(dir);
   });
 
   // ---------------------------------------------------------------- drawing
   let rows: SessionRow[] = [];
-  function drawDays(): void {
-    const recent = rows.slice(-SESSION_BUTTONS);
-    const earlier = rows.slice(0, Math.max(0, rows.length - SESSION_BUTTONS));
-    days.replaceChildren();
-    if (earlier.length) {
-      const sel = document.createElement('select');
-      sel.className = 'yd-btn yd-rp-earlier';
-      sel.setAttribute('aria-label', 'An earlier session');
-      sel.append(new Option('Earlier', ''));
-      for (const r of earlier) sel.append(new Option(fmtSession(r.session), r.session));
-      days.append(sel);
+  const optionText = (r: SessionRow): string => {
+    const word = r.settled ? '' : ctl.word(r.session);
+    return word ? `${fmtSession(r.session)} (${word})` : fmtSession(r.session);
+  };
+  /** Builds the picker's options when the list of sessions changes; else updates the words. */
+  function drawSessions(): void {
+    const newest = [...rows].reverse();
+    const key = newest.map((r) => r.session).join(' ');
+    if (picker.dataset.key !== key) {
+      picker.dataset.key = key;
+      picker.replaceChildren();
+      for (const r of newest.slice(0, SESSION_FIRST))
+        picker.append(new Option(optionText(r), r.session));
+      const earlier = newest.slice(SESSION_FIRST);
+      if (earlier.length) {
+        const group = document.createElement('optgroup');
+        group.label = 'Earlier';
+        for (const r of earlier) group.append(new Option(optionText(r), r.session));
+        picker.append(group);
+      }
+    } else {
+      for (const opt of picker.options) {
+        const r = rows.find((x) => x.session === opt.value);
+        const text = r ? optionText(r) : opt.text;
+        if (opt.text !== text) opt.text = text;
+      }
     }
-    const seg = document.createElement('div');
-    seg.className = 'yd-seg';
-    for (const r of recent) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'yd-btn';
-      b.dataset.session = r.session;
-      b.textContent = fmtSession(r.session) + (r.settled ? '' : ' (open)');
-      if (!r.settled) b.title = 'Decided, not settled yet';
-      seg.append(b);
-    }
-    days.append(seg);
+    picker.value = rows.some((r) => r.session === session) ? (session ?? '') : '';
   }
 
   function drawStory(): void {
+    const list = story && story.duration > 0 ? story.marks : [];
+    const key = list.map(markKey).join(',');
+    if (key === marksKey) return;
+    marksKey = key;
     marks.replaceChildren();
-    momentsEl.replaceChildren();
+    jumpsEl.replaceChildren();
     jumps = [];
-    if (!story || story.duration <= 0) return;
+    if (!story || !list.length) return;
     const d = story.duration;
     let lastBeat = -1;
     let pushed = false;
-    for (const m of story.marks) {
+    for (const m of list) {
       const i = document.createElement('i');
-      i.className = `yd-rp-mark ${kindClass(m)}`;
+      i.className = `yd-rp-mark yd-mk-${m.moment.kind}`;
       i.style.left = `${((m.s / d) * 100).toFixed(3)}%`;
-      i.title = `${fmtET(m.at)} ${m.label}`;
+      i.title = `${fmtET(m.at)}, ${m.label}`;
       marks.append(i);
       const kind = m.moment.kind;
       if (kind === 'push' ? pushed : m.beat === lastBeat) continue;
@@ -229,69 +266,62 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
     for (const [n, m] of jumps.entries()) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `yd-btn yd-mo ${kindClass(m)}`;
+      b.className = `yd-btn yd-mo yd-mk-${m.moment.kind}`;
       b.dataset.jump = String(n);
       const t = document.createElement('b');
-      t.textContent = fmtET(m.at).replace(' ET', '');
-      const kind = m.moment.kind;
-      const label =
-        kind === 'push'
-          ? 'Pushes'
-          : kind === 'slot'
-            ? 'Fills'
-            : kind === 'settle'
-              ? 'Settle'
-              : m.label;
-      b.append(t, ` ${label}`);
-      momentsEl.append(b);
+      t.textContent = fmtET(m.at);
+      b.append(t, `, ${JUMP_WORD[m.moment.kind]}`);
+      jumpsEl.append(b);
     }
+    track.setAttribute('aria-valuemax', d.toFixed(1));
   }
 
-  let lastLabel = '';
+  let lastMinute = NaN;
   let lastKey = '';
   let lastThumb = '';
   function update(): void {
     foldText();
     const t = clock.t;
     const s = story ? (clock.live ? story.toStory(t) : (clock.s ?? 0)) : 0;
+    const shown = story && story.duration > 0 ? Math.min(story.duration, Math.max(0, s)) : 0;
     const pos =
-      story && story.duration > 0
-        ? `${((Math.min(story.duration, Math.max(0, s)) / story.duration) * 100).toFixed(2)}%`
-        : '0%';
+      story && story.duration > 0 ? `${((shown / story.duration) * 100).toFixed(2)}%` : '0%';
     if (pos !== lastThumb) thumb.style.left = lastThumb = pos;
-    const label = `${fmtETDay(t)}, ${fmtET(t)}`;
-    if (label !== lastLabel) time.textContent = lastLabel = label;
+    // The time label, the slider's value, and the words of the picker change by the minute.
+    const minute = Math.floor(t / 60e3);
+    if (minute !== lastMinute) {
+      lastMinute = minute;
+      const label = `${fmtETDay(t)}, ${fmtET(t)}`;
+      time.textContent = label;
+      track.setAttribute('aria-valuenow', shown.toFixed(1));
+      track.setAttribute('aria-valuetext', label);
+      drawSessions();
+    }
     const key = `${clock.playing}|${clock.speed}|${clock.live}|${session}`;
     if (key === lastKey) return;
     lastKey = key;
     play.textContent = clock.playing && !clock.live ? '❚❚' : '▶';
+    play.setAttribute('aria-label', clock.playing && !clock.live ? 'Pause' : 'Play');
     for (const b of speedBtns) {
       b.classList.toggle('yd-on', !clock.live && Number(b.dataset.speed) === clock.speed);
-    }
-    for (const b of days.querySelectorAll<HTMLButtonElement>('[data-session]')) {
-      b.classList.toggle('yd-on', b.dataset.session === session);
-    }
-    const sel = days.querySelector<HTMLSelectElement>('select');
-    if (sel) {
-      const earlier = [...sel.options].some((o) => o.value === session);
-      sel.value = earlier && session ? session : '';
-      sel.classList.toggle('yd-on', earlier);
     }
     liveBtn.classList.toggle('yd-on', clock.live);
     state.textContent = clock.live ? 'Live' : 'Replay';
     state.classList.toggle('yd-live', clock.live);
     openBtn.disabled = session === null;
+    picker.value = rows.some((r) => r.session === session) ? (session ?? '') : '';
   }
 
   const off = clock.onChange(() => update());
-  setFold(folded);
+  dock.classList.toggle('yd-folded', folded);
+  fold.setAttribute('aria-expanded', String(!folded));
   update();
 
   return {
     dock,
     setSessions(next) {
       rows = next.filter((r) => r.day_file || r.decided);
-      drawDays();
+      drawSessions();
       lastKey = '';
     },
     setStory(next, s) {
@@ -301,11 +331,23 @@ export function createReplayBar(host: HTMLElement, ctl: BarControl): ReplayBar {
       drawStory();
       lastKey = '';
       lastThumb = '';
+      lastMinute = NaN;
     },
     setArrival(text) {
       arrival.hidden = text === null;
       if (text !== null) arrivalLabel.textContent = text;
-      ctl.onLayout();
+      dock.classList.toggle('yd-arriving', text !== null);
+      // The second row shows during the arrival, and closes when it ends.
+      setMore(text !== null);
+    },
+    setNote(text) {
+      note.hidden = text === null;
+      note.textContent = text ?? '';
+      if (text !== null && !more) setMore(true);
+      else ctl.onLayout();
+    },
+    setCaption(text) {
+      if (caption.textContent !== text) caption.textContent = text;
     },
     update,
     destroy() {

@@ -5,7 +5,7 @@
 // Feed text goes in with textContent only. A setter writes the DOM only when its text changes.
 import type { PageTarget } from '../pages/shell';
 import type { Free } from '../scene/stage';
-import type { MenuGroup, ReadCard, StatusCard } from './lines';
+import { GLOW_LINE, type MenuGroup, type ReadCard, type StatusCard } from './lines';
 
 /** The text of a visit card. */
 export interface CardContent {
@@ -31,10 +31,12 @@ export interface Hud {
   /** Runs when the visitor closes the card with its button. */
   onClose(fn: () => void): void;
   /**
-   * The free part of the screen for the camera, for the home view or a visit. `side` is the
-   * width (px) that a document covers on the right of a wide screen, or 0 for the visit card.
+   * The free part of the screen for the camera. A visit gets one rectangle; `side` is the width
+   * (px) that a document covers on the right of a wide screen, or 0 for the visit card. The
+   * home view gets the rectangles that no panel covers (right of the title card, and below it),
+   * and the stage frames the scene in the one that shows it largest.
    */
-  free(visiting: boolean, side?: number): Free;
+  free(visiting: boolean, side?: number): Free | readonly Free[];
   /** The boxes that the tags must not cover: the toggle, the cards, the menu, and the dock. */
   readonly blockers: readonly Box[];
   /** The top edge for the tags (px): under the view toggle. */
@@ -43,6 +45,8 @@ export interface Hud {
   measure(): void;
   /** The read card in the title card. */
   setRead(card: ReadCard): void;
+  /** The line at the top of the card in a replay, or null when live. */
+  setAsOf(text: string | null): void;
   /** The status line under the read card, or null to hide it. */
   setStatus(card: StatusCard | null): void;
   /** The entries of the menu "The record". */
@@ -55,6 +59,8 @@ export interface Hud {
    * it, and the tags keep off it.
    */
   setDock(el: HTMLElement | null): void;
+  /** Runs after the dock changed its size (an open row eases in), so the camera can refit. */
+  onDockResize(fn: () => void): void;
 }
 
 /** The view toggle is 40 px high, 10 px from the top. */
@@ -64,13 +70,11 @@ const HTML = `
 <header class="yd-title yd-stone">
   <h1>YALDAWN</h1>
   <p class="yd-sub">The oracle on trial</p>
-  <p class="yd-intro"><span class="yd-long">Research arms trade US stocks with <b>paper money</b>, $1,000 each. A test that was fixed before the first trade checks whether the oracle really sees.</span><span class="yd-short">Research arms trade US stocks with <b>paper money</b>, $1,000 each.</span></p>
-  <button class="yd-read" type="button" disabled>
-    <span class="yd-read-kicker">The read</span>
-    <span class="yd-read-lines"></span>
-    <span class="yd-read-short"></span>
-  </button>
+  <p class="yd-intro">Research arms trade US stocks with <b>paper money</b>, $1,000 each.</p>
+  <p class="yd-asof" hidden></p>
+  <button class="yd-read" type="button" disabled><span class="yd-read-lines"></span></button>
   <div class="yd-status" hidden></div>
+  <p class="yd-legend"></p>
   <button class="yd-menu-btn" type="button" aria-expanded="false" aria-controls="yd-menu">
     <span class="yd-menu-icon" aria-hidden="true"></span>The record
   </button>
@@ -128,8 +132,9 @@ export function createHud(host: HTMLElement): Hud {
   const close = q<HTMLButtonElement>('.yd-close');
   const read = q<HTMLButtonElement>('.yd-read');
   const readLines = q('.yd-read-lines');
-  const readShort = q('.yd-read-short');
+  const asOf = q('.yd-asof');
   const status = q('.yd-status');
+  q('.yd-legend').textContent = GLOW_LINE;
   const menuBtn = q<HTMLButtonElement>('.yd-menu-btn');
   const menu = q('.yd-menu');
   const menuStatus = q('.yd-menu-status');
@@ -140,15 +145,26 @@ export function createHud(host: HTMLElement): Hud {
   close.addEventListener('click', () => {
     for (const fn of closeFns) fn();
   });
-  const openPage = (t: PageTarget): void => {
+  /**
+   * Opens a document. The opener takes the focus first (Safari does not focus a clicked
+   * button), so the record returns the focus there on close. A menu entry hides with the menu,
+   * so its opener is the menu button.
+   */
+  const openPage = (t: PageTarget, opener: HTMLElement): void => {
     closeMenu();
+    opener.focus({ preventScroll: true });
     for (const fn of pageFns) fn(t);
   };
-  read.addEventListener('click', () => openPage({ page: 'read' }));
+  read.addEventListener('click', () => openPage({ page: 'read' }, read));
 
   let open = false;
   let menuOpen = false;
   let dock: HTMLElement | null = null;
+  const dockFns: (() => void)[] = [];
+  const dockObserver = new ResizeObserver(() => {
+    measure();
+    for (const fn of dockFns) fn();
+  });
   let titleBox: Box = { x: 0, y: 0, w: 0, h: 0 };
   let cardBox: Box = { x: 0, y: 0, w: 0, h: 0 };
   let hintBox: Box = { x: 0, y: 0, w: 0, h: 0 };
@@ -221,13 +237,14 @@ export function createHud(host: HTMLElement): Hud {
       s.textContent = sub;
       b.appendChild(s);
     }
-    b.addEventListener('click', () => openPage(target));
+    b.addEventListener('click', () => openPage(target, menuBtn));
     return b;
   }
 
   // ---------------------------------------------------------------- the texts
   let readKey = '';
   let statusKey = '';
+  let asOfText: string | null = null;
 
   // The phone layout of sky.css: the title on top and the card at the bottom.
   const narrow = matchMedia('(max-width: 760px)');
@@ -235,6 +252,7 @@ export function createHud(host: HTMLElement): Hud {
   return {
     showCard(content) {
       open = content !== null;
+      if (open) closeMenu();
       layer.classList.toggle('yd-visiting', open);
       if (content) {
         kicker.textContent = content.kicker;
@@ -254,43 +272,66 @@ export function createHud(host: HTMLElement): Hud {
       measure();
       let bottom = hintBox.h > 0 ? layer.clientHeight - hintBox.y + 4 : 0;
       if (dockBox.h > 0) bottom = Math.max(bottom, layer.clientHeight - dockBox.y + 4);
+      const below = titleBox.h > 0 ? titleBox.y + titleBox.h + 6 : TOGGLE_BOTTOM;
       if (narrow.matches) {
         if (visiting) return { left: 0, top: TOGGLE_BOTTOM, right: 0, bottom: cardBox.h + 8 };
-        return { left: 0, top: titleBox.y + titleBox.h + 4, right: 0, bottom };
+        return { left: 0, top: below, right: 0, bottom };
       }
       if (visiting)
         return { left: 0, top: TOGGLE_BOTTOM, right: (side || cardBox.w) + 28, bottom: 0 };
-      return { left: 0, top: TOGGLE_BOTTOM, right: 0, bottom };
+      const t = titleBox;
+      if (t.w === 0) return { left: 0, top: TOGGLE_BOTTOM, right: 0, bottom };
+      return [
+        { left: t.x + t.w + 6, top: TOGGLE_BOTTOM, right: 0, bottom },
+        { left: 0, top: below, right: 0, bottom },
+      ];
     },
     blockers,
     top: TOGGLE_BOTTOM,
     measure,
     setRead(c) {
-      const key = `${c.opens}\n${c.short}\n${c.lines.join('\n')}`;
+      const key = `${c.opens}\n${c.lines.join('\n')}`;
       if (key === readKey) return;
       readKey = key;
       lines(readLines, 'span', 'yd-read-line', c.lines);
-      readShort.textContent = c.short;
       read.disabled = !c.opens;
       read.classList.toggle('yd-read-note', !c.opens);
       measure();
     },
+    setAsOf(text) {
+      if (text === asOfText) return;
+      asOfText = text;
+      asOf.textContent = text ?? '';
+      asOf.hidden = text === null;
+      measure();
+    },
     setStatus(c) {
-      const texts = c ? [c.sessions, c.feed] : [];
-      const key = c ? `${texts.join('\n')}\n${c.stale ?? ''}` : '';
+      const key = c ? `${c.sessions ?? ''}\n${c.feed}\n${c.stale ?? ''}` : '';
       if (key === statusKey) return;
       statusKey = key;
       for (const el of [status, menuStatus]) {
-        lines(el, 'p', 'yd-status-line', texts);
-        if (c?.stale) {
-          const p = document.createElement('p');
-          p.className = 'yd-status-stale';
+        el.replaceChildren();
+        if (!c) continue;
+        // One muted line: the sessions part (a phone folds it into the menu) and the feed time.
+        const p = document.createElement('p');
+        p.className = 'yd-status-line';
+        if (c.sessions) {
+          const s = document.createElement('span');
+          s.className = 'yd-status-sessions';
+          s.textContent = `${c.sessions} `;
+          p.appendChild(s);
+        }
+        p.append(c.feed);
+        el.appendChild(p);
+        if (c.stale) {
+          const m = document.createElement('p');
+          m.className = 'yd-status-stale';
           const icon = document.createElement('span');
           icon.className = 'yd-stale-icon';
           icon.setAttribute('aria-hidden', 'true');
           icon.textContent = '!';
-          p.append(icon, c.stale);
-          el.appendChild(p);
+          m.append(icon, c.stale);
+          el.appendChild(m);
         }
       }
       status.hidden = !c;
@@ -325,9 +366,16 @@ export function createHud(host: HTMLElement): Hud {
     },
     closeMenu,
     setDock(el) {
+      if (el !== dock) {
+        dockObserver.disconnect();
+        if (el) dockObserver.observe(el);
+      }
       dock = el;
       layer.classList.toggle('yd-has-dock', el !== null);
       measure();
+    },
+    onDockResize(fn) {
+      dockFns.push(fn);
     },
   };
 }

@@ -4,12 +4,14 @@ import { prepare, type ArmState, type Scene } from './data/model';
 import { etAt, type Moment, type SlotMoment } from './data/story';
 import { FIXTURE, S2 } from './data/test-fixture';
 import {
+  captionOf,
   createDirector,
   liveSession,
   pendingRead,
   plan,
   readBanner,
   slotChip,
+  sessionWord,
   type DayCall,
   type DayTarget,
   type PlanOptions,
@@ -80,7 +82,7 @@ function scene(over: Partial<Scene> = {}, arms = [armState('R'), armState('R20')
   };
 }
 
-const OPTS: PlanOptions = { jumped: false, live: false, speed: 1, day: null };
+const OPTS: PlanOptions = { jumped: false, ease: 0, live: false, speed: 1, day: null };
 const ops = (calls: readonly DayCall[]): string[] =>
   calls.map((c) => (c.op === 'play' ? `play ${c.who} ${c.act}` : c.op));
 const fill = (side: string, symbol: string): Fill => ({
@@ -213,7 +215,7 @@ describe('plan: the moments', () => {
       planned: [] as SlotMoment['arms'][0]['planned'],
     };
     for (let i = 0; i < 8; i++) planned.planned.push({ symbol: `S${i}`, side: 'buy' });
-    expect(slotChip(planned)).toBe('Planned: 8 orders');
+    expect(slotChip(planned)).toEqual({ full: 'Planned: 8 orders', short: 'Planned: 8 orders' });
     const miss = {
       arm: 'R',
       fills: [fill('buy', 'AAA')],
@@ -222,7 +224,7 @@ describe('plan: the moments', () => {
       ],
       planned: [],
     };
-    expect(slotChip(miss)).toBe('1 buy, 1 miss: AAA');
+    expect(slotChip(miss)).toEqual({ full: '1 buy, 1 miss: AAA', short: '1 buy, 1 miss' });
   });
 
   it('slot 15:58: Hesperus lights his lamp', () => {
@@ -257,7 +259,7 @@ describe('plan: the moments', () => {
       },
     );
     expect(ops(calls)).toEqual(['play eagle loop', 'play themis weigh', 'play tyche spin', 'chip']);
-    expect(calls[3]).toMatchObject({ who: 'arm:R', text: 'net +67.0 bp, hedged \u221212.3 bp' });
+    expect(calls[3]).toMatchObject({ who: 'arm:R', text: 'hedged \u221212.3 bp, net +67.0 bp' });
   });
 
   it('settle: a new total turns the glow and moves the scales only once', () => {
@@ -415,11 +417,35 @@ describe('liveSession', () => {
   it('days after a session that never settled: that session, so the feed shows stale', () => {
     expect(liveSession(live, Date.parse('2026-12-02T12:00:00Z'))).toBe('2026-11-30');
   });
-  it('the evening of a settled session: it stays while its dusk lasts', () => {
-    const settled = { ...live, sessions: [{ ...live.sessions[0]! }] };
+  it('after the settle: the next session once it has a day file (its evening pushes)', () => {
     const at = Date.parse('2026-11-27T22:00:00Z');
-    expect(liveSession(settled, at + 10 * 60e3, () => at)).toBe('2026-11-27');
-    expect(liveSession(settled, at + 2 * 3600e3, () => at)).toBe('2026-11-30');
+    const next = {
+      ...live,
+      sessions: [{ ...live.sessions[0]! }, { ...live.sessions[1]!, decided: true }],
+    };
+    expect(liveSession(next, at)).toBe('2026-11-30');
+  });
+  it('after the settle with no next day file: today until its night, then the calendar', () => {
+    const settled = { ...live, sessions: [{ ...live.sessions[0]! }] };
+    expect(liveSession(settled, Date.parse('2026-11-27T22:00:00Z'))).toBe('2026-11-27');
+    expect(liveSession(settled, Date.parse('2026-11-27T23:31:00Z'))).toBe('2026-11-30');
+  });
+});
+
+describe('captionOf and sessionWord', () => {
+  const info = scene().session;
+  it('names the part of the story', () => {
+    expect(captionOf(DEADLINE - 1, info)).toBe('The evening before: the arms seal their decisions');
+    expect(captionOf(DEADLINE, info)).toBe('09:00 ET: the deadline. The books are closed');
+    expect(captionOf(OPEN, info)).toBe('The session: fills at the fixed times');
+    expect(captionOf(CLOSE, info)).toBe('After the close: the settle comes later');
+    expect(captionOf(CLOSE, { ...info, settle_at: CLOSE })).toBe('After the close: the settle');
+  });
+  it('says next, open, or closed for a session that is not settled', () => {
+    expect(sessionWord(info, OPEN - 1)).toBe('next');
+    expect(sessionWord(info, OPEN)).toBe('open');
+    expect(sessionWord(info, CLOSE)).toBe('closed, not settled');
+    expect(sessionWord({ ...info, settled: true }, CLOSE)).toBe('');
   });
 });
 
@@ -472,5 +498,17 @@ describe('createDirector', () => {
     d.clear();
     d.step(1);
     expect(log).toEqual([]);
+  });
+});
+
+describe('plan: a read that a later build fills', () => {
+  it('plays when its word changes from none to passed', () => {
+    const a = scene();
+    a.read.done = [read({ r_t: 2.7, passed: null })];
+    const b = scene();
+    b.read.done = [read({ r_t: 2.7, passed: true })];
+    const calls = plan(a, b, [], { ...OPTS, live: true });
+    expect(calls).toContainEqual({ op: 'banner', text: 'The read of day 20: passed.' });
+    expect(calls).toContainEqual({ op: 'flare' });
   });
 });

@@ -681,6 +681,8 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     }
     waiting(e);
     renderFoot(e);
+    // Unseen until its motion starts (pages.css): no scroll bar or close button shows early.
+    e.frame.classList.add('yd-opening');
     root.appendChild(e.frame);
     let state: LoadState | null = null;
     const p = loadDocument(feed, e.def, e.target).then((s) => (state = s));
@@ -690,14 +692,15 @@ export function createRecord(host: HTMLElement, deps: RecordDeps): RecordApi {
     const early: LoadState | null = state;
     if (early) finishLoad(e, early);
     const motion = !reducedMotion();
+    if (motion) e.anims = openMotion(e.def.frame, e.frame);
+    e.frame.classList.remove('yd-opening');
     e.title.focus({ preventScroll: true });
     if (motion) {
-      e.anims = openMotion(e.def.frame, e.frame);
       await run(e.frame, e.anims);
       settle(e.frame, e.anims);
       e.anims = [];
     }
-    // On a phone the document covers the screen, so the ones under it can rest.
+    // The documents under the new one hide now that it has opened. Back shows them again.
     for (const u of under) if (onStack(u)) u.frame.classList.add('yd-rest');
     if (!early) {
       const late = await p;

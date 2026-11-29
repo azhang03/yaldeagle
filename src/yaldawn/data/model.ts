@@ -7,10 +7,14 @@
 import type { ArmDay, ArmFile, DayFile, LiveFile, Read } from './contract';
 import { addDays, etAt, etDayOf, type Moment, type Story } from './story';
 
-/** Dawn starts this long before the deadline (09:00 ET), so at 08:00 ET. */
-export const DAWN_LEAD_MS = 60 * 60e3;
-/** Dusk lasts this long after the settle. */
-export const DUSK_AFTER_MS = 60 * 60e3;
+/**
+ * The light follows the New York clock on a day with a session (a half day too): night before
+ * DAWN_FROM_ET, dawn to the open, day to DUSK_FROM_ET (the market can close early, the sun does
+ * not), dusk to NIGHT_FROM_ET, then night. A day with no session is night all day.
+ */
+export const DAWN_FROM_ET = '08:00';
+export const DUSK_FROM_ET = '16:00';
+export const NIGHT_FROM_ET = '18:30';
 /** A session that closed this long ago and is not settled in the feed makes the scene stale. */
 export const STALE_AFTER_MS = 4 * 3600e3;
 /**
@@ -73,6 +77,7 @@ export interface SessionInfo {
   settle_at: number;
 }
 
+/** The light of the scene. The times are in the doc of DAWN_FROM_ET. */
 export type Phase = 'night' | 'dawn' | 'day' | 'dusk';
 
 /** One arm of the roster at a time. */
@@ -311,9 +316,12 @@ export function prepare(input: SceneInput): PreparedScene {
   const doneLists = feedDone.map((_, k) => feedDone.slice(0, k));
   doneLists.push(feedDone);
 
-  // The New York day of the last call, so most calls skip Intl.
+  // The New York day of the last call and its light times, so most calls skip Intl.
   let dayFrom = NaN;
   let dayTo = NaN;
+  let dawnAt = NaN;
+  let duskAt = NaN;
+  let nightAt = NaN;
   let dayInfo: SessionInfo | null = null;
   const sessionOfTime = (t: number): SessionInfo | null => {
     if (!Number.isFinite(t)) return null;
@@ -321,6 +329,9 @@ export function prepare(input: SceneInput): PreparedScene {
       const date = etDayOf(t);
       dayFrom = etAt(date, '00:00');
       dayTo = etAt(addDays(date, 1), '00:00');
+      dawnAt = etAt(date, DAWN_FROM_ET);
+      duskAt = etAt(date, DUSK_FROM_ET);
+      nightAt = etAt(date, NIGHT_FROM_ET);
       dayInfo = sessions.get(date) ?? null;
     }
     return dayInfo;
@@ -366,10 +377,10 @@ export function prepare(input: SceneInput): PreparedScene {
     sceneAt(t, now = Date.now()) {
       const info = sessionOfTime(t);
       let phase: Phase = 'night';
-      if (info && t >= info.deadline - DAWN_LEAD_MS) {
+      if (info && t >= dawnAt && t < nightAt) {
         if (t < info.open_at) phase = 'dawn';
-        else if (t < info.close_at) phase = 'day';
-        else if (t < info.settle_at + DUSK_AFTER_MS) phase = 'dusk';
+        else if (t < duskAt) phase = 'day';
+        else phase = 'dusk';
       }
 
       const roster: ArmState[] = [];

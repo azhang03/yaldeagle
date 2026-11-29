@@ -8,8 +8,8 @@ import type { Figure } from './scene/cast';
 import { figureFor } from './scene/cast';
 import type { DayFile, LiveFile, Read } from './data/contract';
 import { fmtET, fmtFracBp } from './data/format';
-import { DUSK_AFTER_MS, type Phase, type Scene } from './data/model';
-import { etDayOf, type Moment, type SlotMoment } from './data/story';
+import { NIGHT_FROM_ET, type Phase, type Scene, type SessionInfo } from './data/model';
+import { etAt, etDayOf, type Moment, type SlotMoment } from './data/story';
 
 /** Who a call is for: a god, the eagle, the temple, or an arm (`arm:R`). */
 export type Who = 'themis' | 'tyche' | 'eagle' | 'temple' | `arm:${string}`;
@@ -37,12 +37,20 @@ export type DayCall =
 export interface PlanOptions {
   /** A seek, a new session, or the first frame: set the state with no acts and no chips. */
   jumped: boolean;
+  /** The seconds that the light takes to reach the state of a jump. 0: at once. */
+  ease: number;
   /** Live mode (the full light plays only live). */
   live: boolean;
   /** Story seconds for each wall second (1 when live). */
   speed: number;
   /** The day file of the session in view, for the numbers of the settle. */
   day: DayFile | null;
+}
+
+/** The text of a chip: the full one, and a short one for a phone. */
+export interface ChipText {
+  full: string;
+  short: string;
 }
 
 /** A chip holds this long at 1 and 2 times speed (wall seconds). */
@@ -52,6 +60,13 @@ const SPEAK_LEAD_S = 0.7;
 const NONE: readonly DayCall[] = [];
 
 const armWho = (arm: string): Who => `arm:${arm}`;
+
+/** Adds a call to a list that starts as null, so a frame with no change makes nothing. */
+function put(out: DayCall[] | null, c: DayCall): DayCall[] {
+  if (!out) return [c];
+  out.push(c);
+  return out;
+}
 
 /** The scroll lies at an arm's feet while its decision is pushed and the session is open. */
 const scrollOf = (s: Scene, i: number): boolean => {
@@ -63,24 +78,39 @@ const scrollOf = (s: Scene, i: number): boolean => {
 const riseOf = (s: Scene): boolean =>
   s.phase === 'dawn' && s.day_session === s.session.session && s.t >= s.session.deadline;
 
-const glorious = (s: Scene): boolean => s.read.done.some((r) => r.passed === true);
+function glorious(s: Scene): boolean {
+  for (const r of s.read.done) if (r.passed === true) return true;
+  return false;
+}
 
 /** The weigh of Themis: R's t against the next read's threshold. */
 const weighOpts = (s: Scene): Record<string, unknown> => ({
   t: s.read.t,
   threshold: s.read.next?.threshold ?? null,
 });
-const shareOf = (s: Scene): number | null =>
-  s.arms.find((a) => a.arm === s.read.arm)?.c_rand_p ?? null;
 
-const sameRoster = (a: Scene, b: Scene): boolean =>
-  a.arms.length === b.arms.length && a.arms.every((x, i) => x.arm === b.arms[i]?.arm);
+function shareOf(s: Scene): number | null {
+  for (const a of s.arms) if (a.arm === s.read.arm) return a.c_rand_p;
+  return null;
+}
+
+function sameRoster(a: Scene, b: Scene): boolean {
+  if (a.arms.length !== b.arms.length) return false;
+  for (let i = 0; i < a.arms.length; i++) if (a.arms[i]?.arm !== b.arms[i]?.arm) return false;
+  return true;
+}
+
+function inRoster(s: Scene, arm: string): boolean {
+  for (const a of s.arms) if (a.arm === arm) return true;
+  return false;
+}
 
 /** The text of a slot's chip for one arm: counts and up to three symbols, or the planned count. */
-export function slotChip(arm: SlotMoment['arms'][number]): string | null {
+export function slotChip(arm: SlotMoment['arms'][number]): ChipText | null {
   if (arm.planned.length) {
     const n = arm.planned.length;
-    return `Planned: ${n} ${n === 1 ? 'order' : 'orders'}`;
+    const text = `Planned: ${n} ${n === 1 ? 'order' : 'orders'}`;
+    return { full: text, short: text };
   }
   let buys = 0;
   let sells = 0;
@@ -96,14 +126,15 @@ export function slotChip(arm: SlotMoment['arms'][number]): string | null {
   const miss = arm.misses.length;
   if (miss) parts.push(`${miss} ${miss === 1 ? 'miss' : 'misses'}`);
   if (!parts.length) return null;
-  return symbols.length ? `${parts.join(', ')}: ${symbols.join(', ')}` : parts.join(', ');
+  const short = parts.join(', ');
+  return { full: symbols.length ? `${short}: ${symbols.join(', ')}` : short, short };
 }
 
-/** The text of the settle chip: the day's two numbers side by side. */
+/** The text of the settle chip: the day's two numbers, the hedged one first (the main number). */
 export function settleChip(day: DayFile | null, arm: string): string | null {
   const r = day?.results.find((x) => x.arm === arm);
   if (!r) return null;
-  return `net ${fmtFracBp(r.net_return)}, hedged ${fmtFracBp(r.hedged_return)}`;
+  return `hedged ${fmtFracBp(r.hedged_return)}, net ${fmtFracBp(r.net_return)}`;
 }
 
 /** The text of a read that is done, as a banner. Only the feed's own word. */
@@ -124,14 +155,36 @@ export function pendingRead(reads: readonly Read[], today: string): Read | null 
   return null;
 }
 
+/** The caption of the part of the story at the time t, for the replay bar. */
+export function captionOf(t: number, info: SessionInfo): string {
+  if (t < info.deadline) return 'The evening before: the arms seal their decisions';
+  if (t < info.open_at) return '09:00 ET: the deadline. The books are closed';
+  if (t < info.close_at) return 'The session: fills at the fixed times';
+  return t >= info.settle_at
+    ? 'After the close: the settle'
+    : 'After the close: the settle comes later';
+}
+
+/**
+ * The word after a session that is not settled, for the session picker: "next" before its
+ * open, "open" while the market is open, "closed, not settled" after the close.
+ */
+export function sessionWord(info: SessionInfo | null, now: number): string {
+  if (!info || info.settled) return '';
+  if (now < info.open_at) return 'next';
+  if (now < info.close_at) return 'open';
+  return 'closed, not settled';
+}
+
 /** The calls that set the whole state with no acts and no chips. */
-function setAll(next: Scene, out: DayCall[]): void {
+function setAll(next: Scene, ease: number, out: DayCall[]): void {
   out.push({ op: 'roster', arms: next.arms.map((a) => a.arm) });
-  out.push({ op: 'phase', phase: next.phase, seconds: 0 });
-  out.push({ op: 'rise', on: riseOf(next), seconds: 0 });
+  out.push({ op: 'phase', phase: next.phase, seconds: ease });
+  out.push({ op: 'rise', on: riseOf(next), seconds: ease });
   out.push({ op: 'flame', on: !next.stale });
   out.push({ op: 'glory', on: glorious(next) });
-  for (const [i, a] of next.arms.entries()) {
+  for (let i = 0; i < next.arms.length; i++) {
+    const a = next.arms[i]!;
     out.push({ op: 'glow', arm: a.arm, on: a.glow });
     out.push({ op: 'rest', arm: a.arm, on: next.phase === 'night' });
     out.push(
@@ -165,27 +218,27 @@ export function plan(
   opts: PlanOptions,
 ): readonly DayCall[] {
   if (!prev || opts.jumped) {
-    const out: DayCall[] = [];
-    setAll(next, out);
-    return out;
+    const all: DayCall[] = [];
+    setAll(next, opts.ease, all);
+    return all;
   }
   let out: DayCall[] | null = null;
-  const add = (c: DayCall): void => {
-    (out ??= []).push(c);
-  };
   const fast = opts.speed >= 4;
   const hold = fast ? CHIP_HOLD_S * 0.6 : CHIP_HOLD_S;
   const ease = opts.live ? 4 : Math.max(0.8, 3 / opts.speed);
 
   // ---------------------------------------------------------------- the state
-  if (!sameRoster(prev, next)) add({ op: 'roster', arms: next.arms.map((a) => a.arm) });
-  if (prev.phase !== next.phase) add({ op: 'phase', phase: next.phase, seconds: ease });
-  if (riseOf(prev) !== riseOf(next)) add({ op: 'rise', on: riseOf(next), seconds: ease });
-  if (prev.stale !== next.stale) add({ op: 'flame', on: !next.stale });
-  if (glorious(prev) !== glorious(next)) add({ op: 'glory', on: glorious(next) });
+  if (!sameRoster(prev, next)) out = put(out, { op: 'roster', arms: next.arms.map((a) => a.arm) });
+  if (prev.phase !== next.phase) out = put(out, { op: 'phase', phase: next.phase, seconds: ease });
+  if (riseOf(prev) !== riseOf(next))
+    out = put(out, { op: 'rise', on: riseOf(next), seconds: ease });
+  if (prev.stale !== next.stale) out = put(out, { op: 'flame', on: !next.stale });
+  if (glorious(prev) !== glorious(next)) out = put(out, { op: 'glory', on: glorious(next) });
 
   const night = next.phase === 'night';
   const wasNight = prev.phase === 'night';
+  let pushes = false;
+  for (const m of moments) if (m.kind === 'push') pushes = true;
   // Index loops: this runs each frame of a replay, so it makes no iterators.
   for (let i = 0; i < next.arms.length; i++) {
     const a = next.arms[i]!;
@@ -193,74 +246,86 @@ export function plan(
     for (let k = 0; j < 0 && k < prev.arms.length; k++) if (prev.arms[k]?.arm === a.arm) j = k;
     const b = j >= 0 ? prev.arms[j] : undefined;
     // A new arm: it arrives through the roster. Set its state at once.
-    if (!b || b.glow !== a.glow) add({ op: 'glow', arm: a.arm, on: a.glow });
-    if (!b || wasNight !== night) add({ op: 'rest', arm: a.arm, on: night });
+    if (!b || b.glow !== a.glow) out = put(out, { op: 'glow', arm: a.arm, on: a.glow });
+    if (!b || wasNight !== night) out = put(out, { op: 'rest', arm: a.arm, on: night });
     const had = j >= 0 && scrollOf(prev, j);
     const has = scrollOf(next, i);
     if (has && (!had || b?.late !== a.late)) {
       // The Pythia speaks before her own scroll lands.
-      const speaks = !fast && a.arm === next.read.arm && moments.some((m) => m.kind === 'push');
-      add({
+      const speaks = !fast && a.arm === next.read.arm && pushes;
+      out = put(out, {
         op: 'play',
         who: armWho(a.arm),
         act: 'seal',
         opts: { late: a.late },
         ...(speaks ? { delay: SPEAK_LEAD_S } : {}),
       });
-    } else if (had && !has) add({ op: 'play', who: armWho(a.arm), act: 'unseal' });
+    } else if (had && !has) out = put(out, { op: 'play', who: armWho(a.arm), act: 'unseal' });
   }
 
   let weighed = false;
   if (prev.read.t !== next.read.t || prev.read.next?.threshold !== next.read.next?.threshold) {
-    add({ op: 'play', who: 'themis', act: 'weigh', opts: weighOpts(next) });
+    out = put(out, { op: 'play', who: 'themis', act: 'weigh', opts: weighOpts(next) });
     weighed = true;
   }
   let spun = false;
   if (shareOf(prev) !== shareOf(next)) {
-    add({ op: 'play', who: 'tyche', act: 'spin', opts: { share: shareOf(next) } });
+    out = put(out, { op: 'play', who: 'tyche', act: 'spin', opts: { share: shareOf(next) } });
     spun = true;
   }
 
   // ---------------------------------------------------------------- the moments
-  const inRoster = (arm: string): boolean => next.arms.some((a) => a.arm === arm);
   for (const m of moments) {
     switch (m.kind) {
       case 'push': {
-        if (!inRoster(m.arm)) break;
-        if (!fast && m.arm === next.read.arm) add({ op: 'play', who: armWho(m.arm), act: 'speak' });
-        if (!fast)
-          add({
-            op: 'chip',
-            who: armWho(m.arm),
-            text: m.late ? 'Late' : `Sealed ${fmtET(m.at)}`,
-            hold,
-          });
+        if (!inRoster(next, m.arm)) break;
+        if (fast) break;
+        if (m.arm === next.read.arm)
+          out = put(out, { op: 'play', who: armWho(m.arm), act: 'speak' });
+        out = put(out, {
+          op: 'chip',
+          who: armWho(m.arm),
+          text: m.late ? 'Late' : `Sealed ${fmtET(m.at)}`,
+          hold,
+        });
         break;
       }
       case 'deadline':
-        add({ op: 'ring', kind: 'deadline' });
-        add({ op: 'chip', who: 'temple', text: `${fmtET(m.at)}. The books are closed.`, hold });
+        out = put(out, { op: 'ring', kind: 'deadline' });
+        out = put(out, {
+          op: 'chip',
+          who: 'temple',
+          text: `${fmtET(m.at)}. The books are closed.`,
+          hold,
+        });
         break;
       case 'open':
         // The phase turns to day through the state.
         break;
       case 'slot': {
-        add({ op: 'ring', kind: 'gong' });
-        if (!fast) add({ op: 'chip', who: 'temple', text: fmtET(m.at), hold });
+        out = put(out, { op: 'ring', kind: 'gong' });
+        if (!fast) out = put(out, { op: 'chip', who: 'temple', text: fmtET(m.at), hold });
         const lamp = m.slot === '15:58';
         for (const sa of m.arms) {
-          if (!inRoster(sa.arm)) continue;
+          if (!inRoster(next, sa.arm)) continue;
           const lamps = lamp && figureFor(sa.arm) === 'hesperus';
-          add({ op: 'play', who: armWho(sa.arm), act: lamps ? 'light' : 'order' });
+          out = put(out, { op: 'play', who: armWho(sa.arm), act: lamps ? 'light' : 'order' });
           const text = slotChip(sa);
-          // On a phone the chip has the counts only, with no symbols.
           if (text)
-            add({ op: 'chip', who: armWho(sa.arm), text, hold, short: text.split(': ')[0] });
+            out = put(out, {
+              op: 'chip',
+              who: armWho(sa.arm),
+              text: text.full,
+              short: text.short,
+              hold,
+            });
         }
         if (lamp) {
           for (const a of next.arms) {
-            if (figureFor(a.arm) === 'hesperus' && !m.arms.some((x) => x.arm === a.arm))
-              add({ op: 'play', who: armWho(a.arm), act: 'light' });
+            if (figureFor(a.arm) !== 'hesperus') continue;
+            let acted = false;
+            for (const x of m.arms) if (x.arm === a.arm) acted = true;
+            if (!acted) out = put(out, { op: 'play', who: armWho(a.arm), act: 'light' });
           }
         }
         break;
@@ -268,22 +333,25 @@ export function plan(
       case 'close':
         // The light turns to dusk and the scrolls go through the state. Hesperus dims his lamp.
         for (const a of next.arms) {
-          if (figureFor(a.arm) === 'hesperus') add({ op: 'play', who: armWho(a.arm), act: 'dim' });
+          if (figureFor(a.arm) === 'hesperus')
+            out = put(out, { op: 'play', who: armWho(a.arm), act: 'dim' });
         }
         break;
       case 'settle': {
-        add({
+        out = put(out, {
           op: 'play',
           who: 'eagle',
           act: 'loop',
           opts: { radius: 1.6, height: 1.4, seconds: fast ? 2.2 : 3.2 },
         });
-        if (!weighed) add({ op: 'play', who: 'themis', act: 'weigh', opts: weighOpts(next) });
-        if (!spun) add({ op: 'play', who: 'tyche', act: 'spin', opts: { share: shareOf(next) } });
+        if (!weighed)
+          out = put(out, { op: 'play', who: 'themis', act: 'weigh', opts: weighOpts(next) });
+        if (!spun)
+          out = put(out, { op: 'play', who: 'tyche', act: 'spin', opts: { share: shareOf(next) } });
         weighed = spun = true;
         for (const a of next.arms) {
           const text = settleChip(opts.day, a.arm);
-          if (text) add({ op: 'chip', who: armWho(a.arm), text, hold: hold * 1.4 });
+          if (text) out = put(out, { op: 'chip', who: armWho(a.arm), text, hold: hold * 1.4 });
         }
         break;
       }
@@ -292,14 +360,17 @@ export function plan(
 
   // ---------------------------------------------------------------- a read that is done
   for (const r of next.read.done) {
-    if (prev.read.done.some((x) => x.day === r.day)) continue;
-    add({ op: 'banner', text: readBanner(r) });
+    // A read is new when it was not done, or when a later build filled its word.
+    let seen = false;
+    for (const x of prev.read.done) if (x.day === r.day && x.passed === r.passed) seen = true;
+    if (seen) continue;
+    out = put(out, { op: 'banner', text: readBanner(r) });
     if (r.passed === true) {
-      if (opts.live) add({ op: 'flare' });
-      add({ op: 'play', who: 'eagle', act: 'look' });
+      if (opts.live) out = put(out, { op: 'flare' });
+      out = put(out, { op: 'play', who: 'eagle', act: 'look' });
     }
     if (r.passed !== null && !weighed) {
-      add({ op: 'play', who: 'themis', act: 'weigh', opts: weighOpts(next) });
+      out = put(out, { op: 'play', who: 'themis', act: 'weigh', opts: weighOpts(next) });
       weighed = true;
     }
   }
@@ -310,15 +381,13 @@ export function plan(
 // The session in view
 
 /**
- * The session in view in live mode at the wall time `now`: the newest session up to today that
- * is not settled; else today's session while its dusk lasts; else the next session of the
- * calendar that has not closed.
+ * The session in view in live mode at the wall time `now`:
+ * - the newest session up to today that is not settled;
+ * - else, after today's settle, the next session once it has a day file (its pushes come in the
+ *   evening), or today's session until its night;
+ * - else the next session of the calendar that has not closed.
  */
-export function liveSession(
-  live: LiveFile,
-  now: number,
-  settledAt: (session: string) => number | null = () => null,
-): string {
+export function liveSession(live: LiveFile, now: number): string {
   const today = etDayOf(now);
   let open: string | null = null;
   for (const row of live.sessions) {
@@ -326,15 +395,23 @@ export function liveSession(
       open = row.session;
   }
   if (open) return open;
-  const row = live.sessions.find((r) => r.session === today);
-  const at = row?.settled ? settledAt(today) : null;
-  if (at !== null && now < at + DUSK_AFTER_MS) return today;
+  const todayRow = live.sessions.find((r) => r.session === today);
+  let next: string | null = null;
   for (const c of live.calendar) {
-    const close = Date.parse(c.close_at);
-    if (c.session > today || (c.session === today && !(now >= close) && !row?.settled))
-      return c.session;
+    if (c.session > today && (next === null || c.session < next)) next = c.session;
   }
-  return live.next_session;
+  for (const r of live.sessions) {
+    if (r.session > today && (next === null || r.session < next)) next = r.session;
+  }
+  if (todayRow?.settled) {
+    const nextRow = next ? live.sessions.find((r) => r.session === next) : undefined;
+    if (nextRow?.day_file) return nextRow.session;
+    if (now < etAt(today, NIGHT_FROM_ET)) return today;
+  } else {
+    const c = live.calendar.find((r) => r.session === today);
+    if (c && !(now >= Date.parse(c.close_at))) return today;
+  }
+  return next ?? live.next_session;
 }
 
 /** The session before `session` in the feed's list, or null. */

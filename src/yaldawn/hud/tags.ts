@@ -45,6 +45,15 @@ export interface Tags {
     blockers: readonly Box[];
     top: number;
   }): void;
+  /**
+   * The box (canvas px, after the shrink) that the last position() placed for this key's tag,
+   * or null when the tag is hidden, off the screen, or there is no tag. The object is reused.
+   */
+  box(key: string): Box | null;
+  /** The boxes of the tags shown this frame. The array and its boxes are reused. */
+  boxes(): readonly Box[];
+  /** Moves the keyboard focus to this key's tag, so a closed document returns it there. */
+  focus(key: string): boolean;
   /** Measures the tag sizes again (after a resize or a font load). */
   measure(): void;
   dispose(): void;
@@ -67,6 +76,8 @@ interface Tag {
   last: string;
   /** The fact line, made on the first fact. */
   fact: HTMLElement | null;
+  /** The box placed this frame, or null. */
+  box: Box | null;
 }
 
 const GAP = 3;
@@ -94,6 +105,8 @@ export function createTags(
   const world = new Vector3();
   const scr = new Vector3();
   const probe: Box = { x: 0, y: 0, w: 0, h: 0 };
+  /** The boxes shown this frame, for box() and boxes(). */
+  const shown: Box[] = [];
 
   function measureTag(t: Tag): void {
     t.w = t.el.offsetWidth;
@@ -147,6 +160,7 @@ export function createTags(
         show: false,
         last: '',
         fact: null,
+        box: null,
       };
       measureTag(t);
       tags.set(spec.key, t);
@@ -182,8 +196,11 @@ export function createTags(
       if (!shown) t.el.style.display = 'none';
     },
     position({ toScreen, camera, width, height, hidden, blockers, top }) {
+      // A tall screen (a phone) keeps each tag at full size: its text is small already.
+      const shrink = width >= height;
       for (const t of order) {
         t.show = false;
+        t.box = null;
         if (hidden) continue;
         if (!t.w) measureTag(t);
         t.spec.anchor.getWorldPosition(world);
@@ -193,7 +210,7 @@ export function createTags(
         if (scr.z > 1 || scr.x < -20 || scr.x > width + 20 || scr.y < 0 || scr.y > height + 40)
           continue;
         const k = Math.min(1, Math.max(0, (t.depth - NEAR_D) / (FAR_D - NEAR_D)));
-        t.scale = 1 - (1 - MIN_SCALE) * k;
+        t.scale = shrink ? 1 - (1 - MIN_SCALE) * k : 1;
         t.sw = t.w * t.scale;
         t.sh = t.h * t.scale;
         t.x = Math.min(width - 4 - t.sw, Math.max(4, scr.x - t.sw / 2));
@@ -203,6 +220,7 @@ export function createTags(
       // The nearest figure places its tag first.
       order.sort((a, b) => a.depth - b.depth);
       nPlaced = 0;
+      shown.length = 0;
       for (const t of order) {
         if (!t.show) {
           write(t, 'none');
@@ -230,11 +248,21 @@ export function createTags(
         }
         const box = (placed[nPlaced++] ??= { x: 0, y: 0, w: 0, h: 0 });
         Object.assign(box, probe);
+        t.box = box;
+        shown.push(box);
         write(
           t,
           `translate(${probe.x.toFixed(1)}px, ${probe.y.toFixed(1)}px) scale(${t.scale.toFixed(3)})`,
         );
       }
+    },
+    box: (key) => tags.get(key)?.box ?? null,
+    boxes: () => shown,
+    focus(key) {
+      const t = tags.get(key);
+      if (!t || t.el.style.display === 'none') return false;
+      t.el.focus({ preventScroll: true });
+      return true;
     },
     measure() {
       for (const t of order) {

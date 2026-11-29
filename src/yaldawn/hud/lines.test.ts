@@ -12,6 +12,7 @@ import {
   noRecordCard,
   parsePage,
   readCard,
+  replayLine,
   statusCard,
   tagFact,
 } from './lines';
@@ -30,25 +31,28 @@ describe('noRecordCard', () => {
 });
 
 describe('readCard', () => {
-  it('gives the days, the date, t against the threshold, and the net with its hedged total', () => {
+  it('gives two lines: days and t against the threshold, then the net with its hedged total', () => {
     const c = readCard(live, null);
     expect(c.opens).toBe(true);
     expect(c.lines).toEqual([
-      'R has 2 of the 20 scored days of the next read.',
-      'The next read is on Wed 29 Jul 2026.',
-      "R's t is 0.60. The read needs 1.50 or more.",
-      "R20's net is \u2212$1.00 (hedged total \u221214.0 bp): below zero.",
+      'R: 2 of 20 scored days. t 0.60, the read needs 1.50.',
+      'R20 net \u2212$1.00, hedged \u221214.0 bp: below zero. Next read Wed 29 Jul.',
     ]);
-    expect(c.short).toBe('R: 2 of 20 days, t 0.60 (needs 1.50).');
   });
 
   it('reads the scene at the clock time when there is one', () => {
     const p = prepare({ live, arms: FIXTURE.arms, session: S3, days: Object.values(FIXTURE.days) });
     const sc = p.sceneAt(Date.parse(BUILT_AT));
     const c = readCard(live, sc);
-    expect(c.lines[0]).toBe(`R has ${sc.read.scored_days} of the 20 scored days of the next read.`);
-    expect(c.lines.at(-1)).toMatch(
-      /^R20's net is .+ \(hedged total .+ bp\): (below|above|at) zero\.$/,
+    expect(c.lines[0]).toBe(
+      `R: ${sc.read.scored_days} of 20 scored days. t ${sc.read.t === null ? '\u2013' : sc.read.t.toFixed(2).replace('-', '\u2212')}, the read needs 1.50.`,
+    );
+    expect(c.lines[1]).toMatch(/^R20 net .+, hedged .+ bp: (below|above|at) zero\. Next read /);
+  });
+
+  it('names the time of a replay in New York time', () => {
+    expect(replayLine(Date.parse('2026-11-24T15:30:00Z'))).toBe(
+      'Replay: as of Tue 24 Nov, 10:30 ET',
     );
   });
 });
@@ -56,14 +60,20 @@ describe('readCard', () => {
 describe('statusCard', () => {
   it('names the sessions, the decisions in, and the feed time in ET with its age', () => {
     const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT) + 3 * HOUR);
-    expect(c.sessions).toBe('Last settled Thu 2 Jul. Next Mon 6 Jul: 2 of 3 decisions are in.');
-    expect(c.feed).toBe('Paper money. Feed updated 05:00 ET, Fri 3 Jul, 3 h ago.');
+    expect(c.sessions).toBe('Settled to Thu 2 Jul. Next Mon 6 Jul: 2 of 3 decisions in.');
+    expect(c.feed).toBe('Feed updated 05:00 ET, Fri 3 Jul, 3 h ago.');
     expect(c.stale).toBeNull();
   });
 
   it('counts the decisions of the clock time when given', () => {
     const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), 0);
-    expect(c.sessions).toContain('0 of 3 decisions are in');
+    expect(c.sessions).toContain('0 of 3 decisions in');
+  });
+
+  it('hides the sessions in a replay and keeps the feed time', () => {
+    const c = statusCard(live, 'ok', NOT_STALE, Date.parse(BUILT_AT), null, true);
+    expect(c.sessions).toBeNull();
+    expect(c.feed).toContain('Feed updated');
   });
 
   it('carries the stale mark and the offline note', () => {

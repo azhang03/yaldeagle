@@ -1,9 +1,9 @@
 // The YALDAWN sky: Delphi above the clouds. The arms of the research desk stand as figures on
 // the cloud floor around the omphalos. The Pythia (R) stands on her tripod in the temple of
 // Apollo, Themis holds the read, Tyche turns the wheel of the random books, and the site's
-// eagle sits on the omphalos. This feature has no feed data yet: the HUD says that there is no
-// record yet.
-import { Object3D, Vector3 } from 'three';
+// eagle sits on the omphalos. The view reads the public feed: the roster, the HUD's cards, and
+// the documents of the record come from it, and the day runner acts out the trading day.
+import { Box3, Object3D, Vector3 } from 'three';
 import { easeInOutCubic, smoothstep } from '../lib/ease';
 import { createFeed, type Feed } from './data/feed';
 import type { Scene } from './data/model';
@@ -12,7 +12,15 @@ import type { Who } from './day';
 import { createChips } from './hud/chips';
 import { DEV_YALDAWN_FEED_URL, YALDAWN_FEED_URL } from './data/feed-paths';
 import { createHud } from './hud/hud';
-import { menuGroups, noRecordCard, parsePage, readCard, statusCard, tagFact } from './hud/lines';
+import {
+  menuGroups,
+  noRecordCard,
+  parsePage,
+  readCard,
+  replayLine,
+  statusCard,
+  tagFact,
+} from './hud/lines';
 import { createTags } from './hud/tags';
 import { createRecord, type PageTarget } from './pages/shell';
 import { KNOWN, buildFigure, figureFor, unknownTint, type Figure } from './scene/cast';
@@ -294,7 +302,9 @@ export function mountSky(
     }
   }
 
-  // The home view shows the temple, every figure with its tag, and Themis and Tyche.
+  // The home view shows the temple, every figure with its tag, Themis and Tyche, and the
+  // landmarks (the hearth, the treasury, and the stele), so each can be tapped from home.
+  const homeBox = new Box3();
   const homeTarget = new Vector3(0, 1.5, -1.6);
   const homePoints: Vector3[] = [];
   function updateHome(): void {
@@ -303,17 +313,32 @@ export function mountSky(
     for (const x of [TEMPLE_RECT.x0, TEMPLE_RECT.x1]) {
       homePoints.push(new Vector3(x, 0, TEMPLE_RECT.z1), new Vector3(x, top, TEMPLE_AT.z));
     }
+    /** Pushes the 8 corners of homeBox, moved by (dx, dz). */
+    const corners = (dx: number, dz: number): void => {
+      const { min, max } = homeBox;
+      for (const x of [min.x, max.x])
+        for (const y of [min.y, max.y])
+          for (const z of [min.z, max.z]) homePoints.push(new Vector3(x + dx, y, z + dz));
+    };
     for (const m of members.values()) {
       if (m.leaving >= 0) continue;
       // An arc plinth may still move: its goal is where it ends.
-      const base =
-        m.slot.root.parent === scene ? m.goal : m.slot.root.getWorldPosition(new Vector3());
-      const r = plinthRadius(m.figure.radius);
-      homePoints.push(
-        new Vector3(base.x, base.y + m.figure.tagY + PLINTH_TOP + 0.55, base.z),
-        new Vector3(base.x - r, 0, base.z + r),
-        new Vector3(base.x + r, 0, base.z + r),
-      );
+      const root = m.slot.root;
+      const base = root.parent === scene ? m.goal : root.getWorldPosition(new Vector3());
+      homePoints.push(new Vector3(base.x, base.y + m.figure.tagY + PLINTH_TOP + 0.55, base.z));
+      // The whole figure and its plinth (a tree, a staff, a wheel can reach past the plinth).
+      homeBox.setFromObject(root);
+      if (!homeBox.isEmpty()) {
+        const now = root.getWorldPosition(new Vector3());
+        corners(base.x - now.x, base.z - now.z);
+      }
+    }
+    // A tall screen (a phone) frames the figures; the treasury and the stele stand far out to
+    // the sides and would shrink the scene to a strip, so only the hearth counts there.
+    for (const [id, g] of Object.entries(set.landmarks)) {
+      if (stage.tall() && id !== 'hearth') continue;
+      homeBox.setFromObject(g);
+      corners(0, 0);
     }
     stage.setHome(homeTarget, homePoints);
   }
@@ -341,7 +366,8 @@ export function mountSky(
     layoutArc(first);
     set.root.updateMatrixWorld(true);
     updateHome();
-    if (atHomeView()) stage.jumpHome();
+    // The first roster jumps; a later change eases the home view (the stage does it).
+    if (first && atHomeView()) stage.jumpHome();
   }
 
   // ---------------------------------------------------------------- visits
@@ -412,9 +438,15 @@ export function mountSky(
    */
   function open(s: Subject): void {
     if (motion) return;
+    hud.closeMenu();
     if (s.kind === 'member') {
       s.m.pop = 0;
       if (s.m === eagle) s.m.figure.play('squawk');
+    }
+    // The opener takes the focus, so a closed document returns it to the figure's tag.
+    if (!tags.focus(s.kind === 'member' ? s.m.key : '')) {
+      const a = document.activeElement;
+      if (a instanceof HTMLElement) a.blur();
     }
     const target = targetOf(s);
     if (target) {
@@ -439,10 +471,16 @@ export function mountSky(
     syncVisit();
   }
 
+  /**
+   * The tag that takes the focus back after a visit. The tags hide during a visit, so the
+   * record cannot return the focus there itself; the frame does it once the tag shows.
+   */
+  let refocus: string | null = null;
   /** Ends a visit and closes the documents. The camera flies home when `fly`. */
   function leave(fly = true): void {
     closeDoc();
     if (!current) return;
+    if (current.kind === 'member') refocus = current.m.key;
     current = null;
     hud.showCard(null);
     stage.setFree(hud.free(false));
@@ -488,6 +526,7 @@ export function mountSky(
     else leave();
   });
   hud.onClose(() => leave());
+  hud.onDockResize(() => stage.setFree(freeNow()));
   const isActive = (): boolean => host.dataset.active === 'true';
   addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && isActive() && current) leave();
@@ -543,7 +582,7 @@ export function mountSky(
     return docs[docs.length - 1]?.offsetWidth ?? 0;
   }
   /** The free part of the screen now. A document on the right of a wide screen takes its width. */
-  function freeNow(): Free {
+  function freeNow(): Free | readonly Free[] {
     if (!current || !targetOf(current)) return hud.free(current !== null);
     return hud.free(true, docWidth() || 440);
   }
@@ -580,12 +619,20 @@ export function mountSky(
     }
     applyFacts();
   }
-  /** The fact line of each arm's tag. A tag that the director adds gets it within a second. */
+  /**
+   * The fact line of each arm's tag: its hedged total as of the scene's time (the glow follows
+   * the same number), or the feed's total before the scene exists. setFact writes only a change.
+   */
   function applyFacts(): void {
     const live = feed.live;
+    const sc = sceneNow;
     for (const arm of roster) {
-      const a = live?.arms.find((x) => x.arm === arm);
-      tags.setFact(armKey(arm), tagFact(a?.total_hedged_bp ?? null));
+      let bp: number | null;
+      if (sc) {
+        const a = sc.arms.find((x) => x.arm === arm);
+        bp = a?.total_hedged == null ? null : a.total_hedged * 1e4;
+      } else bp = live?.arms.find((x) => x.arm === arm)?.total_hedged_bp ?? null;
+      tags.setFact(armKey(arm), tagFact(live ? bp : null));
     }
   }
   /** The roster, the tags, the menu, and the cards follow the feed. */
@@ -619,19 +666,25 @@ export function mountSky(
     }
     if (!live) {
       hud.setRead(noRecordCard(feed.status));
+      hud.setAsOf(null);
       hud.setStatus(null);
       return;
     }
+    // In a replay each line tells the state as of the replay's time, and the card says so.
+    const replay = !day.clock.live && sc !== null;
+    hud.setAsOf(replay ? replayLine(sc.t) : null);
     hud.setRead(readCard(live, sc));
     const sealed =
       sc && sc.session.session === live.next_session
         ? sc.arms.reduce((n, a) => n + (a.sealed ? 1 : 0), 0)
         : null;
-    hud.setStatus(statusCard(live, feed.status, stale, wallNow(), sealed));
+    hud.setStatus(statusCard(live, feed.status, stale, wallNow(), sealed, replay));
   }
   feed.onChange(applyFeed);
   /** The cards follow the clock and the feed's age once a second, while the view is active. */
   let cardTimer: ReturnType<typeof setInterval> | undefined;
+  /** The time since the replay's cards were last written (s). */
+  let replayCardAge = 0;
 
   // ---------------------------------------------------------------- the arrival and the departure
   type Motion = { kind: 'arrive' | 'settle' | 'depart'; t: number; dur: number; depth: number };
@@ -696,6 +749,11 @@ export function mountSky(
     target: {
       setRoster(arms) {
         const next = [...arms, ...extra];
+        // The same roster needs no hold and no change.
+        if (next.join(' ') === roster.join(' ')) {
+          rosterLater = null;
+          return;
+        }
         if (current !== null || docOpen) rosterLater = next;
         else {
           rosterLater = null;
@@ -748,6 +806,14 @@ export function mountSky(
     stepMotion(dt);
     day.step(dt);
     sceneNow = day.scene;
+    // A replay can run hours of story time in a second: its cards follow 5 times a second.
+    if (!day.clock.live && sceneNow) {
+      replayCardAge += dt;
+      if (replayCardAge >= 0.2) {
+        replayCardAge = 0;
+        refreshCards();
+      }
+    }
     if (rosterLater && current === null && !docOpen) {
       setRoster(rosterLater);
       rosterLater = null;
@@ -816,7 +882,15 @@ export function mountSky(
     tagFrame.height = size.height;
     tagFrame.hidden = current !== null || motion !== null || stage.lift !== 0;
     tags.position(tagFrame);
-    chips.position(dt, tagFrame);
+    if (refocus !== null && !tagFrame.hidden) {
+      const a = document.activeElement;
+      // Only when the focus fell to the page or stays in the closing document: a visitor who
+      // moved it elsewhere keeps it there.
+      const fell = !a || a === document.body || a === host;
+      if (fell || (a instanceof HTMLElement && a.closest('.yd-record'))) tags.focus(refocus);
+      refocus = null;
+    }
+    chips.position(dt, tagFrame, tags);
   });
   stage.setRunning(false);
 
