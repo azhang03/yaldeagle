@@ -64,9 +64,13 @@ export const YALDAWN_REFUSED_TEXT = [
     patterns: [/discord\.com\/api\/webhooks/, /discordapp\.com\/api\/webhooks/],
   },
   {
-    // An API key or a bearer token. "risk-adjusted" passes.
+    // An API key or a bearer token. The key part must hold a capital letter or a digit, so
+    // "risk-adjusted" and a link slug such as /sk-hynix-reports-record-quarterly-profit/ pass.
     rule: 'text:secret',
-    patterns: [/\b(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{20,}/, /\bBearer [A-Za-z0-9._~+/=-]{20,}/],
+    patterns: [
+      /\b(?:sk-|ghp_|github_pat_)(?=[a-z_-]*[A-Z0-9])[A-Za-z0-9_-]{20,}/,
+      /\bBearer [A-Za-z0-9._~+/=-]{20,}/,
+    ],
   },
 ] as const;
 

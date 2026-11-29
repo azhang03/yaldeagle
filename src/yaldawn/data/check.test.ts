@@ -170,9 +170,10 @@ describe('checkYaldawnUpload', () => {
 
   it('refuses a key or a bearer token in a text value', () => {
     for (const note of [
-      `key sk-${'a'.repeat(20)}`,
+      `key sk-${'a1'.repeat(10)}`,
+      `sk-ant-${'a'.repeat(30)}B`,
       `ghp_${'A1'.repeat(10)}`,
-      `github_pat_${'x'.repeat(30)}`,
+      `github_pat_${'x'.repeat(30)}9`,
       `Bearer ${'abc.DEF-1'.repeat(3)}`,
     ]) {
       expect(check('yaldawn/health.json', file('yaldawn/health.json', { note })), note).toEqual(
@@ -181,8 +182,13 @@ describe('checkYaldawnUpload', () => {
     }
   });
 
-  it('accepts risk-adjusted and short keys', () => {
-    for (const note of ['risk-adjusted return', `sk-${'a'.repeat(19)}`, 'Bearer short']) {
+  it('accepts risk-adjusted, short keys, and a link slug that starts like a key', () => {
+    for (const note of [
+      'risk-adjusted return',
+      `sk-${'a1'.repeat(9)}a`,
+      'Bearer short',
+      'https://example.com/sk-hynix-reports-record-quarterly-profit/',
+    ]) {
       expect(check('yaldawn/health.json', file('yaldawn/health.json', { note })), note).toEqual({
         ok: true,
       });
@@ -201,7 +207,7 @@ describe('checkYaldawnUpload', () => {
     expect(check(path, file(path, { token: 'x', note: '/Users/a/' }))).toEqual(
       refused('key:token'),
     );
-    expect(check(path, file(path, { a: `sk-${'a'.repeat(20)}`, b: '/Users/a/' }))).toEqual(
+    expect(check(path, file(path, { a: `sk-${'a1'.repeat(10)}`, b: '/Users/a/' }))).toEqual(
       refused('text:path'),
     );
   });
