@@ -24,16 +24,19 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
+    <!-- First in the page, so the keyboard reaches the toggle before the controls of a view. -->
+    <nav id="view-toggle" aria-label="View">
+      <button type="button" data-view="yaldawn" aria-pressed="false">YALDAWN</button>
+      <button type="button" data-view="nick" aria-pressed="true">Nick</button>
+      <button type="button" data-view="yaldaq" aria-pressed="false">YALDAQ</button>
+      <span class="knob" aria-hidden="true"></span>
+    </nav>
     <div id="nick" data-active="true">
       <div id="app"></div>
       <div id="panel-host"></div>
     </div>
     <div id="yaldaq" class="yq-ui" data-active="false"></div>
-    <nav id="view-toggle" aria-label="View">
-      <button type="button" data-view="nick" aria-pressed="true">Nick</button>
-      <button type="button" data-view="yaldaq" aria-pressed="false">YALDAQ</button>
-      <span class="knob" aria-hidden="true"></span>
-    </nav>
+    <div id="yaldawn" class="yd-ui" data-active="false"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
