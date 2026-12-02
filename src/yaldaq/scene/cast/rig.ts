@@ -82,6 +82,7 @@ export function buildFolder(): Group {
   k.box([0.11, 0.04, 0.012], [-0.08, 0.125, -0.01], '#d9b25f');
   k.box([0.27, 0.2, 0.006], [0.004, 0.012, 0], '#ffffff');
   k.box([0.3, 0.19, 0.012], [0, -0.015, 0.01], '#e8c77a');
+  k.fuse();
   return k.g;
 }
 
@@ -121,6 +122,7 @@ export function buildEnvelope(): EnvelopeObject {
     flap.rotation.x = Math.PI * 0.92 * t;
     card.position.y = 0.11 * clamp01((t - 0.4) / 0.6);
   };
+  k.fuse();
   return Object.assign(k.g, { userData: Object.assign(k.g.userData, { open }) });
 }
 
@@ -129,6 +131,7 @@ export function buildCoin(): Group {
   const k = kit(PAINT);
   k.cyl(0.075, 0.022, [0, 0, 0], '#e2ac2c', [Math.PI / 2, 0, 0]);
   k.cyl(0.056, 0.026, [0, 0, 0], '#f6d36b', [Math.PI / 2, 0, 0]);
+  k.fuse();
   return k.g;
 }
 
@@ -181,7 +184,7 @@ export function rigPerson(F: Kit, o: RigOptions): Rig {
   if (!o.noHead) {
     F.box([headW, headH, 0.4], [0, headH / 2, 0.01], o.skin, null, head);
     eyes = [-1, 1].map((s) =>
-      F.box([0.065, 0.09, 0.02], [s * 0.1, headH * 0.52, 0.215], '#1c1c1e', null, head),
+      F.boxRef([0.065, 0.09, 0.02], [s * 0.1, headH * 0.52, 0.215], '#1c1c1e', null, head),
     );
     if (o.cheeks !== false) {
       for (const s of [-1, 1]) {

@@ -49,7 +49,7 @@ export const DODONA: FigureInfo = {
     const doveY = dove.position.y;
     const falling: Mesh[] = [];
     for (let k = 0; k < 3; k++) {
-      const f = r.fx(r.kit.box([0.09, 0.02, 0.07], [0, 0, 0], '#6cc24a', null, r.inner));
+      const f = r.fx(r.kit.boxRef([0.09, 0.02, 0.07], [0, 0, 0], '#6cc24a', null, r.inner));
       f.visible = false;
       falling.push(f);
     }

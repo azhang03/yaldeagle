@@ -193,6 +193,8 @@ export function buildCharacter(actor: Actor): Character {
     ring.position.set(at.x, 0.015, at.z);
     ring.material.opacity = lit * (0.6 + 0.25 * Math.sin(c.time * 4));
   });
+  c.F.fuse();
+  c.P.fuse();
   return character;
 }
 

@@ -4,27 +4,24 @@
 //
 // The set uses room coordinates: the set root turns by AZ, so a local x is u (to the screen
 // right) and a local z is v (toward the viewer). Every piece faces +z, like the cast.
-// The static parts of each piece merge into one mesh for each material, so the mesh count
-// stays low on phones.
+// The static parts of each piece merge into one mesh for their plain colors and one mesh for
+// each other material, so the mesh count stays low.
 import {
   AdditiveBlending,
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
+  type BufferGeometry,
   Color,
   DoubleSide,
   Group,
   type Material,
-  Matrix3,
-  type Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   PlaneGeometry,
   RepeatWrapping,
   type Texture,
-  Vector3,
 } from 'three';
+import { mergeParts, type Part } from '../../lib/fuse';
 import type { Actor } from '../data/contract';
 import { AZ, type Kit, type Paint, type Vec3, kit, painter, texture } from './kit';
 import type { Rect } from './stage';
@@ -66,6 +63,7 @@ function paintFn(c: string, map?: Texture | null): Material {
 /** The shared paint of the set and the props. */
 export const paint: Paint = Object.assign(paintFn, {
   tone: (c: string): string => c.replace(/^[*~]/, ''),
+  solid: (m: Material): Material | null => lit.solid(m),
 });
 
 /** The palette of the firm. Warm wood and lamp light against a navy night. */
@@ -580,63 +578,13 @@ export function poolMesh(r: number, color = '#ffc98a', opacity = 0.32): Mesh {
   return m;
 }
 
-// Merging. Each piece merges its static meshes into one mesh for each material.
-function mergeParts(parts: readonly (readonly [BufferGeometry, Matrix4])[]): BufferGeometry {
-  let nv = 0;
-  let ni = 0;
-  for (const [geo] of parts) {
-    const n = geo.getAttribute('position').count;
-    nv += n;
-    ni += geo.index ? geo.index.count : n;
-  }
-  const pos = new Float32Array(nv * 3);
-  const nor = new Float32Array(nv * 3);
-  const uv = new Float32Array(nv * 2);
-  const idx = new Uint32Array(ni);
-  const v = new Vector3();
-  const nm = new Matrix3();
-  let ov = 0;
-  let oi = 0;
-  for (const [geo, m] of parts) {
-    nm.getNormalMatrix(m);
-    const P = geo.getAttribute('position');
-    const N = geo.getAttribute('normal');
-    const U = geo.attributes.uv;
-    for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i).applyMatrix4(m);
-      pos[(ov + i) * 3] = v.x;
-      pos[(ov + i) * 3 + 1] = v.y;
-      pos[(ov + i) * 3 + 2] = v.z;
-      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-      nor[(ov + i) * 3] = v.x;
-      nor[(ov + i) * 3 + 1] = v.y;
-      nor[(ov + i) * 3 + 2] = v.z;
-      if (U) {
-        uv[(ov + i) * 2] = U.getX(i);
-        uv[(ov + i) * 2 + 1] = U.getY(i);
-      }
-    }
-    if (geo.index) for (let i = 0; i < geo.index.count; i++) idx[oi + i] = geo.index.getX(i) + ov;
-    else for (let i = 0; i < P.count; i++) idx[oi + i] = ov + i;
-    ov += P.count;
-    oi += geo.index ? geo.index.count : P.count;
-  }
-  const out = new BufferGeometry();
-  out.setAttribute('position', new BufferAttribute(pos, 3));
-  out.setAttribute('normal', new BufferAttribute(nor, 3));
-  out.setAttribute('uv', new BufferAttribute(uv, 2));
-  out.setIndex(new BufferAttribute(idx, 1));
-  out.computeBoundingSphere();
-  return out;
-}
-/** Merges the meshes of group g (at its origin) into one mesh for each material. */
+// Merging. Each piece merges its static meshes into one mesh for each material. The plain lit
+// materials merge further, into one vertex-color mesh for each shadow flag and draw order.
+/** Merges the meshes of group g (at its origin) into few meshes. */
 function bake(g: Group): Group {
   g.updateMatrixWorld(true);
   const inv = g.matrixWorld.clone().invert();
-  const by = new Map<
-    Material,
-    { parts: [BufferGeometry, Matrix4][]; cast: boolean; order: number }
-  >();
+  const by = new Map<Material, { parts: Part[]; cast: boolean; order: number }>();
   g.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     const mat: unknown = o.material;
@@ -648,16 +596,38 @@ function bake(g: Group): Group {
       e = { parts: [], cast: false, order: o.renderOrder };
       by.set(key, e);
     }
-    e.parts.push([o.geometry as BufferGeometry, m]);
+    e.parts.push({ geometry: o.geometry as BufferGeometry, matrix: m });
     e.cast ||= o.castShadow;
   });
   const out = new Group();
+  const solids = new Map<
+    string,
+    { solid: Material; parts: Part[]; cast: boolean; order: number }
+  >();
   for (const [mat, e] of by) {
+    const solid = mat.transparent ? null : paint.solid(mat);
+    if (solid && mat instanceof MeshLambertMaterial) {
+      const key = `${e.cast} ${e.order}`;
+      let s = solids.get(key);
+      if (!s) {
+        s = { solid, parts: [], cast: e.cast, order: e.order };
+        solids.set(key, s);
+      }
+      for (const p of e.parts) s.parts.push({ ...p, color: mat.color });
+      continue;
+    }
     const mesh = new Mesh(mergeParts(e.parts), mat);
     const basic = mat instanceof MeshBasicMaterial;
     mesh.castShadow = e.cast && !(mat.transparent || basic);
     mesh.receiveShadow = !basic;
     mesh.renderOrder = e.order;
+    out.add(mesh);
+  }
+  for (const s of solids.values()) {
+    const mesh = new Mesh(mergeParts(s.parts, true), s.solid);
+    mesh.castShadow = s.cast;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = s.order;
     out.add(mesh);
   }
   return out;
@@ -803,10 +773,10 @@ const PIECES = {
     const w = o.w ?? 1;
     const d = o.d ?? 1;
     const color = o.color ?? '#7b4b3a';
-    const r = k.box([w, 0.008, d], [0, 0.006, 0], color);
+    const r = k.boxRef([w, 0.008, d], [0, 0.006, 0], color);
     r.castShadow = false;
     const edge = new Color(color).offsetHSL(0, 0, 0.05).getStyle();
-    const e = k.box([w - 0.16, 0.009, d - 0.16], [0, 0.007, 0], edge);
+    const e = k.boxRef([w - 0.16, 0.009, d - 0.16], [0, 0.007, 0], edge);
     e.castShadow = false;
   },
   floorLamp(k: Kit): void {
@@ -902,7 +872,7 @@ const PIECES = {
   },
   hazard(k: Kit): void {
     for (let i = 0; i < 6; i++) {
-      const b = k.box(
+      const b = k.boxRef(
         [0.16, 0.006, 0.34],
         [-0.45 + i * 0.18, 0.004, 0],
         i % 2 ? '#1b1d20' : '#e8b923',
@@ -957,9 +927,9 @@ function floor(k: Kit, a: Area): void {
   const d = a.v1 - a.v0;
   const cu = (a.u0 + a.u1) / 2;
   const cv = (a.v0 + a.v1) / 2;
-  const slab = (c: string): Mesh => k.box([w, 0.06, d], [cu, -0.03, cv], c);
+  const slab = (c: string): Mesh => k.boxRef([w, 0.06, d], [cu, -0.03, cv], c);
   const line = (sw: number, sd: number, x: number, z: number, c: string): Mesh =>
-    k.box([sw, 0.004, sd], [x, 0.002, z], c);
+    k.boxRef([sw, 0.004, sd], [x, 0.002, z], c);
   if (a.floor === 'wood') {
     slab(PAL.oak);
     for (let z = a.v0 + 0.25, i = 0; z < a.v1; z += 0.25, i++)
@@ -1013,7 +983,7 @@ function wall(k: Kit, w: Wall): void {
   const lo = alongU ? Math.min(w.a[0], w.b[0]) : Math.min(w.a[1], w.b[1]);
   const hi = alongU ? Math.max(w.a[0], w.b[0]) : Math.max(w.a[1], w.b[1]);
   const put = (len: number, mid: number, h: number, y: number, c: string, t = WALL_T): Mesh =>
-    k.box(alongU ? [len, h, t] : [t, h, len], alongU ? [mid, y, fixed] : [fixed, y, mid], c);
+    k.boxRef(alongU ? [len, h, t] : [t, h, len], alongU ? [mid, y, fixed] : [fixed, y, mid], c);
   for (const [s0, s1] of spans(lo, hi, w.gaps)) {
     const len = s1 - s0;
     const mid = (s0 + s1) / 2;

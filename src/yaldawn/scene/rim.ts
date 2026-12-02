@@ -63,6 +63,8 @@ export function rimPaint(): Paint & { dispose(): void } {
   };
   return Object.assign(paint, {
     tone: (c: string) => c,
+    // The sky's set merges its boxes already.
+    solid: () => null,
     dispose() {
       for (const m of cache.values()) m.dispose();
       cache.clear();

@@ -21,6 +21,7 @@ import {
   type Texture,
   Vector3,
 } from 'three';
+import { fuseSiblings } from '../../lib/fuse';
 
 export type Vec3 = readonly [number, number, number];
 
@@ -74,7 +75,11 @@ export function greyOf(hex: string): string {
   return `#${g}${g}${g}`;
 }
 
-export type Paint = ((c: string, map?: Texture | null) => Material) & { tone(c: string): string };
+export type Paint = ((c: string, map?: Texture | null) => Material) & {
+  tone(c: string): string;
+  /** The vertex-color material that takes the place of a plain material in a merged mesh, or null. */
+  solid(material: Material): Material | null;
+};
 
 /**
  * Makes the materials for one model. `grey` is a muted look. `ghost` is a flat see-through
@@ -85,20 +90,31 @@ export function painter({
   ghost = null,
 }: { grey?: boolean; ghost?: string | null } = {}): Paint {
   const cache = new Map<string, Material>();
+  // The Lambert materials with no map. Merged meshes show them through vertex colors.
+  const plain = new Set<Material>();
+  let solidMaterial: Material | null = null;
   const tone = (c: string): string => (ghost ? ghost : grey ? greyOf(c) : c);
   const paint = (c: string, map?: Texture | null): Material => {
     const key = c + (map ? map.uuid : '');
     let m = cache.get(key);
     if (!m) {
       const o = { color: tone(c), map: map ?? null };
-      m = ghost
-        ? new MeshBasicMaterial({ ...o, transparent: true, opacity: 0.4, depthWrite: false })
-        : new MeshLambertMaterial(o);
+      if (ghost) {
+        m = new MeshBasicMaterial({ ...o, transparent: true, opacity: 0.4, depthWrite: false });
+      } else {
+        m = new MeshLambertMaterial(o);
+        if (!map) plain.add(m);
+      }
       cache.set(key, m);
     }
     return m;
   };
-  return Object.assign(paint, { tone });
+  const solid = (m: Material): Material | null => {
+    if (!plain.has(m)) return null;
+    solidMaterial ??= new MeshLambertMaterial({ vertexColors: true });
+    return solidMaterial;
+  };
+  return Object.assign(paint, { tone, solid });
 }
 
 /** Bold text that fits the width, on a filled background. */
@@ -141,11 +157,17 @@ export interface Kit {
   g: Group;
   paint: Paint;
   /** Size s, center p, color c, turn r. The last argument puts the box in another group. */
-  box(s: Vec3, p: Vec3, c: string, r?: Vec3 | null, parent?: Object3D): Mesh;
+  box(s: Vec3, p: Vec3, c: string, r?: Vec3 | null, parent?: Object3D): void;
   /** Radius r, length h along y (turn it with rot). */
-  cyl(r: number, h: number, p: Vec3, c: string, rot?: Vec3 | null, parent?: Object3D): Mesh;
+  cyl(r: number, h: number, p: Vec3, c: string, rot?: Vec3 | null, parent?: Object3D): void;
   /** A box of thickness t from point a to point b. */
-  beam(a: Vec3, b: Vec3, t: number, c: string, parent?: Object3D): Mesh;
+  beam(a: Vec3, b: Vec3, t: number, c: string, parent?: Object3D): void;
+  /** The same as `box`, but it gives the mesh, and `fuse` does not merge it. */
+  boxRef(s: Vec3, p: Vec3, c: string, r?: Vec3 | null, parent?: Object3D): Mesh;
+  /** The same as `cyl`, but it gives the mesh, and `fuse` does not merge it. */
+  cylRef(r: number, h: number, p: Vec3, c: string, rot?: Vec3 | null, parent?: Object3D): Mesh;
+  /** The same as `beam`, but it gives the mesh, and `fuse` does not merge it. */
+  beamRef(a: Vec3, b: Vec3, t: number, c: string, parent?: Object3D): Mesh;
   /** A flat text label of size w by h at p. */
   label(
     text: string,
@@ -158,11 +180,18 @@ export interface Kit {
   ): Mesh;
   /** A child group at p, for parts that turn. */
   sub(p?: Vec3, parent?: Object3D): Group;
+  /**
+   * Merges the boxes, cylinders, and beams of `box`, `cyl`, and `beam` into as few meshes as the
+   * materials let. Call it once after the build. Later parts stay single. Gives the new meshes.
+   */
+  fuse(): Mesh[];
 }
 
 /** The tools that a model uses: boxes, cylinders, beams, and text labels. Models stand on y = 0 and face +z. */
 export function kit(paint: Paint = painter(), shadow = true): Kit {
   const g = new Group();
+  // The parts that `fuse` merges. Null after the fuse, so later parts stay single.
+  let parts: Mesh[] | null = [];
   function add(
     geo: BufferGeometry,
     s: Vec3,
@@ -179,19 +208,42 @@ export function kit(paint: Paint = painter(), shadow = true): Kit {
     parent.add(m);
     return m;
   }
+  const boxRef = (s: Vec3, p: Vec3, c: string, r?: Vec3 | null, parent?: Object3D): Mesh =>
+    add(unitBox, s, p, c, r, parent);
+  const cylRef = (
+    r: number,
+    h: number,
+    p: Vec3,
+    c: string,
+    rot?: Vec3 | null,
+    parent?: Object3D,
+  ): Mesh => add(unitCyl, [r, h, r], p, c, rot, parent);
+  function beamRef(a: Vec3, b: Vec3, t: number, c: string, parent?: Object3D): Mesh {
+    const A = new Vector3(...a);
+    const B = new Vector3(...b);
+    const mid = A.clone().add(B).multiplyScalar(0.5);
+    const m = add(unitBox, [t, A.distanceTo(B), t], [mid.x, mid.y, mid.z], c, null, parent);
+    m.quaternion.setFromUnitVectors(UP, B.clone().sub(A).normalize());
+    return m;
+  }
   return {
     g,
     paint,
-    box: (s, p, c, r, parent) => add(unitBox, s, p, c, r, parent),
-    cyl: (r, h, p, c, rot, parent) => add(unitCyl, [r, h, r], p, c, rot, parent),
-    beam(a, b, t, c, parent) {
-      const A = new Vector3(...a);
-      const B = new Vector3(...b);
-      const mid = A.clone().add(B).multiplyScalar(0.5);
-      const m = add(unitBox, [t, A.distanceTo(B), t], [mid.x, mid.y, mid.z], c, null, parent);
-      m.quaternion.setFromUnitVectors(UP, B.clone().sub(A).normalize());
-      return m;
+    box(s, p, c, r, parent) {
+      const m = boxRef(s, p, c, r, parent);
+      parts?.push(m);
     },
+    cyl(r, h, p, c, rot, parent) {
+      const m = cylRef(r, h, p, c, rot, parent);
+      parts?.push(m);
+    },
+    beam(a, b, t, c, parent) {
+      const m = beamRef(a, b, t, c, parent);
+      parts?.push(m);
+    },
+    boxRef,
+    cylRef,
+    beamRef,
     label(text, w, h, p, fg, bg, parent = g) {
       const map = texture(
         textCanvas(text, Math.round(256 * (w / h)), 256, paint.tone(fg), paint.tone(bg)),
@@ -206,6 +258,12 @@ export function kit(paint: Paint = painter(), shadow = true): Kit {
       s.position.set(...p);
       parent.add(s);
       return s;
+    },
+    fuse() {
+      if (!parts) return [];
+      const fused = fuseSiblings(parts, paint.solid);
+      parts = null;
+      return fused;
     },
   };
 }
