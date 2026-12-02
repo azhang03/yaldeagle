@@ -4,8 +4,8 @@
 //
 // The set uses room coordinates: the set root turns by AZ, so a local x is u (to the screen
 // right) and a local z is v (toward the viewer). Every piece faces +z, like the cast.
-// The static parts of each piece merge into one mesh for each material, so the mesh count
-// stays low on phones.
+// The static parts of each piece merge into one mesh for their plain colors and one mesh for
+// each other material, so the mesh count stays low.
 import {
   AdditiveBlending,
   BoxGeometry,
