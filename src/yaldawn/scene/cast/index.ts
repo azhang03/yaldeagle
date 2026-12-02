@@ -45,6 +45,11 @@ export interface Figure {
    * `{ instant: true }` the act's end state shows at once, with no motion (after a jump).
    */
   play(act: string, opts?: Readonly<Record<string, unknown>>): void;
+  /**
+   * Merges the still boxes of each part into one mesh. Call it once after the build. The clash
+   * test reads the boxes, so it does not call it.
+   */
+  fuse(): void;
   /** Frees the figure's own geometry and materials. */
   dispose(): void;
 }

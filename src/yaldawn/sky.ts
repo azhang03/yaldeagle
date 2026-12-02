@@ -245,14 +245,17 @@ export function mountSky(
   /** Themis and Tyche stand at fixed places, on plinths with a colored band. */
   function addGod(id: 'themis' | 'tyche', at: Spot, band: string, sub: string): Member {
     const figure = buildFigure(id, null);
+    figure.fuse();
     const slot = set.makeSlot('round', plinthRadius(figure.radius), band);
     return addMember(id, figure, slot, set.root, at, true, { sub, kind: 'god' });
   }
   const themis = addGod('themis', THEMIS_AT, '#3f6e9e', 'the read');
   const tyche = addGod('tyche', TYCHE_AT, '#2f8f8a', 'random books');
+  const eagleFigure = buildFigure('eagle', null);
+  eagleFigure.fuse();
   const eagle = addMember(
     'eagle',
-    buildFigure('eagle', null),
+    eagleFigure,
     set.makeSlot('none', 0),
     set.eagleBase,
     AT_ORIGIN,
@@ -263,6 +266,7 @@ export function mountSky(
   function addArm(arm: string, animate: boolean): void {
     const id = figureFor(arm);
     const figure = buildFigure(id, arm);
+    figure.fuse();
     const pythia = id === 'pythia';
     const slot = pythia
       ? set.makeSlot('none', 0)

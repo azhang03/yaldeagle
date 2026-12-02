@@ -17,6 +17,7 @@ import {
   Vector3,
 } from 'three';
 import { bump, easeOutBack, easeOutCubic, ramp, smoothstep } from '../../../lib/ease';
+import { fuseSiblings } from '../../../lib/fuse';
 import { kit, painter, unitBox, type Kit } from '../../../yaldaq/scene/kit';
 import { CREAM, ROOT, type ModelSpec } from './spec';
 import type { Figure, FigureId } from './index';
@@ -114,6 +115,8 @@ export interface Behaviour {
   /** Puts the free channels on the parts and moves the small props. Runs after the joints. */
   apply?(p: Pose, dt: number, t: number): void;
   readonly acts: Readonly<Record<string, ActDef>>;
+  /** Merges the still boxes that the behaviour made outside the kit. The figure's `fuse` calls it. */
+  fuse?(): void;
 }
 
 export interface FigureInfo {
@@ -200,6 +203,8 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
     parts.set(ps.name, g);
   }
   const meshes = new Map<string, Mesh>();
+  // The spec boxes with no id. A behaviour does not read them, so `fuse` merges them.
+  const plain: Mesh[] = [];
   for (const b of info.spec.boxes) {
     const parent = parts.get(b.part);
     if (!parent) throw new Error(`${info.id}: no part ${b.part}`);
@@ -207,7 +212,7 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
     if (b.id) {
       m.name = b.id;
       meshes.set(b.id, m);
-    }
+    } else plain.push(m);
     if (b.joined) m.userData.joined = b.joined;
   }
   const head = parts.get('head');
@@ -302,31 +307,38 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
     puffs.push(m);
   }
 
-  // The sealed scroll: it lies on the floor of the figure. A late one has a broken seal.
+  // The sealed scroll: it lies on the floor of the figure. A late one has a broken seal. Its
+  // boxes stay single: merged, they would take the solid material of the figure, and glow.
   const scroll = K.sub([info.sealAt[0], SCROLL_REST_Y, info.sealAt[1]], group);
   scroll.userData.part = 'seal-scroll';
   scroll.visible = false;
-  K.box([0.34, 0.13, 0.13], [0, 0, 0], CREAM, null, scroll);
-  for (const s of [-1, 1]) K.box([0.04, 0.16, 0.16], [s * 0.18, 0, 0], '#9a6a3a', null, scroll);
+  K.boxRef([0.34, 0.13, 0.13], [0, 0, 0], CREAM, null, scroll);
+  for (const s of [-1, 1]) K.boxRef([0.04, 0.16, 0.16], [s * 0.18, 0, 0], '#9a6a3a', null, scroll);
   const whole = K.sub([0, 0, 0], scroll);
   whole.userData.part = 'seal-whole';
-  K.box([0.11, 0.11, 0.03], [0, 0, 0.07], '#c8241c', null, whole);
+  K.boxRef([0.11, 0.11, 0.03], [0, 0, 0.07], '#c8241c', null, whole);
   const broken = K.sub([0, 0, 0], scroll);
   broken.userData.part = 'seal-broken';
-  K.box([0.05, 0.11, 0.03], [-0.04, -0.005, 0.07], '#8f1c16', [0, 0, 0.18], broken);
-  K.box([0.05, 0.09, 0.03], [0.045, 0.01, 0.07], '#8f1c16', [0, 0, -0.25], broken);
+  K.boxRef([0.05, 0.11, 0.03], [-0.04, -0.005, 0.07], '#8f1c16', [0, 0, 0.18], broken);
+  K.boxRef([0.05, 0.09, 0.03], [0.045, 0.01, 0.07], '#8f1c16', [0, 0, -0.25], broken);
 
-  // The materials of the figure's own boxes, for the emissive lift. Small boxes (eyes, trims,
-  // coins) cast no shadow: their shadows do not show, and each caster costs a draw in the
-  // shadow map.
-  const lit: MeshLambertMaterial[] = [];
+  // Small boxes (eyes, trims, coins) cast no shadow: their shadows do not show, and each caster
+  // costs a draw in the shadow map.
   inner.traverse((o) => {
-    const m = (o as Mesh).material;
-    if (m instanceof MeshLambertMaterial && !lit.includes(m) && !hasFx(o)) lit.push(m);
     const s = o.scale;
     if ((o as Mesh).isMesh && (Math.max(s.x, s.y, s.z) < 0.22 || s.x * s.y * s.z < 0.003))
       o.castShadow = false;
   });
+  // The materials of the figure's own boxes, for the emissive lift.
+  const lit: MeshLambertMaterial[] = [];
+  function collectLit(): void {
+    lit.length = 0;
+    inner.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshLambertMaterial && !lit.includes(m) && !hasFx(o)) lit.push(m);
+    });
+  }
+  collectLit();
 
   const common: Record<string, ActDef> = {
     arrive: {
@@ -430,6 +442,7 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
   let radius = 0;
   let height = 0;
   let glowOn = false;
+  let fused = false;
   let restOn = false;
   let idleT = hash01(info.id) * 20;
 
@@ -560,6 +573,17 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
     setRest(on) {
       restOn = on;
     },
+    fuse() {
+      if (fused) return;
+      fused = true;
+      const before = materialsOf(group);
+      for (const m of [...fuseSiblings(plain, paint.solid), ...K.fuse()]) owned.push(m.geometry);
+      beh.fuse?.();
+      collectLit();
+      // Free the materials of the boxes that merged away. No mesh uses them now.
+      const after = materialsOf(group);
+      for (const m of before) if (!after.has(m)) m.dispose();
+    },
     play(act, opts) {
       const s = byName.get(act);
       if (!s) return;
@@ -591,4 +615,14 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
 function hasFx(o: Object3D): boolean {
   for (let p: Object3D | null = o; p; p = p.parent) if (p.userData.fx) return true;
   return false;
+}
+
+/** The materials of the meshes under o. */
+function materialsOf(o: Object3D): Set<Material> {
+  const out = new Set<Material>();
+  o.traverse((c) => {
+    const m = (c as Mesh).material;
+    if (m && !Array.isArray(m)) out.add(m);
+  });
+  return out;
 }
