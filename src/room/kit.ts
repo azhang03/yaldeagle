@@ -15,6 +15,7 @@ import {
   type Plane,
   type Texture,
 } from 'three';
+import { fuseSiblings } from '../lib/fuse';
 
 export type Vec3 = readonly [number, number, number];
 
@@ -32,6 +33,8 @@ export interface Paint {
   (color: string, map?: Texture): Material;
   /** The color that the mode shows for a model color. */
   tone(color: string): string;
+  /** The vertex-color material that takes the place of a plain material of this paint, or null. */
+  solid(material: Material): Material | null;
 }
 
 /** A light grey with the same brightness order as the color. Locked items use it. */
@@ -46,11 +49,19 @@ export function greyOf(hex: string): string {
 
 /** Materials of the paints without planes. All exhibits and the gear share them. */
 const sharedMaterials = new Map<string, Material>();
+/** The plain materials of `sharedMaterials`: Lambert with no map. */
+const sharedPlain = new Set<Material>();
+/** Takes the place of the plain shared materials in merged meshes. White, so the vertex color shows. */
+const sharedSolid = new MeshLambertMaterial({ vertexColors: true });
 
 export function createPaint(mode: PaintMode = {}): Paint {
   const { grey = false, ghost, planes } = mode;
   // A paint with planes has its own planes, so it needs its own materials.
   const cache = planes ? new Map<string, Material>() : sharedMaterials;
+  const plain = planes ? new Set<Material>() : sharedPlain;
+  const solidMaterial = planes
+    ? new MeshLambertMaterial({ vertexColors: true, clippingPlanes: planes, clipShadows: true })
+    : sharedSolid;
   const tone = (color: string): string => ghost ?? (grey ? greyOf(color) : color);
   const paint = (color: string, map?: Texture): Material => {
     // The key is the color that the material shows, so equal colors share one material.
@@ -62,26 +73,38 @@ export function createPaint(mode: PaintMode = {}): Paint {
         map: map ?? null,
         ...(planes ? { clippingPlanes: planes, clipShadows: true } : {}),
       };
-      material = ghost
-        ? new MeshBasicMaterial({ ...options, transparent: true, opacity: 0.4, depthWrite: false })
-        : new MeshLambertMaterial(options);
+      if (ghost) {
+        material = new MeshBasicMaterial({
+          ...options,
+          transparent: true,
+          opacity: 0.4,
+          depthWrite: false,
+        });
+      } else {
+        material = new MeshLambertMaterial(options);
+        if (!map) plain.add(material);
+      }
       cache.set(key, material);
     }
     return material;
   };
-  return Object.assign(paint, { tone });
+  const solid = (material: Material): Material | null =>
+    plain.has(material) ? solidMaterial : null;
+  return Object.assign(paint, { tone, solid });
 }
 
 export interface Kit {
   /** Holds all the parts. The model stands on y = 0 and faces +z. */
   readonly group: Group;
-  box(size: Vec3, position: Vec3, color: string, rotation?: Vec3): Mesh;
+  box(size: Vec3, position: Vec3, color: string, rotation?: Vec3): void;
   /** A cylinder with radius r and length h along y. A rotation turns it. */
-  cyl(radius: number, height: number, position: Vec3, color: string, rotation?: Vec3): Mesh;
+  cyl(radius: number, height: number, position: Vec3, color: string, rotation?: Vec3): void;
   /** A square beam with the thickness t from point a to point b. */
   beam(a: Vec3, b: Vec3, thickness: number, color: string): void;
   /** Bold text that fits the width, on a filled background, on a plane w by h. */
   label(text: string, w: number, h: number, position: Vec3, fg: string, bg: string): void;
+  /** Merges the boxes, cylinders, and beams into as few meshes as the materials let. Labels stay. */
+  fuse(): void;
 }
 
 // All kits share one unit box and one unit cylinder.
@@ -91,6 +114,7 @@ const UP = new Vector3(0, 1, 0);
 
 export function createKit(paint: Paint, castShadow = true): Kit {
   const group = new Group();
+  const parts: Mesh[] = [];
 
   function add(
     geometry: BufferGeometry,
@@ -105,14 +129,18 @@ export function createKit(paint: Paint, castShadow = true): Kit {
     if (rotation) mesh.rotation.set(...rotation);
     mesh.castShadow = castShadow;
     group.add(mesh);
+    parts.push(mesh);
     return mesh;
   }
 
   return {
     group,
-    box: (size, position, color, rotation) => add(unitBox, size, position, color, rotation),
-    cyl: (radius, height, position, color, rotation) =>
-      add(unitCylinder, [radius, height, radius], position, color, rotation),
+    box: (size, position, color, rotation) => {
+      add(unitBox, size, position, color, rotation);
+    },
+    cyl: (radius, height, position, color, rotation) => {
+      add(unitCylinder, [radius, height, radius], position, color, rotation);
+    },
     beam(a, b, thickness, color) {
       const from = new Vector3(...a);
       const to = new Vector3(...b);
@@ -136,6 +164,10 @@ export function createKit(paint: Paint, castShadow = true): Kit {
       const mesh = new Mesh(new PlaneGeometry(w, h), paint('#ffffff', texture(canvas)));
       mesh.position.set(...position);
       group.add(mesh);
+    },
+    fuse() {
+      fuseSiblings(parts, paint.solid);
+      parts.length = 0;
     },
   };
 }

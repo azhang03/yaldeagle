@@ -28,6 +28,7 @@ export function createGear(eagle: Eagle, items: readonly ItemDef[]): Gear {
     if (item.status !== 'earned' || !worn) continue;
     const kit = createKit(paint);
     (worn.part === 'model' ? MODELS[item.id] : PARTS[worn.part])(kit);
+    kit.fuse();
     eagle.mounts[worn.mount].add(kit.group);
     kit.group.position.set(...worn.pos);
     kit.group.rotation.set(...(worn.rot ?? [0, 0, 0]));

@@ -14,10 +14,11 @@ import {
   Vector3,
 } from 'three';
 import { smoothstep } from '../lib/ease';
+import { fuseSiblings } from '../lib/fuse';
 import { ROOM_AZIMUTH, roomPoint } from '../lib/room';
 import { AREAS, type AreaId } from './areas';
 import { PATCH_RADIUS, type ItemDef } from './items';
-import { createKit, createPaint, type PaintMode } from './kit';
+import { createKit, createPaint, type Kit, type PaintMode } from './kit';
 import { MODELS } from './models';
 
 export interface Exhibit {
@@ -62,6 +63,8 @@ const ringGeometry = new RingGeometry(0.36, 0.42, 32);
 const hitGeometry = new BoxGeometry(1, 1, 1);
 const patchMaterials = new Map<AreaId, { fill: MeshLambertMaterial; edge: MeshLambertMaterial }>();
 const ringMaterials = new Map<string, { disc: MeshBasicMaterial; ring: MeshBasicMaterial }>();
+/** Takes the place of the patch and edge materials in the merged floor patch. */
+const floorSolid = new MeshLambertMaterial({ vertexColors: true });
 
 function areaMaterials(id: AreaId): { fill: MeshLambertMaterial; edge: MeshLambertMaterial } {
   let m = patchMaterials.get(id);
@@ -120,6 +123,7 @@ export function createExhibit(item: ItemDef): Exhibit {
 
   // The patch is part of the exhibit, so it shrinks away with the item.
   const { fill, edge } = areaMaterials(item.area);
+  const floor: Mesh[] = [];
   for (const [geometry, material] of [
     [patchGeometry, fill],
     [edgeGeometry, edge],
@@ -127,15 +131,20 @@ export function createExhibit(item: ItemDef): Exhibit {
     const mesh = floorMesh(geometry, material, 0.01);
     mesh.receiveShadow = true;
     root.add(mesh);
+    floor.push(mesh);
   }
+  fuseSiblings(floor, () => floorSolid);
   const { disc, ring } = floorRingMaterials(item.status === 'locked' ? LOCKED_RING : area.color);
   root.add(floorMesh(discGeometry, disc, 0.02), floorMesh(ringGeometry, ring, 0.02));
 
   const holder = new Group();
   root.add(holder);
-  const copy = (mode: PaintMode, castShadow = true): Group => {
+  const kits: Kit[] = [];
+  /** With `fuse` false, the kit keeps its single boxes. */
+  const copy = (mode: PaintMode, castShadow = true, fuse = true): Group => {
     const kit = createKit(createPaint(mode), castShadow);
     MODELS[item.id](kit);
+    if (fuse) kits.push(kit);
     return kit.group;
   };
 
@@ -155,7 +164,10 @@ export function createExhibit(item: ItemDef): Exhibit {
     first = copy({ planes: [low] });
     holder.add(first, copy({ grey: true, planes: [high] }));
   } else {
-    main = copy({ grey: true });
+    // This copy does not merge. During a glitch, the faces of the ghosts lie in the planes of
+    // this copy. The depth test lets a ghost face show there only when both faces come from the
+    // same vertex math: the unit box and a matrix.
+    main = copy({ grey: true }, true, false);
     first = main;
     ghosts = GHOSTS.map((ghost) => copy({ ghost }, false));
     holder.add(main, ...ghosts);
@@ -163,6 +175,8 @@ export function createExhibit(item: ItemDef): Exhibit {
   const box = new Box3().setFromObject(first);
   const minY = box.min.y;
   const height = box.max.y - box.min.y;
+  // The kits merge their boxes after the measure, so the measure stays the same.
+  for (const kit of kits) kit.fuse();
 
   const hit = new Mesh(hitGeometry);
   hit.visible = false;
