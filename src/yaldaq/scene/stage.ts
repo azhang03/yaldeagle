@@ -18,6 +18,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import { AZ, EL, at, clamp, clamp01, deg, lerpAngle } from './kit';
+import { createPacer } from '../../lib/pace';
+import { renderProfile } from '../../lib/profile';
 
 /** The floor rectangle that the overview shows, in room units. top: the height of the tallest models. */
 export interface Rect {
@@ -115,7 +117,9 @@ export function createFirmStage(
   opts: { rect: Rect; insets?: Partial<Insets>; panZoom?: boolean },
 ): FirmStage {
   const panZoom = opts.panZoom ?? true;
-  const renderer = new WebGLRenderer({ antialias: true });
+  const profile = renderProfile();
+  const pacer = createPacer(profile.targetFps);
+  const renderer = new WebGLRenderer({ antialias: profile.antialias });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   container.appendChild(renderer.domElement);
@@ -130,7 +134,7 @@ export function createFirmStage(
   const sun = new DirectionalLight('#ffffff', 1.35);
   sun.position.set(-3, 10, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
   Object.assign(sun.shadow.camera, {
     left: -13,
     right: 13,
@@ -271,7 +275,7 @@ export function createFirmStage(
   function resize(): void {
     width = Math.max(1, container.clientWidth);
     height = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, profile.maxPixelRatio));
     renderer.setSize(width, height);
     clampView();
     updateCamera(0);
@@ -388,7 +392,7 @@ export function createFirmStage(
   resize();
 
   // The frame loop. start() stores it, so setRunning(true) can start it again.
-  let frame: (() => void) | null = null;
+  let frame: ((time: number) => void) | null = null;
   let last = 0;
 
   return {
@@ -435,7 +439,8 @@ export function createFirmStage(
     toScreen,
     start(update) {
       last = performance.now();
-      frame = () => {
+      frame = (time: number) => {
+        if (!pacer.tick(time)) return;
         const now = performance.now();
         const dt = Math.min((now - last) / 1000, MAX_DT);
         last = now;
@@ -451,6 +456,7 @@ export function createFirmStage(
         return;
       }
       if (!frame) return;
+      pacer.reset();
       // The first step after a pause starts from now, not from the time of the pause.
       last = performance.now();
       renderer.setAnimationLoop(frame);

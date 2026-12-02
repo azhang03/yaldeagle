@@ -95,10 +95,17 @@ export function createTags(
     layer.appendChild(el);
     return el;
   }
-  const names = new Map<CastActor, HTMLElement>();
-  for (const a of actors) names.set(a, makeTag('yq-name', esc(chars[a].info.name)));
+  // One record for each name tag. position() reads all widths first, then writes all
+  // transforms, so the browser does the layout once.
+  const names = new Map<CastActor, { n: HTMLElement; x: number; y: number; w: number }>();
+  for (const a of actors) {
+    names.set(a, { n: makeTag('yq-name', esc(chars[a].info.name)), x: 0, y: 0, w: 0 });
+  }
+  const placed: { n: HTMLElement; x: number; y: number; w: number }[] = [];
   const bubbles = new Map<CastActor, { el: HTMLElement; until: number; w: number; h: number }>();
   const envTags = new Map<string, HTMLElement>();
+  /** The last HTML of each envelope tag. */
+  const envHTML = new Map<string, string>();
 
   function screenOf(p: Vector3): { x: number; y: number; off: boolean } {
     const s = stage.toScreen(p);
@@ -134,22 +141,28 @@ export function createTags(
         el.style.display = 'none';
         envTags.set(id, el);
       }
-      if (el.innerHTML !== html) el.innerHTML = html;
+      if (envHTML.get(id) !== html) {
+        el.innerHTML = html;
+        envHTML.set(id, html);
+      }
       el.classList.toggle('open', open);
     },
     position({ tokens, busy, visiting, hover, top }) {
       const now = performance.now() / 1000;
       const { width } = stage.size();
       const live: Item[] = [];
+      placed.length = 0;
       for (const a of actors) {
         const c = chars[a];
-        const n = names.get(a);
-        if (n) {
+        const tag = names.get(a);
+        if (tag) {
           if (c.root.visible && !visiting) {
             const s = screenOf(c.root.position);
-            n.style.display = s.off ? 'none' : '';
-            n.style.transform = `translate(${(s.x - n.offsetWidth / 2).toFixed(1)}px, ${(s.y + 6).toFixed(1)}px)`;
-          } else n.style.display = 'none';
+            tag.n.style.display = s.off ? 'none' : '';
+            tag.x = s.x;
+            tag.y = s.y;
+            placed.push(tag);
+          } else tag.n.style.display = 'none';
         }
         const b = bubbles.get(a);
         if (!b) continue;
@@ -169,6 +182,10 @@ export function createTags(
         const x = Math.min(width - b.w - 4, Math.max(4, s.x - b.w / 2));
         live.push({ el: b.el, w: b.w, h: b.h, x, y: s.y - b.h - 8 });
       }
+      for (const t of placed) t.w = t.n.offsetWidth;
+      for (const t of placed) {
+        t.n.style.transform = `translate(${(t.x - t.w / 2).toFixed(1)}px, ${(t.y + 6).toFixed(1)}px)`;
+      }
       stackUp(live, top);
 
       // The envelope tags float over their envelope, only while the mouse is over the
@@ -178,6 +195,7 @@ export function createTags(
         if (!tokens.has(id)) {
           el.remove();
           envTags.delete(id);
+          envHTML.delete(id);
         }
       }
       const above: Item[] = [];

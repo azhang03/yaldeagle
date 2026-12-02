@@ -11,6 +11,7 @@ import {
   type Scene,
   Vector3,
 } from 'three';
+import { renderProfile } from '../../lib/profile';
 
 export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
 export const PHASES: readonly Phase[] = ['dawn', 'day', 'dusk', 'night'];
@@ -274,7 +275,8 @@ export function createSkyLight(scene: Scene): SkyLight {
   const hemi = new HemisphereLight();
   const sun = new DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const size = renderProfile().shadowMapSize;
+  sun.shadow.mapSize.set(size, size);
   Object.assign(sun.shadow.camera, {
     left: -SHADOW_HALF,
     right: SHADOW_HALF,

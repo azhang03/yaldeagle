@@ -14,6 +14,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import { easeInOutCubic } from '../../lib/ease';
+import { createPacer } from '../../lib/pace';
+import { renderProfile } from '../../lib/profile';
 import { clamp, clamp01, lerpAngle } from '../../yaldaq/scene/kit';
 import { type Area, type Room, type Shot, placeShot, shotBox, smallestFit } from './fit';
 
@@ -146,7 +148,9 @@ const PAN_SHARE = 0.3;
 const copyOrbit = (o: Orbit): Orbit => ({ ...o, target: o.target.clone() });
 
 export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
-  const renderer = new WebGLRenderer({ antialias: true });
+  const profile = renderProfile();
+  const pacer = createPacer(profile.targetFps);
+  const renderer = new WebGLRenderer({ antialias: profile.antialias });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   container.appendChild(renderer.domElement);
@@ -412,7 +416,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     },
     start(update) {
       last = performance.now();
-      frame = () => {
+      frame = (time: number) => {
+        if (!pacer.tick(time)) return;
         const now = performance.now();
         const dt = Math.min((now - last) / 1000, MAX_DT);
         last = now;
@@ -430,6 +435,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
         return;
       }
       if (!frame) return;
+      pacer.reset();
       last = performance.now();
       renderer.setAnimationLoop(frame);
     },
@@ -487,7 +493,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   function resize(): void {
     width = Math.max(1, container.clientWidth);
     height = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, profile.maxPixelRatio));
     renderer.setSize(width, height);
     lens();
     const wasHome = atHome && !flight;
@@ -722,7 +728,7 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
     { passive: false },
   );
 
-  let frame: (() => void) | null = null;
+  let frame: ((time: number) => void) | null = null;
   let last = 0;
   resize();
   return stage;

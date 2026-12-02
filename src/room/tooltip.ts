@@ -17,14 +17,19 @@ export function createTooltip(): Tooltip {
   const tip = document.createElement('div');
   tip.id = 'tip';
   document.body.append(tip);
+  /** The item that the tip shows. */
+  let shown: ItemDef | undefined;
   return {
     show(item, x, y) {
-      const title = document.createElement('b');
-      title.textContent = item.title;
-      const line = document.createElement('span');
-      line.textContent = TEXT[item.status];
-      if (item.status === 'locked') line.className = 'locked';
-      tip.replaceChildren(title, line);
+      if (item !== shown) {
+        shown = item;
+        const title = document.createElement('b');
+        title.textContent = item.title;
+        const line = document.createElement('span');
+        line.textContent = TEXT[item.status];
+        if (item.status === 'locked') line.className = 'locked';
+        tip.replaceChildren(title, line);
+      }
       tip.style.display = 'block';
       tip.style.left = `${Math.min(x + 14, innerWidth - 240)}px`;
       tip.style.top = `${y + 16}px`;
