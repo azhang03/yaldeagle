@@ -4,7 +4,7 @@ import { MeshLambertMaterial, type Mesh } from 'three';
 import { bump, easeInOutCubic, ramp } from '../../../lib/ease';
 import { createAnimator } from '../../../eagle/animator';
 import { TUNING } from '../../../eagle/actions';
-import { buildEagle } from '../../../eagle/model';
+import { buildEagle, fuseEagle } from '../../../eagle/model';
 import { hash01, type FigureInfo } from './core';
 import { draft } from './spec';
 
@@ -120,6 +120,11 @@ export const EAGLE: FigureInfo = {
             p.sy -= 0.16 * bump(u, 0, 0.1) + 0.14 * bump(u, 0.9, 1);
           },
         },
+      },
+      fuse() {
+        // Its own vertex-color material, so the glow does not light the eagle of Nick's room.
+        const solid = r.own(new MeshLambertMaterial({ vertexColors: true }));
+        for (const m of fuseEagle(eagle, solid)) r.own(m.geometry);
       },
     };
   },
