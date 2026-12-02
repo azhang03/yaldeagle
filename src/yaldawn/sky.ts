@@ -1062,6 +1062,19 @@ export function mountSky(
     Reflect.set(window, 'yaldawn', view);
     Reflect.set(window, 'yaldawnStage', stage);
   }
+  // The feed and the cards stop while the page is hidden.
+  addEventListener('visibilitychange', () => {
+    if (host.dataset.active !== 'true') return;
+    clearInterval(cardTimer);
+    if (document.visibilityState === 'hidden') {
+      feed.stop();
+      cardTimer = undefined;
+    } else {
+      feed.start();
+      refreshCards();
+      cardTimer = setInterval(refreshCards, 1000);
+    }
+  });
   applyFeed();
   return view;
 }

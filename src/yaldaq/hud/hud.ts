@@ -161,11 +161,13 @@ export function createHud(host: HTMLElement, opts: { stage: FirmStage; feed: Fee
       el.recent,
       recentHTML(recent(model, t), { compact: true, row: innerWidth > innerHeight }),
     );
-    el.timeClock.textContent = `${fmtClock(t, true)} UTC`;
+    const clockText = `${fmtClock(t, true)} UTC`;
+    if (el.timeClock.textContent !== clockText) el.timeClock.textContent = clockText;
     setHTML(el.timeSub, `${fmtDay(t)} ${stateTag()}`);
     const o = s.nextOpening;
     el.pillOpen.hidden = false;
-    el.openCount.textContent = o ? `Next opening ${fmtCountdown(o.at - t)}` : 'No opening known';
+    const countText = o ? `Next opening ${fmtCountdown(o.at - t)}` : 'No opening known';
+    if (el.openCount.textContent !== countText) el.openCount.textContent = countText;
     setHTML(
       el.openSub,
       o

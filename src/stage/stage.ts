@@ -19,6 +19,8 @@ import {
 } from 'three';
 import { boundsPoint, type Bounds } from '../lib/bounds';
 import { cameraPosition, nearFar, type CameraView } from '../lib/view';
+import { createPacer } from '../lib/pace';
+import { renderProfile } from '../lib/profile';
 
 /** Half the size of the shadow camera. It covers the whole room. */
 const SHADOW_HALF = 13;
@@ -47,7 +49,9 @@ export interface Stage {
 }
 
 export function createStage(container: HTMLElement, options: StageOptions): Stage {
-  const renderer = new WebGLRenderer({ antialias: true });
+  const profile = renderProfile();
+  const pacer = createPacer(profile.targetFps);
+  const renderer = new WebGLRenderer({ antialias: profile.antialias });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   // Clipping planes cut the items that are in progress.
@@ -62,7 +66,7 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
   const sun = new DirectionalLight('#ffffff', 1.35);
   sun.position.set(-3, 10, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
   Object.assign(sun.shadow.camera, {
     left: -SHADOW_HALF,
     right: SHADOW_HALF,
@@ -106,7 +110,7 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
     // A hidden container has size 0. Use 1 so that the aspect stays finite.
     width = Math.max(1, container.clientWidth);
     height = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, profile.maxPixelRatio));
     renderer.setSize(width, height);
     if (lastView) setView(lastView);
     // setSize clears the canvas after the frame was drawn. Draw again, so a resize does not
@@ -137,6 +141,7 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
     // With the document connected, the timer ignores the time while the tab is hidden.
     timer.connect(document);
     frame = (time) => {
+      if (!pacer.tick(time)) return;
       timer.update(time);
       // The first step after a start, a pause, or a hidden tab can be large or slightly below 0.
       update(MathUtils.clamp(timer.getDelta(), 0, MAX_DT));
@@ -147,6 +152,7 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
 
   function setRunning(running: boolean): void {
     if (!frame) return;
+    if (running) pacer.reset();
     renderer.setAnimationLoop(running ? frame : null);
   }
 
