@@ -1,6 +1,7 @@
 // The eagle (design T2), built from boxes. The eagle faces +z. Its left side is +x. One unit is
 // about the width of the eagle.
 import { BoxGeometry, Group, Mesh, MeshLambertMaterial, Object3D } from 'three';
+import { fuseSiblings } from '../lib/fuse';
 import { PALETTE, type PaletteColor } from './palette';
 
 export type MountName = 'hat' | 'face' | 'neck' | 'chest' | 'back' | 'foot';
@@ -34,6 +35,8 @@ type Vec3 = readonly [number, number, number];
 // All eagles share one box geometry and one material for each color.
 const unitBox = new BoxGeometry(1, 1, 1);
 const materials = new Map<PaletteColor, MeshLambertMaterial>();
+/** Takes the place of the color materials in the merged parts. White, so the vertex color shows. */
+const solid = new MeshLambertMaterial({ vertexColors: true });
 
 function material(color: PaletteColor): MeshLambertMaterial {
   let m = materials.get(color);
@@ -139,4 +142,15 @@ export function buildEagle(): Eagle {
   };
 
   return { root, body, legL, legR, head, jaw, wingL, wingR, mounts };
+}
+
+/** Merges the boxes of each rigid part of the eagle into one mesh. Returns the new meshes. */
+export function fuseEagle(eagle: Eagle, material: MeshLambertMaterial = solid): Mesh[] {
+  const { legL, legR, body, wingL, wingR, head, jaw } = eagle;
+  return [legL, legR, body, wingL, wingR, head, jaw].flatMap((part) =>
+    fuseSiblings(
+      part.children.filter((o): o is Mesh => o instanceof Mesh),
+      () => material,
+    ),
+  );
 }

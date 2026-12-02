@@ -3,7 +3,7 @@ import type { Pose } from '../eagle/actions';
 import { createAnimator } from '../eagle/animator';
 import { createBrain } from '../eagle/brain';
 import { startManualKeys } from '../eagle/manual-keys';
-import { buildEagle } from '../eagle/model';
+import { buildEagle, fuseEagle } from '../eagle/model';
 import { addMountMarkers } from '../eagle/mount-markers';
 import { attachPointer } from '../input/pointer';
 import { createRandom } from '../lib/rng';
@@ -53,6 +53,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   }
 
   const eagle = buildEagle();
+  fuseEagle(eagle);
   stage.scene.add(eagle.root);
   // The eagle starts with no gear. A visit to an earned item puts its gear on.
   const gear = createGear(eagle, ITEMS);
