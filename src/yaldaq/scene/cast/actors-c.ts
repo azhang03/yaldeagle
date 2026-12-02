@@ -355,8 +355,8 @@ function clerk(c: Core, pal: ClerkPalette, word: string, twin = false): void {
   P.cyl(0.045, 0.045, [0, 0.045, 0], '#d9a521', null, bellTop);
   P.box([0.015, 0.03, 0.015], [0, 0.08, 0], '#d9a521', null, bellTop);
   // The fill slip. The stamp marks it.
-  const slip = P.box([0.14, 0.008, 0.1], [-0.26, 0.545, -0.02], '#fff6d6', null, st);
-  const ink = P.box([0.07, 0.006, 0.05], [-0.26, 0.551, -0.02], pal.ink, null, st);
+  const slip = P.boxRef([0.14, 0.008, 0.1], [-0.26, 0.545, -0.02], '#fff6d6', null, st);
+  const ink = P.boxRef([0.07, 0.006, 0.05], [-0.26, 0.551, -0.02], pal.ink, null, st);
   slip.visible = ink.visible = false;
   const stamp = stampTool(F, r.body, pal.ink);
   stamp.visible = false;

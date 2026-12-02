@@ -122,7 +122,7 @@ export function buildLocker(): Locker {
     root.add(back);
     // The glass door turns on its left edge.
     const pivot = k.sub([x - IW / 2, y0 + IH / 2, D / 2 - 0.01]);
-    const g = k.box([IW, IH, 0.012], [IW / 2, 0, 0], PAL.glass, null, pivot);
+    const g = k.boxRef([IW, IH, 0.012], [IW / 2, 0, 0], PAL.glass, null, pivot);
     g.castShadow = false;
     k.box([IW, 0.025, 0.02], [IW / 2, IH / 2 - 0.012, 0], '#9aa1ab', null, pivot);
     k.box([IW, 0.025, 0.02], [IW / 2, -IH / 2 + 0.012, 0], '#9aa1ab', null, pivot);
@@ -151,6 +151,7 @@ export function buildLocker(): Locker {
   root.traverse((o) => {
     if (o instanceof Mesh && !(o.material instanceof MeshBasicMaterial)) o.receiveShadow = true;
   });
+  k.fuse();
   return {
     root,
     H: topY + 0.06,
@@ -237,6 +238,7 @@ export function buildBlastDoor(): BlastDoor {
   k.g.add(lamp);
   for (let i = 0; i < 3; i++) k.box([0.1, 0.02, 0.01], [-0.64, 0.7 - i * 0.04, 0.122], '#8a8f98');
   k.label('DATA VAULT', 0.9, 0.16, [0, 1.16, 0.0], PAL.sign, PAL.signBg);
+  k.fuse();
   const red = new Color('#ff4d4d');
   const green = new Color('#5cf08f');
   return {
@@ -286,6 +288,7 @@ export function buildConsole(): Console {
     scanner: lamp(-0.17, 'SCAN'),
     loop: lamp(0.17, 'LOOP'),
   };
+  k.fuse();
   return {
     root: k.g,
     setTone(job, tone) {
@@ -316,6 +319,7 @@ export function buildTapeScreen(): TapeScreen {
   const sc = new Mesh(new PlaneGeometry(0.92, 0.54), new MeshBasicMaterial({ map }));
   sc.position.set(0, 1.18, 0.027);
   k.g.add(sc);
+  k.fuse();
   let last = '';
   return {
     root: k.g,
@@ -526,6 +530,7 @@ export function buildBoard(): Board {
   const glow = poolMesh(1.8, '#5f86ff', 0.18);
   glow.position.set(0, 0.025, 0.9);
   k.g.add(glow);
+  k.fuse();
   let last = '';
   return {
     root: k.g,

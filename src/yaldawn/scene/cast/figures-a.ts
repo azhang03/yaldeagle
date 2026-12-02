@@ -200,7 +200,7 @@ export const ACOLYTE: FigureInfo = {
   sealAt: [0.42, 0.4],
   behave(r) {
     const coin = (): Mesh => {
-      const c = r.fx(r.kit.box([0.15, 0.03, 0.15], [0, 0, 0], '#ffd34d', null, r.inner));
+      const c = r.fx(r.kit.boxRef([0.15, 0.03, 0.15], [0, 0, 0], '#ffd34d', null, r.inner));
       c.visible = false;
       return c;
     };

@@ -203,7 +203,7 @@ export function makeFigure(info: FigureInfo, arm: string | null): Figure {
   for (const b of info.spec.boxes) {
     const parent = parts.get(b.part);
     if (!parent) throw new Error(`${info.id}: no part ${b.part}`);
-    const m = K.box(b.size, b.pos, b.color, b.rot ?? null, parent);
+    const m = K.boxRef(b.size, b.pos, b.color, b.rot ?? null, parent);
     if (b.id) {
       m.name = b.id;
       meshes.set(b.id, m);

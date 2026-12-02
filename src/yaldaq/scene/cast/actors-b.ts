@@ -129,8 +129,8 @@ export const ACTORS_B: Partial<Record<Actor, Builder>> = {
         st,
       );
     }
-    const slip = P.box([0.16, 0.008, 0.12], [-0.3, 0.534, -0.02], '#fbfaf6', null, st);
-    const seal = P.cyl(0.03, 0.012, [-0.3, 0.54, -0.02], WAX, null, st);
+    const slip = P.boxRef([0.16, 0.008, 0.12], [-0.3, 0.534, -0.02], '#fbfaf6', null, st);
+    const seal = P.cylRef(0.03, 0.012, [-0.3, 0.54, -0.02], WAX, null, st);
     slip.visible = seal.visible = false;
     c.mark('prop', [0, 0.53, 0.44]);
     c.mark('slot', [0, 0.56, 0.44]);
@@ -289,7 +289,7 @@ export const ACTORS_B: Partial<Record<Actor, Builder>> = {
     F.box([0.6, 0.06, 0.34], [0, 0.03, 0], '#c99a12', null, hd);
     F.box([0.56, 0.54, 0.32], [0, 0.32, 0], AMB, null, hd);
     const dial = own(
-      F.cyl(0.22, 0.02, [0, 0.32, 0.165], '#fbf6ea', [Math.PI / 2, 0, 0], hd),
+      F.cylRef(0.22, 0.02, [0, 0.32, 0.165], '#fbf6ea', [Math.PI / 2, 0, 0], hd),
       '#fbf6ea',
     );
     for (let i = 0; i < 12; i++) {
@@ -339,7 +339,7 @@ export const ACTORS_B: Partial<Record<Actor, Builder>> = {
     chart.position.set(0, 0.18, 0.021);
     mon.add(chart);
     P.box([0.1, 0.04, 0.1], [0.32, 0.545, 0], '#3a3a3c', null, st);
-    const lamp = own(P.cyl(0.05, 0.09, [0.32, 0.61, 0], '#7a2a2a', null, st), '#7a2a2a');
+    const lamp = own(P.cylRef(0.05, 0.09, [0.32, 0.61, 0], '#7a2a2a', null, st), '#7a2a2a');
     P.box([0.15, 0.025, 0.19], [0.08, 0.538, 0.02], '#fbfaf6', [0, 0.2, 0], st);
     c.mark('prop', [0, 0.53, 0.46]);
     c.mark('slot', [0.08, 0.56, 0.48]);
@@ -353,7 +353,7 @@ export const ACTORS_B: Partial<Record<Actor, Builder>> = {
     const rings = F.sub([0, 0.66, 0.04], hd);
     for (const s of [-1, 1]) {
       for (const a of [-0.55, 0, 0.55]) {
-        const m = F.box(
+        const m = F.boxRef(
           [0.17, 0.04, 0.03],
           [s * Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0],
           '#d9480f',
@@ -422,7 +422,7 @@ export const ACTORS_B: Partial<Record<Actor, Builder>> = {
     P.box([0.32, 0.4, 0.32], [0, 0.2, 0], '#e3dccd', null, st);
     P.box([0.36, 0.04, 0.36], [0, 0.42, 0], '#cfc6b3', null, st);
     P.cyl(0.175, 0.015, [0, 0.447, 0], '#bcd9e2', null, st);
-    const fill = P.cyl(0.15, 1, [0, 0.455, 0], '#f2c94c', null, st);
+    const fill = P.cylRef(0.15, 1, [0, 0.455, 0], '#f2c94c', null, st);
     const glass = new Mesh(
       new CylinderGeometry(0.175, 0.175, 0.44, 24, 1, true),
       new MeshLambertMaterial({
@@ -536,7 +536,7 @@ export const ACTORS_B: Partial<Record<Actor, Builder>> = {
       P.box([0.06, 0.15, 0.06], [0, 0.135 + i * 0.15, 0], i % 2 ? '#2b2b30' : '#f5c518', null, st);
     }
     P.cyl(0.085, 0.03, [0, 0.96, 0], '#2b2b30', null, st);
-    const lamp = own(P.cyl(0.075, 0.13, [0, 1.04, 0], '#58b368', null, st), '#58b368');
+    const lamp = own(P.cylRef(0.075, 0.13, [0, 1.04, 0], '#58b368', null, st), '#58b368');
     P.cyl(0.06, 0.03, [0, 1.12, 0], '#2b2b30', null, st);
     c.mark('prop', [-0.6, 1.14, -0.1]);
     c.mark('slot', [0, 0.75, 0.4]);

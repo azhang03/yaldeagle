@@ -57,7 +57,7 @@ export const ACTORS_A: Partial<Record<Actor, Builder>> = {
     P.cyl(0.27, 0.05, [0, 0, 0.05], '#eef2f5', [Math.PI / 2, 0, 0], dish);
     P.cyl(0.21, 0.02, [0, 0, 0.085], '#cfd8e0', [Math.PI / 2, 0, 0], dish);
     P.beam([0, 0, 0.08], [0, 0, 0.3], 0.025, '#7c8794', dish);
-    const tip = own(P.box([0.07, 0.07, 0.07], [0, 0, 0.32], '#e9edf1', null, dish), '#e9edf1');
+    const tip = own(P.boxRef([0.07, 0.07, 0.07], [0, 0, 0.32], '#e9edf1', null, dish), '#e9edf1');
     // A board with one lamp for each of the nine pilot series. A scan lights them one by one.
     const board = P.sub([0, 0.3, 0.24], st);
     for (const s of [-1, 1])
@@ -69,7 +69,7 @@ export const ACTORS_A: Partial<Record<Actor, Builder>> = {
     for (let i = 0; i < 9; i++) {
       lamps.push(
         own(
-          P.box([0.045, 0.06, 0.03], [-0.22 + i * 0.055, 0, 0.025], '#2f3b38', null, face),
+          P.boxRef([0.045, 0.06, 0.03], [-0.22 + i * 0.055, 0, 0.025], '#2f3b38', null, face),
           '#2f3b38',
         ),
       );
@@ -237,11 +237,11 @@ export const ACTORS_A: Partial<Record<Actor, Builder>> = {
     F.box([0.52, H, 0.42], [0, H / 2 + 0.03, 0], T, null, r.head);
     F.box([0.42, 0.22, 0.02], [0, 0.25, 0.215], '#3b2a25', null, r.head);
     r.eyes = [-1, 1].map((s) =>
-      F.box([0.075, 0.1, 0.02], [s * 0.1, 0.25, 0.228], '#fff1dc', null, r.head),
+      F.boxRef([0.075, 0.1, 0.02], [s * 0.1, 0.25, 0.228], '#fff1dc', null, r.head),
     );
     for (const s of [-1, 1]) F.box([0.05, 0.14, 0.16], [s * 0.285, 0.23, 0], D, null, r.head);
     F.cyl(0.02, 0.16, [0, H + 0.1, 0], D, null, r.head);
-    const bulb = own(F.box([0.08, 0.08, 0.08], [0, H + 0.21, 0], CR, null, r.head), CR);
+    const bulb = own(F.boxRef([0.08, 0.08, 0.08], [0, H + 0.21, 0], CR, null, r.head), CR);
     r.headH = H;
     // The chest panel with a plain spark of eight rays.
     const cy = r.legH + r.torsoH * 0.55;
@@ -401,7 +401,7 @@ export const ACTORS_A: Partial<Record<Actor, Builder>> = {
       P.cyl(0.008, 0.44, [0, y, 0], '#c9ced3', [0, 0, Math.PI / 2], st);
       for (let i = 0; i < 5; i++) {
         beads.push(
-          P.box([0.046, 0.06, 0.06], [xr(i), y, 0], ri % 2 ? '#f2efe7' : '#3f74c9', null, st),
+          P.boxRef([0.046, 0.06, 0.06], [xr(i), y, 0], ri % 2 ? '#f2efe7' : '#3f74c9', null, st),
         );
       }
     });
@@ -507,9 +507,9 @@ export const ACTORS_A: Partial<Record<Actor, Builder>> = {
     P.box([0.36, 0.3, 0.02], [0, 0.76, -0.162], '#c9a777', null, st);
     P.box([0.32, 0.26, 0.02], [0, 0.76, -0.15], '#2f3a35', null, st);
     const marks = [0, 1, 2, 3].map((i) =>
-      P.box([0.018, 0.16, 0.006], [-0.09 + i * 0.05, 0.76, -0.138], '#f2f2ee', null, st),
+      P.boxRef([0.018, 0.16, 0.006], [-0.09 + i * 0.05, 0.76, -0.138], '#f2f2ee', null, st),
     );
-    marks.push(P.box([0.24, 0.018, 0.006], [-0.015, 0.76, -0.136], '#f2f2ee', [0, 0, 0.55], st));
+    marks.push(P.boxRef([0.24, 0.018, 0.006], [-0.015, 0.76, -0.136], '#f2f2ee', [0, 0, 0.55], st));
     marks.forEach((m) => (m.visible = false));
     c.mark('prop', [-0.66, 1.06, -0.14]);
     c.mark('slot', [-0.66, 0.5, 0]);
