@@ -137,3 +137,34 @@ describe('fuseSiblings', () => {
     expect(sameSoup(soup(ref), soup(g))).toBe(true);
   });
 });
+
+describe('sameSoup', () => {
+  /** One box with a turn and a non-uniform scale, on its own geometry. */
+  const turnedBox = (geometry: BoxGeometry): Mesh => {
+    const m = new Mesh(geometry, new MeshLambertMaterial({ color: '#d9443a' }));
+    m.scale.set(0.3, 0.5, 0.7);
+    m.rotation.set(0.2, 0.4, 0.1);
+    return m;
+  };
+
+  it('sees a wrong normal', () => {
+    const geometry = new BoxGeometry(1, 1, 1);
+    const normal = geometry.getAttribute('normal');
+    normal.setXYZ(0, normal.getY(0), normal.getX(0), normal.getZ(0));
+    expect(sameSoup(soup(turnedBox(new BoxGeometry(1, 1, 1))), soup(turnedBox(geometry)))).toBe(
+      false,
+    );
+  });
+
+  it('sees a flipped winding', () => {
+    const geometry = new BoxGeometry(1, 1, 1);
+    const index = geometry.index;
+    if (!index) throw new Error('A box geometry has an index.');
+    const a = index.getX(1);
+    index.setX(1, index.getX(2));
+    index.setX(2, a);
+    expect(sameSoup(soup(turnedBox(new BoxGeometry(1, 1, 1))), soup(turnedBox(geometry)))).toBe(
+      false,
+    );
+  });
+});

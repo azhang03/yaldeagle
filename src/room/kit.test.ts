@@ -1,4 +1,4 @@
-import { Mesh, type Object3D } from 'three';
+import { Mesh, Plane, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sameSoup, soup } from '../lib/test-soup';
 import { ITEMS, type ItemId } from './items';
@@ -11,6 +11,7 @@ const IDS = ITEMS.map((item) => item.id).filter((id) => !LABELLED.includes(id));
 const MODES: [string, PaintMode][] = [
   ['color', {}],
   ['grey', { grey: true }],
+  ['cut', { planes: [new Plane(new Vector3(0, -1, 0), 0.2)] }],
 ];
 
 function meshCount(root: Object3D): number {
