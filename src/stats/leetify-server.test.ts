@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseLeetifySummary } from './leetify';
 import {
+  LEETIFY_BROWSER_CACHE,
   LEETIFY_CDN_CACHE,
   LEETIFY_URL,
   leetifyResponse,
@@ -60,12 +61,14 @@ describe('leetifyResponse', () => {
     expect(calls[0]!.init?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('answers with only the four values, a CDN cache header, and no-store for the browser', async () => {
+  it('answers with only the four values, a CDN cache header, and a browser header', async () => {
     stubFetch(json(PROFILE));
     const r = await leetifyResponse(KEY);
     expect(r.status).toBe(200);
     expect(r.headers.get('Vercel-CDN-Cache-Control')).toBe(LEETIFY_CDN_CACHE);
-    expect(r.headers.get('Cache-Control')).toBe('no-store');
+    expect(r.headers.get('Cache-Control')).toBe(LEETIFY_BROWSER_CACHE);
+    // Vercel's CDN does not cache an answer with one of these in Cache-Control.
+    expect(r.headers.get('Cache-Control')).not.toMatch(/no-store|no-cache|private/);
     const text = await r.text();
     expect(text).not.toContain(KEY);
     const body = JSON.parse(text) as unknown;
@@ -167,6 +170,14 @@ describe('the memory of the Leetify route', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('does not use its copy when the clock moved back', async () => {
+    const calls = stubFetch(json(PROFILE));
+    await leetifyResponse(KEY);
+    later(-1000);
+    await leetifyResponse(KEY);
+    expect(calls).toHaveLength(2);
+  });
+
   it('shares one request among calls that come together', async () => {
     const calls = stubFetch(json(PROFILE));
     const answers = await Promise.all([leetifyResponse(KEY), leetifyResponse(KEY)]);
@@ -195,6 +206,9 @@ describe('the memory of the Leetify route', () => {
     ['a short Retry-After', '5', 30_000],
     ['a long Retry-After', '3600', 600_000],
     ['no Retry-After', null, 30_000],
+    ['a Retry-After that is too large', '1e306', 600_000],
+    ['a Retry-After of Infinity', 'Infinity', 600_000],
+    ['a Retry-After that is not a number', 'soon', 30_000],
   ])('keeps the wait after a 429 with %s from 30 s to 10 minutes', async (_, header, waitMs) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const calls = stubFetch(json({}, 429, header === null ? {} : { 'Retry-After': header }));

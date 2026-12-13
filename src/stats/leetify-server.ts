@@ -9,19 +9,23 @@ export const LEETIFY_URL = `https://api-public.cs-prod.leetify.com/v3/profile?st
 /**
  * The cache headers of a good answer. Vercel's CDN keeps it for 2 hours, and may then give the
  * old answer for 1 more hour while it gets a new one. Only Vercel reads
- * `Vercel-CDN-Cache-Control`, and Vercel does not send it on. The browser gets `no-store`, so it
- * keeps no copy of Leetify's data. With the copy in memory below (at most 10 minutes old), no
- * visitor gets data older than about 3 hours and 10 minutes. Leetify's rules let a site keep
- * their data for at most 8 hours.
+ * `Vercel-CDN-Cache-Control`, and Vercel does not send it on. The browser gets Vercel's own
+ * default, so it asks again before each use. It does not get `no-store`: Vercel's docs say that
+ * the CDN does not cache an answer with `no-store`, `no-cache`, or `private` in
+ * `Cache-Control`. With the copy in memory below (at most 10 minutes old), no visitor gets data
+ * older than about 3 hours and 10 minutes. Leetify's rules let a site keep their data for at
+ * most 8 hours.
  */
 export const LEETIFY_CDN_CACHE = 'max-age=7200, stale-while-revalidate=3600';
+export const LEETIFY_BROWSER_CACHE = 'public, max-age=0, must-revalidate';
 
 const TIMEOUT_MS = 8000;
 /**
  * The CDN keys its cache on the full address, so a caller can get past it with a new query
  * string each time. So each warm instance also keeps the last good values in memory for 10
- * minutes and asks Leetify at most 6 times an hour. Leetify's limits for each key are 60
- * requests a minute and 10,000 a day.
+ * minutes. While Leetify answers well, an instance asks at most 6 times an hour. When a fault
+ * repeats, it asks once in each wait, at most each 30 s. Both stay inside Leetify's limits for
+ * each key: 60 requests a minute and 10,000 a day.
  */
 const COPY_MS = 10 * 60_000;
 /** After a fault of Leetify, the function asks again only after this wait. */
@@ -51,15 +55,16 @@ function faultResponse({ status, error }: Fault): Response {
   return Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-/** The wait after a 429: the seconds or the date of `Retry-After`, from 30 s to 10 minutes. */
+/**
+ * The wait after a 429: the seconds or the date of `Retry-After`, from 30 s to 10 minutes. A
+ * number that is too large gives 10 minutes. Only a value that is not a number or a date gives
+ * 30 s.
+ */
 function retryAfterMs(header: string | null): number {
   if (header === null) return WAIT_MS;
-  const seconds = Number(header);
-  const ms =
-    header.trim() !== '' && Number.isFinite(seconds)
-      ? seconds * 1000
-      : Date.parse(header) - Date.now();
-  return Number.isFinite(ms) ? Math.min(MAX_WAIT_MS, Math.max(WAIT_MS, ms)) : WAIT_MS;
+  const seconds = header.trim() === '' ? NaN : Number(header);
+  const ms = Number.isNaN(seconds) ? Date.parse(header) - Date.now() : seconds * 1000;
+  return Number.isNaN(ms) ? WAIT_MS : Math.min(MAX_WAIT_MS, Math.max(WAIT_MS, ms));
 }
 
 const isTimeout = (e: unknown): boolean => e instanceof Error && e.name === 'TimeoutError';
@@ -111,7 +116,9 @@ export async function leetifyResponse(key: string | undefined): Promise<Response
   // A missing key is not a fault of Leetify, so it starts no wait.
   if (!key) return faultResponse({ status: 502, error: 'no-key' });
   const now = Date.now();
-  if (copy && now - copy.at < COPY_MS) return good(copy.stats);
+  // A clock that moved back gives a negative age. Then the copy is not used.
+  const age = copy ? now - copy.at : -1;
+  if (copy && age >= 0 && age < COPY_MS) return good(copy.stats);
   if (blocked && now < blocked.until) return faultResponse(blocked.fault);
   // Calls that come while a request runs share its outcome.
   pending ??= ask(key).finally(() => (pending = null));
@@ -127,6 +134,9 @@ export async function leetifyResponse(key: string | undefined): Promise<Response
 
 function good(stats: LeetifyStats): Response {
   return Response.json(stats, {
-    headers: { 'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': LEETIFY_CDN_CACHE },
+    headers: {
+      'Cache-Control': LEETIFY_BROWSER_CACHE,
+      'Vercel-CDN-Cache-Control': LEETIFY_CDN_CACHE,
+    },
   });
 }
