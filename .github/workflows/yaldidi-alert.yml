@@ -2,11 +2,15 @@
 # sends one Discord message when the mind goes silent and one when it comes back. The rules are in
 # src/yaldidi/data/alert.ts, the script in scripts/yaldidi-alert.ts. GitHub can start a scheduled
 # run late, at busy times by an hour or more, and it can skip a run.
+# It runs at minutes 7, 22, 37, and 52. GitHub delays and drops scheduled runs most at the full
+# hour, so the runs stay off it. The first schedule (*/15) gave no scheduled run in its first
+# 14 hours (2026-12-13). So each check of the alert also looks at the run list:
+# gh run list --workflow yaldidi-alert.yml --event schedule
 name: yaldidi-alert
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       test:
