@@ -1,0 +1,59 @@
+# The alert for a silent Yaldidi. Each 15 minutes it reads yaldidi/now.json in the store. It
+# sends one Discord message when the mind goes silent and one when it comes back. The rules are in
+# src/yaldidi/data/alert.ts, the script in scripts/yaldidi-alert.ts. GitHub can start a scheduled
+# run late, at busy times by an hour or more, and it can skip a run.
+name: yaldidi-alert
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send one message marked TEST. It changes no state.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A second run waits until the first run ends, so two runs never share the state.
+concurrency:
+  group: yaldidi-alert
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    # Forks do nothing.
+    if: github.repository == 'azhang03/yaldeagle'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Node 22.18 or later runs the TypeScript script with no build.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The state is one word, ok or silent, from the last run. A workflow has no other free
+      # place that keeps it between runs, so it lives in the Actions cache. An entry cannot
+      # change, so each change of state saves a new entry, and each run restores the newest
+      # entry by the key prefix. Each run uses the newest entry, so GitHub keeps it (it removes
+      # an entry after 7 days with no use). When the cache is gone, the state is none. Then at
+      # worst one more message comes: a mind that is still silent is reported again.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .yaldidi-alert/state
+          key: yaldidi-alert-state-${{ github.run_id }}
+          restore-keys: yaldidi-alert-state-
+      - id: check
+        run: node scripts/yaldidi-alert.ts .yaldidi-alert/state ${{ inputs.test && '--test' || '' }}
+        env:
+          YALDIDI_ALERT_WEBHOOK_URL: ${{ secrets.YALDIDI_ALERT_WEBHOOK_URL }}
+          YALDIDI_ALERT_USER_ID: ${{ secrets.YALDIDI_ALERT_USER_ID }}
+      - if: steps.check.outputs.changed == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .yaldidi-alert/state
+          key: yaldidi-alert-state-${{ github.run_id }}-${{ github.run_attempt }}
