@@ -29,6 +29,8 @@ export interface Voice {
   ready(): boolean;
   /** The line to show now, or null. A line that this gives counts as shown. */
   next(): YaldidiLine | null;
+  /** The newest file that passed the check, or null before the first one. The status card reads it. */
+  file(): YaldidiNow | null;
 }
 
 /** A line that can still show, with its time in ms. */
@@ -58,12 +60,14 @@ export function createVoice(
   let waiting: Waiting | null = null;
   let builtMs = NaN;
   let awake = false;
+  let last: YaldidiNow | null = null;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let polling: Promise<void> | null = null;
   let lastFetch = -Infinity;
 
   function accept(data: YaldidiNow): void {
+    last = data;
     builtMs = builtAtMs(data.built_at);
     awake = data.state === 'awake';
     waiting = null;
@@ -130,5 +134,6 @@ export function createVoice(
       }
       return line;
     },
+    file: () => last,
   };
 }
