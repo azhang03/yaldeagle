@@ -3,6 +3,8 @@
 // Discord through a webhook. It stores nothing, logs no text, and logs no address. The rate limit
 // is a Vercel Firewall rule, not code. No DOM, no Three.js.
 
+import { YALDIDI_BLANK, YALDIDI_TEXT_CHARS } from './data/check';
+
 /** The route of the Vercel function (api/note.ts) and of the dev server. */
 export const NOTE_ROUTE = '/api/note';
 
@@ -42,11 +44,8 @@ const ORIGINS = ['https://www.yalda.si', 'https://yalda.si'];
 /** A local dev address: the dev server or the preview server on this computer. */
 const DEV_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/;
 
-/** A control character (Unicode Cc), or a line or paragraph separator. */
-const NAME_BAD = /[\p{Cc}\u2028\u2029]/u;
 /** The line breaks that a text can have. */
 const LINE_BREAK = /\r\n|\n|\r/g;
-const CONTROL = /\p{Cc}/u;
 
 /** Discord: no embeds, so a link gets no preview. */
 const SUPPRESS_EMBEDS = 1 << 2;
@@ -59,18 +58,27 @@ export function noteOriginAllowed(origin: string | null): boolean {
   return origin !== null && (ORIGINS.includes(origin) || DEV_ORIGIN.test(origin));
 }
 
-/** The name with the space at its ends removed, or null when it breaks a rule. */
+/**
+ * The name with the space at its ends removed, or null when it breaks a rule: 1 to 24 characters,
+ * not only blank, and no line break, control character, or invisible format or bidi character
+ * (the store's `text:chars`).
+ */
 export function cleanName(name: string): string | null {
   const s = name.trim();
   const n = [...s].length;
-  return n >= 1 && n <= NOTE_MAX_NAME && !NAME_BAD.test(s) ? s : null;
+  const ok = n <= NOTE_MAX_NAME && !YALDIDI_BLANK.test(s) && !YALDIDI_TEXT_CHARS.test(s);
+  return ok ? s : null;
 }
 
-/** The text with the space at its ends removed, or null when it breaks a rule. */
+/** The text with the space at its ends removed, or null: the name's rules, but line breaks pass. */
 export function cleanText(text: string): string | null {
   const s = text.trim();
   const n = [...s].length;
-  return n >= 1 && n <= NOTE_MAX_TEXT && !CONTROL.test(s.replace(LINE_BREAK, '')) ? s : null;
+  const ok =
+    n <= NOTE_MAX_TEXT &&
+    !YALDIDI_BLANK.test(s) &&
+    !YALDIDI_TEXT_CHARS.test(s.replace(LINE_BREAK, ''));
+  return ok ? s : null;
 }
 
 /**

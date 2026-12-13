@@ -78,13 +78,19 @@ export const YALDIDI_REFUSED_TEXT: readonly { rule: string; patterns: readonly R
   { rule: 'text:fullname', patterns: [YALDIDI_TEXT_FULLNAME] },
 ];
 
+/**
+ * A text that only looks blank: white space and the filler characters that show nothing (Hangul
+ * fillers U+115F, U+1160, U+3164, and the blank Braille pattern U+2800).
+ */
+export const YALDIDI_BLANK = /^[\s\u115f\u1160\u2800\u3164]*$/u;
+
 /** All `text:` rules in order. Each test is true when the text breaks the rule. */
 const TEXT_RULES: readonly { rule: string; breaks: (text: string, max: number) => boolean }[] = [
   {
     // The length counts Unicode code points, so the mind's Python gate gets the same number.
-    // A text of only white space counts as empty.
+    // A text that only looks blank counts as empty.
     rule: 'text:length',
-    breaks: (text, max) => text.trim() === '' || [...text].length > max,
+    breaks: (text, max) => YALDIDI_BLANK.test(text) || [...text].length > max,
   },
   { rule: 'text:chars', breaks: (text) => YALDIDI_TEXT_CHARS.test(text) },
   ...YALDIDI_REFUSED_TEXT.map(({ rule, patterns }) => ({

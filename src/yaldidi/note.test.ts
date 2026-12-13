@@ -159,4 +159,46 @@ describe('noteResponse', () => {
       fault,
     );
   });
+
+  it('refuses a name or a text that only looks blank, or has an invisible or bidi character', async () => {
+    const name = { status: 422, error: 'name' };
+    const text = { status: 422, error: 'text' };
+    for (const blank of ['\u3164', '\u2800\u2800', ' \u115f\u1160 ']) {
+      expect(await answer(request({ ...GOOD, name: blank }))).toEqual(name);
+      expect(await answer(request({ ...GOOD, text: blank }))).toEqual(text);
+    }
+    for (const hidden of ['Ni\u200bck', 'Ni\u202eck', 'Ni\u2066ck', 'Ni\u00adck']) {
+      expect(await answer(request({ ...GOOD, name: hidden }))).toEqual(name);
+      expect(await answer(request({ ...GOOD, text: hidden }))).toEqual(text);
+    }
+    expect(await answer(request({ ...GOOD, text: 'one\u2028two' }))).toEqual(text);
+    // An emoji with U+200D passes, and a filler inside a real text passes.
+    expect(await answer(request({ ...GOOD, name: '👩\u200d🔧 Bo' }))).toEqual(PASS);
+    expect(await answer(request({ ...GOOD, text: 'hi \u3164 there' }))).toEqual(PASS);
+  });
+
+  it('refuses a streamed body above 2,000 bytes with no content-length', async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...GOOD, text: 'a'.repeat(2100) }));
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(bytes.slice(0, 1000));
+        c.enqueue(bytes.slice(1000));
+        c.close();
+      },
+    });
+    const req = new Request('https://www.yalda.si/api/note', {
+      method: 'POST',
+      headers: { origin: 'https://www.yalda.si' },
+      body: stream,
+      duplex: 'half',
+    } as RequestInit);
+    expect(req.headers.get('content-length')).toBeNull();
+    expect(await answer(req)).toEqual({ status: 400, error: 'bad-request' });
+  });
+
+  it('gives send a signal, so a slow webhook cannot hold the function', async () => {
+    const { send, calls } = fakeSend();
+    await answer(request(GOOD), ENV, send);
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+  });
 });

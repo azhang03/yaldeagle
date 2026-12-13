@@ -199,6 +199,18 @@
   "fail": [
     {
       "rule": "text:length",
+      "text": "\u3164"
+    },
+    {
+      "rule": "text:length",
+      "text": "\u2800\u2800"
+    },
+    {
+      "rule": "text:length",
+      "text": " \u115f\u1160 "
+    },
+    {
+      "rule": "text:length",
       "text": ""
     },
     {
