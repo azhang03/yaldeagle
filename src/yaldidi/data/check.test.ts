@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest';
+import { YALDAWN_PATH } from '../../yaldawn/data/feed-paths';
+import { FEED_PATH } from '../../yaldaq/data/feed-paths';
+import { YALDIDI_REFUSED_TEXT, checkYaldidiUpload, yaldidiTextRule } from './check';
+import { YALDIDI_MOOD_CAUSES, YALDIDI_MOOD_WORDS } from './contract';
+import { YALDIDI_PATH } from './feed-paths';
+import fixtureText from './text-rules.fixture.json?raw';
+
+const NOW = Date.parse('2026-12-12T20:16:00Z');
+const PATH = 'yaldidi/now.json';
+
+type Line = Record<string, unknown>;
+const line = (text: string, extra: Line = {}): Line => ({
+  id: '20261212T201500Z',
+  at: '2026-12-12T20:15:00Z',
+  text,
+  ...extra,
+});
+
+/** A small made-up file. `undefined` in `extra` removes a key. */
+const file = (extra: Record<string, unknown> = {}): Record<string, unknown> => {
+  const data: Record<string, unknown> = {
+    schema: 1,
+    track: 'yaldidi',
+    built_at: '2026-12-12T20:15:00Z',
+    state: 'awake',
+    mood: { level: 72, word: 'happy', because: 'a friend talked to it' },
+    wish: 'a culvert sticker',
+    lines: [line('The bridge held all day.')],
+    ...extra,
+  };
+  for (const key of Object.keys(data)) if (data[key] === undefined) delete data[key];
+  return data;
+};
+const withText = (text: string) => file({ lines: [line('A good line.'), line(text)] });
+
+const check = (data: unknown, path = PATH) => checkYaldidiUpload(path, data, NOW);
+const refused = (rule: string) => ({ ok: false, rule });
+const passed = { ok: true };
+
+const fixture = JSON.parse(fixtureText) as {
+  pass: { near: string; text: string }[];
+  fail: { rule: string; text: string }[];
+};
+const TEXT_RULE_NAMES = [
+  'text:length',
+  'text:chars',
+  'text:link',
+  'text:mention',
+  'text:market',
+  'text:path',
+  'text:webhook',
+  'text:secret',
+  'text:fullname',
+];
+
+describe('YALDIDI_PATH', () => {
+  it('matches only yaldidi/now.json', () => {
+    expect(YALDIDI_PATH.test(PATH)).toBe(true);
+    for (const path of [
+      'now.json',
+      'yaldidi/board.json',
+      'yaldidi/now.json/x',
+      'yaldidi/nowx.json',
+      'yaldidi/../now.json',
+      'yaldawn/now.json',
+      'x/yaldidi/now.json',
+    ]) {
+      expect(YALDIDI_PATH.test(path), path).toBe(false);
+    }
+  });
+
+  it('shares no path with the other tracks', () => {
+    expect(FEED_PATH.test(PATH)).toBe(false);
+    expect(YALDAWN_PATH.test(PATH)).toBe(false);
+  });
+});
+
+describe('checkYaldidiUpload', () => {
+  it('accepts the sample file, with and without mood and wish, and with no lines', () => {
+    expect(check(file())).toEqual(passed);
+    expect(check(file({ mood: undefined, wish: undefined }))).toEqual(passed);
+    expect(check(file({ lines: [], state: 'asleep' }))).toEqual(passed);
+  });
+
+  it('path: refuses a path outside the Yaldidi files', () => {
+    expect(check(file(), 'live.json')).toEqual(refused('path'));
+    expect(check(file(), 'yaldidi/board.json')).toEqual(refused('path'));
+    expect(check(file(), 'yaldawn/live.json')).toEqual(refused('path'));
+  });
+
+  it('schema: refuses a top level that is not a plain object, or a schema other than 1', () => {
+    expect(check([file()])).toEqual(refused('schema'));
+    expect(check(null)).toEqual(refused('schema'));
+    expect(check(file({ schema: 2 }))).toEqual(refused('schema'));
+    expect(check(file({ schema: '1' }))).toEqual(refused('schema'));
+  });
+
+  it('track: refuses a track other than yaldidi', () => {
+    expect(check(file({ track: 'yaldawn' }))).toEqual(refused('track'));
+    expect(check(file({ track: undefined }))).toEqual(refused('track'));
+  });
+
+  it('built-at: refuses a built_at that is not an ISO time in UTC', () => {
+    for (const built_at of [undefined, 5, '2026-12-12T20:15:00', '2026-12-12T20:15:00+01:00']) {
+      expect(check(file({ built_at })), String(built_at)).toEqual(refused('built-at'));
+    }
+    expect(check(file({ built_at: '2026-12-12T20:15:00.250Z' }))).toEqual(passed);
+  });
+
+  it('keys: refuses a key that the contract does not name', () => {
+    expect(check(file({ later: 1 }))).toEqual(refused('keys'));
+    expect(check(file({ lines: [line('Hi.', { note: 'x' })] }))).toEqual(refused('keys'));
+    expect(check(file({ lines: [line('Hi.'), line('Ho.', { url: 'x' })] }))).toEqual(
+      refused('keys'),
+    );
+  });
+
+  it('state: refuses a state other than awake or asleep', () => {
+    expect(check(file({ state: 'asleep' }))).toEqual(passed);
+    for (const state of [undefined, 'away', 'Awake', 1]) {
+      expect(check(file({ state })), String(state)).toEqual(refused('state'));
+    }
+  });
+
+  it('lines: refuses more than 8 lines, and takes 8', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => line(`Line ${i}.`));
+    expect(check(file({ lines: many(8) }))).toEqual(passed);
+    expect(check(file({ lines: many(9) }))).toEqual(refused('lines'));
+  });
+
+  it('lines: refuses a wrong form of the list, of a line, of id, at, or text', () => {
+    for (const lines of [
+      undefined,
+      {},
+      'x',
+      [null],
+      ['text'],
+      [[]],
+      [line('Hi.', { id: undefined })],
+      [line('Hi.', { id: '2026-12-12T20:15:00Z' })],
+      [line('Hi.', { id: '20261212T201500' })],
+      [line('Hi.', { id: 5 })],
+      [line('Hi.', { at: undefined })],
+      [line('Hi.', { at: '20261212T201500Z' })],
+      [line('Hi.', { at: '2026-12-12T20:15:00+01:00' })],
+      [line('Hi.', { text: undefined })],
+      [line('Hi.', { text: 5 })],
+      [line('Hi.', { text: ['Hi.'] })],
+    ]) {
+      expect(check(file({ lines })), JSON.stringify(lines)).toEqual(refused('lines'));
+    }
+  });
+
+  it('text:length: refuses an empty text and a text above 140 characters', () => {
+    expect(check(withText('x'.repeat(140)))).toEqual(passed);
+    expect(check(withText('x'.repeat(141)))).toEqual(refused('text:length'));
+    expect(check(withText(''))).toEqual(refused('text:length'));
+  });
+
+  it('text:chars: refuses a line break or a control character', () => {
+    expect(check(withText('one two'))).toEqual(passed);
+    expect(check(withText('one\ntwo'))).toEqual(refused('text:chars'));
+    expect(check(withText('one\u0007'))).toEqual(refused('text:chars'));
+  });
+
+  it('text:link: refuses a link', () => {
+    expect(check(withText('I think https is a protocol.'))).toEqual(passed);
+    expect(check(withText('see HTTPS://example.com'))).toEqual(refused('text:link'));
+    expect(check(withText('www.example.com'))).toEqual(refused('text:link'));
+    expect(check(withText('discord.gg/abc'))).toEqual(refused('text:link'));
+  });
+
+  it('text:mention: refuses a mention', () => {
+    expect(check(withText('everyone is here'))).toEqual(passed);
+    for (const text of ['<@1>', '<#1>', '@everyone', '@here']) {
+      expect(check(withText(text)), text).toEqual(refused('text:mention'));
+    }
+  });
+
+  it('text:market: refuses a market code at a word start', () => {
+    expect(check(withText('KXAB and BKXHIGHNY'))).toEqual(passed);
+    expect(check(withText('I like KXHIGHNY'))).toEqual(refused('text:market'));
+  });
+
+  it('text:path, text:webhook, text:secret: refuses the texts of the YALDAWN check', () => {
+    expect(check(withText('risk-adjusted, at home, discord.com'))).toEqual(passed);
+    expect(check(withText('/Users/andrew/x'))).toEqual(refused('text:path'));
+    expect(check(withText('discord.com/api/webhooks/1/abc'))).toEqual(refused('text:webhook'));
+    expect(check(withText(`sk-${'a1'.repeat(10)}`))).toEqual(refused('text:secret'));
+  });
+
+  it('text:fullname: refuses the two names next to each other', () => {
+    expect(check(withText('Michael and Barin'))).toEqual(passed);
+    expect(check(withText('hi michael  barin'))).toEqual(refused('text:fullname'));
+  });
+
+  it('mood: takes each word, each cause, and the two end levels', () => {
+    for (const word of YALDIDI_MOOD_WORDS) {
+      for (const because of YALDIDI_MOOD_CAUSES) {
+        expect(check(file({ mood: { level: 0, word, because } }))).toEqual(passed);
+      }
+    }
+    expect(
+      check(file({ mood: { level: 100, word: 'delighted', because: 'a quiet day' } })),
+    ).toEqual(passed);
+  });
+
+  it('mood: refuses a wrong level, word, cause, form, or key', () => {
+    const good = { level: 72, word: 'happy', because: 'a friend talked to it' };
+    for (const mood of [
+      null,
+      'happy',
+      [],
+      { ...good, level: -1 },
+      { ...good, level: 101 },
+      { ...good, level: 72.5 },
+      { ...good, level: '72' },
+      { ...good, word: 'sad' },
+      { ...good, word: 'Happy' },
+      { ...good, because: 'Andrew said so' },
+      { ...good, note: 'x' },
+      { level: 72, word: 'happy' },
+    ]) {
+      expect(check(file({ mood })), JSON.stringify(mood)).toEqual(refused('mood'));
+    }
+  });
+
+  it('wish: refuses an empty wish, a long wish, and a wish that fails a text rule', () => {
+    expect(check(file({ wish: 'x'.repeat(40) }))).toEqual(passed);
+    for (const wish of ['', 'x'.repeat(41), 5, null, 'a\nb', 'www.example.com', 'KXHIGHNY']) {
+      expect(check(file({ wish })), String(wish)).toEqual(refused('wish'));
+    }
+  });
+
+  it('gives the first rule that fails', () => {
+    expect(check(file({ schema: 2, track: 'x' }), 'x.json')).toEqual(refused('path'));
+    expect(check(file({ schema: 2, track: 'x' }))).toEqual(refused('schema'));
+    expect(check(file({ track: 'x', built_at: 'x' }))).toEqual(refused('track'));
+    expect(check(file({ built_at: 'x', later: 1 }))).toEqual(refused('built-at'));
+    expect(check(file({ later: 1, state: 'x' }))).toEqual(refused('keys'));
+    expect(check(file({ state: 'x', lines: 'x' }))).toEqual(refused('state'));
+    expect(check(file({ lines: [line(''), line('Hi.', { id: 'x' })] }))).toEqual(refused('lines'));
+    // A rule looks at all lines before the next rule.
+    expect(check(file({ lines: [line('a\nb'), line('')] }))).toEqual(refused('text:length'));
+    expect(check(file({ lines: [line('www.a.b'), line('a\nb')] }))).toEqual(refused('text:chars'));
+    expect(check(withText('<@1> https://a.b'))).toEqual(refused('text:link'));
+    expect(check(withText('KXHIGHNY @here'))).toEqual(refused('text:mention'));
+    expect(check(withText('/Users/a/ KXHIGHNY'))).toEqual(refused('text:market'));
+    expect(check(withText('Michael Barin /Users/a/'))).toEqual(refused('text:path'));
+    expect(check(file({ mood: {}, lines: [line('Michael Barin')] }))).toEqual(
+      refused('text:fullname'),
+    );
+    expect(check(file({ mood: {}, wish: '' }))).toEqual(refused('mood'));
+  });
+});
+
+describe('the shared fixture of the text rules', () => {
+  it('has the text rules in the order of the check', () => {
+    expect(['text:length', 'text:chars', ...YALDIDI_REFUSED_TEXT.map((r) => r.rule)]).toEqual(
+      TEXT_RULE_NAMES,
+    );
+  });
+
+  it('has at least three passing and two failing texts for each rule', () => {
+    for (const rule of TEXT_RULE_NAMES) {
+      expect(fixture.pass.filter((t) => t.near === rule).length, rule).toBeGreaterThanOrEqual(3);
+      expect(fixture.fail.filter((t) => t.rule === rule).length, rule).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('passes each passing text, alone and in a file', () => {
+    for (const { text } of fixture.pass) {
+      expect(yaldidiTextRule(text), JSON.stringify(text)).toBeNull();
+      expect(check(withText(text)), JSON.stringify(text)).toEqual(passed);
+    }
+  });
+
+  it('refuses each failing text with its rule, alone and in a file', () => {
+    for (const { rule, text } of fixture.fail) {
+      expect(TEXT_RULE_NAMES, rule).toContain(rule);
+      expect(yaldidiTextRule(text), JSON.stringify(text)).toBe(rule);
+      expect(check(withText(text)), JSON.stringify(text)).toEqual(refused(rule));
+    }
+  });
+});
