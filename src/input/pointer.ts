@@ -6,6 +6,7 @@ import type { Exhibit } from '../room/exhibit';
 import type { ItemId } from '../room/items';
 import type { Tooltip } from '../room/tooltip';
 import { createGestures } from './gestures';
+import { eagleInFront } from './pick';
 
 export interface PointerHandlers {
   /** A click or a tap on an item. */
@@ -89,13 +90,15 @@ export function attachPointer(
 
   /** True if the eagle can be picked now and is the nearest shown thing under the screen point. */
   function onEagle(x: number, y: number): boolean {
-    if (!handlers.canPickEagle()) return false;
-    aim(x, y);
-    for (const hit of raycaster.intersectObjects(eagleOrHits, false)) {
-      if (hit.object === eagleHit) return true;
-      if (!byHit.get(hit.object)?.isHidden()) return false;
-    }
-    return false;
+    return eagleInFront(
+      handlers.canPickEagle(),
+      () => {
+        aim(x, y);
+        return raycaster.intersectObjects(eagleOrHits, false);
+      },
+      (hit) => hit.object === eagleHit,
+      (hit) => byHit.get(hit.object)?.isHidden() === false,
+    );
   }
 
   function setHovered(next: Exhibit | null): void {
@@ -223,7 +226,8 @@ export function attachPointer(
 
   canvas.addEventListener('pointerdown', (event) => {
     const { clientX: x, clientY: y } = event;
-    const exhibit = handlers.canDrag() ? pick(x, y) : null;
+    // The eagle in front of an item takes the press, so the item behind it does not drag.
+    const exhibit = handlers.canDrag() && !onEagle(x, y) ? pick(x, y) : null;
     if (event.pointerType === 'touch') {
       touches.add(event.pointerId);
       // During a touch drag, other fingers do nothing: no pan, no pinch, and no tap.

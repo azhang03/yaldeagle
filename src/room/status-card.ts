@@ -4,17 +4,9 @@
 import { Vector3, type Camera, type Object3D } from 'three';
 import type { YaldidiNow } from '../yaldidi/data/contract';
 import { ageText, moodStep, yaldidiStatus, type YaldidiStatus } from '../yaldidi/data/status';
+import { eagleSpan, placeCard } from './card-place';
 import './status-card.css';
 
-/** The gap between the card and the screen edge (px). */
-const EDGE = 10;
-/** The card stays under this line, so it does not cover the view toggle (px). */
-const TOP = 56;
-/** The gap between the eagle and the card on a wide screen, and over or under it on a tall one. */
-const SIDE_GAP = 34;
-const ABOVE_GAP = 34;
-/** The tail stays this far from a corner of the card (px). */
-const TAIL_INSET = 14;
 /** The card reads the status again after this time (ms), so the age of the line moves on. */
 const REFRESH_MS = 1000;
 
@@ -63,7 +55,9 @@ function fill(card: HTMLElement, s: YaldidiStatus, nowMs: number): void {
   face.innerHTML = FACE;
   const state = el('span', 'nc-state');
   state.append(el('i', 'nc-dot'), document.createTextNode(STATE_TEXT[stateKey]));
-  head.append(face, el('h2', 'nc-name', 'Yaldidi'), state);
+  const name = el('h2', 'nc-name', 'Yaldidi');
+  name.id = 'nick-card-name';
+  head.append(face, name, state);
   card.replaceChildren(head);
 
   if (s.away) {
@@ -126,15 +120,17 @@ export function createStatusCard(
   button.setAttribute('aria-controls', 'nick-card');
   host.append(button);
 
+  // A small region that does not block the page, named by its heading.
   const card = el('section', 'nick-card');
   card.id = 'nick-card';
-  card.setAttribute('role', 'dialog');
-  card.setAttribute('aria-label', "Yaldidi's status");
+  card.setAttribute('aria-labelledby', 'nick-card-name');
   card.tabIndex = -1;
   card.hidden = true;
   host.append(card);
 
   let open = false;
+  /** True while a card that the keyboard opened shows. */
+  let keyOpen = false;
   let available = true;
   let shownKey = '';
   let shownFile: YaldidiNow | null = null;
@@ -145,11 +141,17 @@ export function createStatusCard(
   let buttonW = 0;
   let buttonH = 0;
 
-  /** The screen point of a world point, in CSS pixels. */
-  function screenOf(o: Object3D, width: number, height: number): { x: number; y: number } {
+  /** The screen point of a world point, in CSS pixels, and whether it is on the screen. */
+  function screenOf(
+    o: Object3D,
+    width: number,
+    height: number,
+  ): { x: number; y: number; inside: boolean } {
     o.getWorldPosition(p);
     p.project(camera);
-    return { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height };
+    const x = ((p.x + 1) / 2) * width;
+    const y = ((1 - p.y) / 2) * height;
+    return { x, y, inside: p.z <= 1 && x >= 0 && x <= width && y >= 0 && y <= height };
   }
 
   /** Reads the status, and fills the card again when its text changes. */
@@ -171,7 +173,11 @@ export function createStatusCard(
   function close(): void {
     if (!open) return;
     open = false;
-    const hadFocus = card.contains(document.activeElement);
+    // The focus goes back to the button from the card, or from nowhere after a keyboard open (the
+    // focus falls to the body while the card hides off screen).
+    const hadFocus =
+      card.contains(document.activeElement) ||
+      (keyOpen && document.activeElement === document.body);
     card.hidden = true;
     button.setAttribute('aria-expanded', 'false');
     if (hadFocus) button.focus({ preventScroll: true });
@@ -180,6 +186,7 @@ export function createStatusCard(
   function openCard(focus = false): void {
     if (open || !available) return;
     open = true;
+    keyOpen = focus;
     card.hidden = false;
     read(true);
     button.setAttribute('aria-expanded', 'true');
@@ -189,11 +196,12 @@ export function createStatusCard(
 
   /** Puts the eagle button over the eagle, and the card beside it inside the screen. */
   function place(): void {
+    // The camera of this frame, so the card does not lag behind a pan or a pinch.
+    camera.updateMatrixWorld();
     const { width, height } = viewport();
     const top = screenOf(head, width, height);
     const base = screenOf(feet, width, height);
-    // The height of the eagle on screen. It grows with the zoom.
-    const span = Math.max(30, base.y - top.y);
+    const span = eagleSpan(top, base);
 
     const bw = Math.round(span * 0.9);
     const bh = Math.round(span + 20);
@@ -206,30 +214,13 @@ export function createStatusCard(
     button.style.transform = `translate(${(top.x - bw / 2).toFixed(1)}px, ${(top.y - 10).toFixed(1)}px)`;
     if (!open) return;
 
-    const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
-    let x: number;
-    let y: number;
-    let side: string;
-    let tail: number;
-    if (width >= height) {
-      // Beside the head: on the right, or on the left when the right has no room.
-      const reach = span * 0.4 + SIDE_GAP;
-      side = top.x + reach + w <= width - EDGE ? 'right' : 'left';
-      x = side === 'right' ? top.x + reach : top.x - reach - w;
-      x = clamp(x, EDGE, width - w - EDGE);
-      y = clamp(top.y - 44, TOP, height - h - EDGE);
-      tail = clamp(top.y + 6 - y, TAIL_INSET, h - TAIL_INSET);
-    } else {
-      // Over the head, or under the feet when the top has no room.
-      side = top.y - h - ABOVE_GAP >= TOP ? 'above' : 'below';
-      y = side === 'above' ? top.y - h - ABOVE_GAP : base.y + ABOVE_GAP;
-      y = clamp(y, TOP, height - h - EDGE);
-      x = clamp(top.x - w / 2, EDGE, width - w - EDGE);
-      tail = clamp(top.x - x, TAIL_INSET, w - TAIL_INSET);
-    }
-    card.dataset.side = side;
-    card.style.setProperty('--tail', `${tail.toFixed(1)}px`);
-    card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    // While the eagle's head is off screen, the card does not show, as the bubble.
+    card.style.visibility = top.inside ? '' : 'hidden';
+    if (!top.inside) return;
+    const at = placeCard({ width, height }, top, base, { w, h });
+    card.dataset.side = at.side;
+    card.style.setProperty('--tail', `${at.tail.toFixed(1)}px`);
+    card.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
   }
 
   // A click or a tap outside the card closes it. The canvas is not outside: the room's pointer
@@ -258,6 +249,8 @@ export function createStatusCard(
   );
   // Enter or Space on the button. A click with the mouse cannot reach it (pointer-events: none).
   button.addEventListener('click', () => (open ? close() : openCard(true)));
+  // While the card is closed, the button moves with the eagle only while it has the focus.
+  button.addEventListener('focus', place);
 
   return {
     isOpen: () => open,
@@ -267,13 +260,14 @@ export function createStatusCard(
     setAvailable(next) {
       if (next === available) return;
       available = next;
-      button.hidden = !next;
+      // Close first, so a focus in the card goes to the button before the button hides.
       if (!next) close();
+      button.hidden = !next;
     },
     update() {
       if (!available) return;
       if (open) read(false);
-      place();
+      if (open || document.activeElement === button) place();
     },
   };
 }

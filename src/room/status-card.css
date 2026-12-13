@@ -34,10 +34,8 @@
 .nick-card *::after {
   box-sizing: border-box;
 }
-.nick-card h2,
-.nick-card p,
-.nick-card figure,
-.nick-card blockquote {
+/* No weight above one class, so the margins of the parts below win. */
+.nick-card :where(h2, p, figure, blockquote) {
   margin: 0;
 }
 .nick-card:focus {

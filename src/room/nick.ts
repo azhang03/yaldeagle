@@ -269,8 +269,9 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     // A resize can change the limits of the offset.
     clampOffset(offset, stage.aspect());
     stage.setView(visits.view());
-    // After the view, so the bubble and the card use the camera of this frame. The card is only
-    // for the wander mode, so a visit closes it. The bubble does not show under the card.
+    // After the view. The bubble and the card each update the camera's matrix, so they use the
+    // camera of this frame. The card is only for the wander mode, so a visit closes it. The bubble
+    // does not show under the card.
     card.setAvailable(visits.mode() === 'wander');
     card.update();
     if (card.isOpen() && bubble.showing()) bubble.hide();

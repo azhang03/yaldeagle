@@ -93,6 +93,48 @@ describe('yaldidiStatus', () => {
     expect(voice.next()?.text).toBe(CULVERT);
     expect(yaldidiStatus(voice.file(), NOW)).toMatchObject({ line: { text: CULVERT } });
   });
+
+  it('keeps the good file after a failed poll and a bad file, until it is 45 minutes old', async () => {
+    const good = file({ mood: MOOD, wish: 'a culvert sticker' });
+    const answers: (Record<string, unknown> | Error)[] = [
+      good,
+      new Error('offline'),
+      file({ state: 'dreaming' }),
+    ];
+    let t = NOW;
+    const fetchFn = (() => {
+      const answer = answers.shift();
+      return answer instanceof Error
+        ? Promise.reject(answer)
+        : Promise.resolve(Response.json(answer));
+    }) as typeof fetch;
+    const voice = createVoice('/x', { fetch: fetchFn, now: () => t });
+    await voice.poll();
+    await voice.poll();
+    await voice.poll();
+    expect(yaldidiStatus(voice.file(), t)).toMatchObject({
+      away: false,
+      mood: MOOD,
+      wish: 'a culvert sticker',
+      line: { text: CULVERT },
+    });
+    // The good file was built 1 minute before NOW.
+    t = NOW + 43 * MIN;
+    expect(yaldidiStatus(voice.file(), t).away).toBe(false);
+    t = NOW + 44 * MIN;
+    expect(yaldidiStatus(voice.file(), t)).toEqual({ away: true });
+  });
+
+  it('leaves a waiting line waiting', async () => {
+    const fetchFn = (() => Promise.resolve(Response.json(file()))) as typeof fetch;
+    const voice = createVoice('/x', { fetch: fetchFn, now: () => NOW });
+    await voice.poll();
+    expect(voice.ready()).toBe(true);
+    yaldidiStatus(voice.file(), NOW);
+    yaldidiStatus(voice.file(), NOW);
+    expect(voice.ready()).toBe(true);
+    expect(voice.next()?.text).toBe(CULVERT);
+  });
 });
 
 describe('moodStep', () => {
