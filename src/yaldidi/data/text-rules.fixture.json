@@ -1,0 +1,437 @@
+{
+  "order": [
+    "text:length",
+    "text:chars",
+    "text:link",
+    "text:mention",
+    "text:market",
+    "text:path",
+    "text:webhook",
+    "text:secret",
+    "text:fullname"
+  ],
+  "pass": [
+    {
+      "near": "text:length",
+      "text": "a"
+    },
+    {
+      "near": "text:length",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "near": "text:length",
+      "text": "\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85"
+    },
+    {
+      "near": "text:length",
+      "text": "The bridge held all day."
+    },
+    {
+      "near": "text:length",
+      "text": " a "
+    },
+    {
+      "near": "text:chars",
+      "text": "A tab is not here, only spaces."
+    },
+    {
+      "near": "text:chars",
+      "text": "Caf\u00e9 cr\u00e8me, na\u00efve, 100\u00b0."
+    },
+    {
+      "near": "text:chars",
+      "text": "A hard space\u00a0is fine."
+    },
+    {
+      "near": "text:chars",
+      "text": "Backslash n as two characters: \\n"
+    },
+    {
+      "near": "text:chars",
+      "text": "A family: \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    },
+    {
+      "near": "text:link",
+      "text": "I think https is a protocol."
+    },
+    {
+      "near": "text:link",
+      "text": "http without a colon"
+    },
+    {
+      "near": "text:link",
+      "text": "www is three letters"
+    },
+    {
+      "near": "text:link",
+      "text": "The worldwide web."
+    },
+    {
+      "near": "text:link",
+      "text": "discord is where my friends are"
+    },
+    {
+      "near": "text:link",
+      "text": "discord gg"
+    },
+    {
+      "near": "text:mention",
+      "text": "Mail me at a@b.c"
+    },
+    {
+      "near": "text:mention",
+      "text": "everyone is here"
+    },
+    {
+      "near": "text:mention",
+      "text": "3 < 4 and 5 > 4"
+    },
+    {
+      "near": "text:mention",
+      "text": "@ everyone"
+    },
+    {
+      "near": "text:mention",
+      "text": "@Everyone said hi"
+    },
+    {
+      "near": "text:mention",
+      "text": "<3 to all"
+    },
+    {
+      "near": "text:market",
+      "text": "KXAB"
+    },
+    {
+      "near": "text:market",
+      "text": "KX12"
+    },
+    {
+      "near": "text:market",
+      "text": "BKXHIGHNY is not a word start"
+    },
+    {
+      "near": "text:market",
+      "text": "kxhighny in small letters"
+    },
+    {
+      "near": "text:market",
+      "text": "KX is two letters"
+    },
+    {
+      "near": "text:market",
+      "text": "Kxabcde"
+    },
+    {
+      "near": "text:market",
+      "text": "MAKXABCD"
+    },
+    {
+      "near": "text:path",
+      "text": "My home is the nest."
+    },
+    {
+      "near": "text:path",
+      "text": "Users of the site wave at me."
+    },
+    {
+      "near": "text:path",
+      "text": "the ratio is 1/Users"
+    },
+    {
+      "near": "text:path",
+      "text": "C: is a drive"
+    },
+    {
+      "near": "text:path",
+      "text": "either/or, home/away"
+    },
+    {
+      "near": "text:webhook",
+      "text": "a webhook is a hook on the web"
+    },
+    {
+      "near": "text:webhook",
+      "text": "discord.com is a site"
+    },
+    {
+      "near": "text:webhook",
+      "text": "api/webhooks alone"
+    },
+    {
+      "near": "text:secret",
+      "text": "risk-adjusted return"
+    },
+    {
+      "near": "text:secret",
+      "text": "sk-a1a1a1a1a1a1a1a1a1a"
+    },
+    {
+      "near": "text:secret",
+      "text": "Bearer short"
+    },
+    {
+      "near": "text:secret",
+      "text": "sk-hynix-reports-record-quarterly-profit"
+    },
+    {
+      "near": "text:secret",
+      "text": "a bearer of good news and long words"
+    },
+    {
+      "near": "text:fullname",
+      "text": "Michael"
+    },
+    {
+      "near": "text:fullname",
+      "text": "Barin"
+    },
+    {
+      "near": "text:fullname",
+      "text": "Michael and Barin"
+    },
+    {
+      "near": "text:fullname",
+      "text": "Michael B."
+    }
+  ],
+  "fail": [
+    {
+      "rule": "text:length",
+      "text": ""
+    },
+    {
+      "rule": "text:length",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "rule": "text:length",
+      "text": "\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85"
+    },
+    {
+      "rule": "text:length",
+      "text": " "
+    },
+    {
+      "rule": "text:length",
+      "text": "   "
+    },
+    {
+      "rule": "text:length",
+      "text": "\u00a0"
+    },
+    {
+      "rule": "text:chars",
+      "text": "one\ntwo"
+    },
+    {
+      "rule": "text:chars",
+      "text": "one\r\ntwo"
+    },
+    {
+      "rule": "text:chars",
+      "text": "a\ttab"
+    },
+    {
+      "rule": "text:chars",
+      "text": "bell\u0007"
+    },
+    {
+      "rule": "text:chars",
+      "text": "del\u007f"
+    },
+    {
+      "rule": "text:chars",
+      "text": "c1\u0085"
+    },
+    {
+      "rule": "text:chars",
+      "text": "sep\u2028arator"
+    },
+    {
+      "rule": "text:chars",
+      "text": "a\u202eevil"
+    },
+    {
+      "rule": "text:chars",
+      "text": "@every\u200bone"
+    },
+    {
+      "rule": "text:chars",
+      "text": "Michael\ufeffBarin"
+    },
+    {
+      "rule": "text:chars",
+      "text": "soft\u00adhyphen"
+    },
+    {
+      "rule": "text:link",
+      "text": "see http://example.com"
+    },
+    {
+      "rule": "text:link",
+      "text": "see https://example.com"
+    },
+    {
+      "rule": "text:link",
+      "text": "HTTPS://EXAMPLE.COM"
+    },
+    {
+      "rule": "text:link",
+      "text": "go to www.example.com"
+    },
+    {
+      "rule": "text:link",
+      "text": "WWW.Example.com"
+    },
+    {
+      "rule": "text:link",
+      "text": "join discord.gg/abc"
+    },
+    {
+      "rule": "text:link",
+      "text": "Discord.GG/abc"
+    },
+    {
+      "rule": "text:link",
+      "text": "https://x KXHIGHNY"
+    },
+    {
+      "rule": "text:mention",
+      "text": "hi <@123456>"
+    },
+    {
+      "rule": "text:mention",
+      "text": "hi <@&99>"
+    },
+    {
+      "rule": "text:mention",
+      "text": "look at <#555>"
+    },
+    {
+      "rule": "text:mention",
+      "text": "@everyone wake up"
+    },
+    {
+      "rule": "text:mention",
+      "text": "are you @here"
+    },
+    {
+      "rule": "text:market",
+      "text": "KXHIGHNY went up"
+    },
+    {
+      "rule": "text:market",
+      "text": "I saw KXBTC-26DEC12 today"
+    },
+    {
+      "rule": "text:market",
+      "text": "(KXABC)"
+    },
+    {
+      "rule": "text:market",
+      "text": "KX123"
+    },
+    {
+      "rule": "text:market",
+      "text": "_KXNBA1"
+    },
+    {
+      "rule": "text:market",
+      "text": "KXABCd"
+    },
+    {
+      "rule": "text:path",
+      "text": "the file /Users/andrew/x.csv"
+    },
+    {
+      "rule": "text:path",
+      "text": "see /home/runner/log"
+    },
+    {
+      "rule": "text:path",
+      "text": "C:\\Users\\a\\x"
+    },
+    {
+      "rule": "text:path",
+      "text": "c:/Users/a"
+    },
+    {
+      "rule": "text:webhook",
+      "text": "discord.com/api/webhooks/1/abc"
+    },
+    {
+      "rule": "text:webhook",
+      "text": "discordapp.com/api/webhooks/1/abc"
+    },
+    {
+      "rule": "text:secret",
+      "text": "key sk-a1a1a1a1a1a1a1a1a1a1"
+    },
+    {
+      "rule": "text:secret",
+      "text": "sk-ant-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaB"
+    },
+    {
+      "rule": "text:secret",
+      "text": "ghp_A1A1A1A1A1A1A1A1A1A1"
+    },
+    {
+      "rule": "text:secret",
+      "text": "github_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx9"
+    },
+    {
+      "rule": "text:secret",
+      "text": "Bearer abc.DEF-1abc.DEF-1abc.DEF-1"
+    },
+    {
+      "rule": "text:secret",
+      "text": "\u00e9sk-ABCDEFGHIJKLMNOPQRSTUV"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "michael  barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "MICHAEL BARIN"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "hi Michael\u00a0Barin!"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael Barin's desk"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "MichaelBarin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael, Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Barin Michael"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael-Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael_Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Barin, Michael"
+    }
+  ]
+}

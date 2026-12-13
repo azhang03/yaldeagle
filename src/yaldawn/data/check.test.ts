@@ -87,6 +87,15 @@ describe('checkYaldawnUpload', () => {
     expect(check('yaldawn/live.json', noTrack)).toEqual(refused('track'));
   });
 
+  it('refuses a Yaldidi file on each YALDAWN path', () => {
+    for (const path of Object.keys(FILES)) {
+      expect(check(path, file(path, { track: 'yaldidi' })), path).toEqual(refused('track'));
+    }
+    const now = { schema: 1, track: 'yaldidi', built_at: BUILT, state: 'awake', lines: [] };
+    expect(check('yaldawn/live.json', now)).toEqual(refused('track'));
+    expect(check('yaldidi/now.json', now)).toEqual(refused('path'));
+  });
+
   it('refuses a built_at that is not an ISO time in UTC', () => {
     for (const built_at of [
       undefined,

@@ -7,6 +7,8 @@ import { checkUpload, type CheckResult } from './src/yaldaq/data/check.ts';
 import { DEV_FEED_URL, FEED_PATH } from './src/yaldaq/data/feed-paths.ts';
 import { checkYaldawnUpload } from './src/yaldawn/data/check.ts';
 import { YALDAWN_PATH, YALDAWN_PREFIX } from './src/yaldawn/data/feed-paths.ts';
+import { checkYaldidiUpload } from './src/yaldidi/data/check.ts';
+import { YALDIDI_PATH, YALDIDI_PREFIX } from './src/yaldidi/data/feed-paths.ts';
 
 /** Serves the Steam route on the dev server, as api/steam.ts does on Vercel. */
 function steamDevRoute(key: string | undefined): Plugin {
@@ -80,7 +82,14 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       steamDevRoute(env.STEAM_API_KEY),
-      // The YALDAWN route comes first. It takes each path under /feed/v1/yaldawn/.
+      // The routes with a prefix come first. Each takes all paths under its prefix.
+      feedDevRoute(
+        'yaldidi',
+        YALDIDI_PREFIX,
+        YALDIDI_PATH,
+        env.YALDIDI_FEED_DIR,
+        checkYaldidiUpload,
+      ),
       feedDevRoute(
         'yaldawn',
         YALDAWN_PREFIX,

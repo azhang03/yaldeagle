@@ -32,6 +32,24 @@ describe('checkUpload', () => {
     expect(checkUpload('days/2026-11-01.json', day, NOW)).toEqual({ ok: false, rule: 'track' });
   });
 
+  it('refuses a Yaldidi file on each YALDAQ path', () => {
+    const now = {
+      schema: 1,
+      track: 'yaldidi',
+      built_at: '2026-12-12T20:15:00Z',
+      state: 'awake',
+      lines: [],
+    };
+    expect(checkUpload('live.json', now, NOW)).toEqual({ ok: false, rule: 'schema' });
+    for (const path of ['live.json', 'scores.json', 'days/2026-11-01.json']) {
+      expect(checkUpload(path, { ...now, schema: 2 }, NOW), path).toEqual({
+        ok: false,
+        rule: 'track',
+      });
+    }
+    expect(checkUpload('yaldidi/now.json', now, NOW)).toEqual({ ok: false, rule: 'path' });
+  });
+
   it('accepts a track key below the top level', () => {
     const live = copy(FIXTURE.live);
     Object.assign(live.events[0]!, { track: 'yaldawn' });
