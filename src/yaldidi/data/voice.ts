@@ -1,7 +1,7 @@
 // The voice of the eagle in Nick's room: it polls yaldidi/now.json and picks the line that the
 // speech bubble shows next. No DOM, no Three.js.
 
-import { builtAtMs } from '../../yaldawn/data/check';
+import { builtAtMs } from '../../yaldawn/data/text-rules';
 import { checkYaldidiUpload } from './check';
 import type { YaldidiLine, YaldidiNow } from './contract';
 import { YALDIDI_PREFIX } from './feed-paths';
@@ -16,9 +16,12 @@ export const VOICE_FILE_MAX_AGE_MS = 45 * 60 * 1000;
 const PATH = `${YALDIDI_PREFIX}now.json`;
 
 export interface Voice {
-  /** Polls now, and then each `pollMs`. A second start does nothing. */
-  start(): void;
-  /** Stops the polls. The voice keeps its file and the lines that it gave. */
+  /**
+   * Starts the polls. The first poll comes after `delayMs`, and not before `pollMs` after the
+   * last fetch. A second start does nothing.
+   */
+  start(delayMs?: number): void;
+  /** Stops the polls, and a first poll that waits. The voice keeps its file and its shown lines. */
   stop(): void;
   /** One poll now. It never rejects. */
   poll(): Promise<void>;
@@ -28,9 +31,18 @@ export interface Voice {
   next(): YaldidiLine | null;
 }
 
+/** A line that can still show, with its time in ms. */
+interface Waiting {
+  line: YaldidiLine;
+  atMs: number;
+}
+
 /**
  * The voice of the file at `url`. A 204, a fault, or a file that fails the check gives no new
  * line: the voice keeps the last good file. `now` gives the time in milliseconds.
+ *
+ * Of the lines of a file that did not show yet, only the newest can show. The others count as
+ * shown. So a visitor who comes back after hours hears one line, the last one.
  */
 export function createVoice(
   url: string,
@@ -40,39 +52,35 @@ export function createVoice(
   const now = opts.now ?? Date.now;
   const fetchFn: typeof fetch = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
 
-  let file: YaldidiNow | null = null;
   /** The ids of the lines that showed in this page load, or that must not show. */
   const shown = new Set<string>();
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let polling: Promise<void> | null = null;
+  /** The line that can show next, and the facts of its file. */
+  let waiting: Waiting | null = null;
+  let builtMs = NaN;
+  let awake = false;
 
-  /** The newest line of the list, by its time. */
-  function newest(
-    lines: readonly YaldidiLine[],
-    fits: (l: YaldidiLine) => boolean,
-  ): YaldidiLine | null {
-    let best: YaldidiLine | null = null;
-    let bestAt = -Infinity;
-    for (const line of lines) {
-      const at = builtAtMs(line.at);
-      if (fits(line) && at > bestAt) {
-        best = line;
-        bestAt = at;
-      }
-    }
-    return best;
-  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let polling: Promise<void> | null = null;
+  let lastFetch = -Infinity;
 
   function accept(data: YaldidiNow): void {
-    // In the first file only the newest line counts. A visitor does not hear old news.
-    if (!file) {
-      const top = newest(data.lines, () => true);
-      for (const line of data.lines) if (line !== top) shown.add(line.id);
+    builtMs = builtAtMs(data.built_at);
+    awake = data.state === 'awake';
+    waiting = null;
+    for (const line of data.lines) {
+      if (shown.has(line.id)) continue;
+      const atMs = builtAtMs(line.at);
+      if (!waiting || atMs > waiting.atMs) {
+        if (waiting) shown.add(waiting.line.id);
+        waiting = { line, atMs };
+      } else {
+        shown.add(line.id);
+      }
     }
-    file = data;
   }
 
   async function fetchOnce(): Promise<void> {
+    lastFetch = now();
     try {
       const res = await fetchFn(url, { cache: 'no-cache' });
       if (res.status !== 200) return;
@@ -90,31 +98,36 @@ export function createVoice(
     return polling;
   }
 
+  function tick(): void {
+    void poll();
+    timer = setTimeout(tick, pollMs);
+  }
+
   function pick(): YaldidiLine | null {
-    if (!file || file.state !== 'awake') return null;
+    if (!waiting || !awake) return null;
     const t = now();
-    if (!(t - builtAtMs(file.built_at) < VOICE_FILE_MAX_AGE_MS)) return null;
-    return newest(
-      file.lines,
-      (line) => !shown.has(line.id) && t - builtAtMs(line.at) < VOICE_LINE_MAX_AGE_MS,
-    );
+    if (!(t - builtMs < VOICE_FILE_MAX_AGE_MS)) return null;
+    if (!(t - waiting.atMs < VOICE_LINE_MAX_AGE_MS)) return null;
+    return waiting.line;
   }
 
   return {
-    start() {
+    start(delayMs = 0) {
       if (timer !== undefined) return;
-      void poll();
-      timer = setInterval(() => void poll(), pollMs);
+      timer = setTimeout(tick, Math.max(delayMs, lastFetch + pollMs - now()));
     },
     stop() {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = undefined;
     },
     poll,
     ready: () => pick() !== null,
     next() {
       const line = pick();
-      if (line) shown.add(line.id);
+      if (line) {
+        shown.add(line.id);
+        waiting = null;
+      }
       return line;
     },
   };

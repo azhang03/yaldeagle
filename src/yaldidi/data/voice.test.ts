@@ -80,15 +80,40 @@ describe('createVoice', () => {
     expect(voice.next()).toBeNull();
   });
 
-  it('gives the older new lines of a later file after the newest, while they are fresh', async () => {
+  it('gives only the newest of the new lines of a later file', async () => {
     const later = file({ lines: [line(10 * MIN), line(5 * MIN), line(2 * MIN)] });
     const { voice } = voiceWith([file(), later]);
     await voice.poll();
     voice.next();
     await voice.poll();
     expect(voice.next()?.id).toBe(id(2 * MIN));
-    expect(voice.next()?.id).toBe(id(5 * MIN));
     expect(voice.next()).toBeNull();
+  });
+
+  it('drops a waiting line when a later file brings newer lines, and never repeats one', async () => {
+    // Poll 1: the newest line of the first file waits. It does not show before poll 2.
+    const first = file({ lines: [line(60 * MIN), line(40 * MIN), line(30 * MIN)] });
+    // Poll 2: two new lines. The oldest line falls out of the list.
+    const second = file({ lines: [line(40 * MIN), line(30 * MIN), line(8 * MIN), line(6 * MIN)] });
+    // Poll 3: one more new line, and the next oldest falls out.
+    const third = file({ lines: [line(30 * MIN), line(8 * MIN), line(6 * MIN), line(MIN)] });
+    const { voice } = voiceWith([first, second, second, third]);
+    const said: string[] = [];
+    const say = (): void => {
+      const l = voice.next();
+      if (l) said.push(l.id);
+    };
+    await voice.poll();
+    expect(voice.ready()).toBe(true);
+    await voice.poll();
+    say();
+    say();
+    await voice.poll();
+    say();
+    await voice.poll();
+    say();
+    say();
+    expect(said).toEqual([id(6 * MIN), id(MIN)]);
   });
 
   it('gives no line older than 6 hours', async () => {
@@ -159,18 +184,63 @@ describe('createVoice', () => {
     expect(voice.next()).toBeNull();
   });
 
+  it.each([
+    ['first', []],
+    ['after a 204', [204]],
+    ['after a fault', [new Error('offline')]],
+  ])(
+    'gives only the newest line after an empty file (%s)',
+    async (_name, before: (number | Error)[]) => {
+      const three = file({ lines: [line(20 * MIN), line(10 * MIN), line(5 * MIN)] });
+      const { voice } = voiceWith([...before, file({ lines: [] }), three]);
+      for (let i = 0; i <= before.length; i++) {
+        await voice.poll();
+        expect(voice.ready()).toBe(false);
+      }
+      await voice.poll();
+      expect(voice.next()?.id).toBe(id(5 * MIN));
+      expect(voice.next()).toBeNull();
+    },
+  );
+
+  it.each([
+    ['shows while it is under 6 hours old', 60 * MIN, true],
+    ['does not show once it is 6 hours old', VOICE_LINE_MAX_AGE_MS - 10 * MIN, false],
+  ])('holds a waiting line while the file is old: it %s', async (_name, later, shows) => {
+    let now = NOW;
+    // The second file is built 1 minute before the later time, and holds the same line.
+    const fresh = file({ built_at: iso(MIN - later), lines: [line(10 * MIN)] });
+    const { voice } = voiceWith([file({ lines: [line(10 * MIN)] }), fresh], () => now);
+    await voice.poll();
+    now = NOW + VOICE_FILE_MAX_AGE_MS;
+    expect(voice.ready()).toBe(false);
+    now = NOW + later;
+    await voice.poll();
+    expect(voice.next()?.id ?? null).toBe(shows ? id(10 * MIN) : null);
+    expect(voice.next()).toBeNull();
+  });
+
+  it('gives a line with a time in the future once', async () => {
+    const { voice } = voiceWith([file({ lines: [line(-5 * MIN)] })]);
+    await voice.poll();
+    expect(voice.next()?.id).toBe(id(-5 * MIN));
+    await voice.poll();
+    expect(voice.next()).toBeNull();
+  });
+
   it('keeps HTML as plain text', async () => {
     const { voice } = voiceWith([file({ lines: [line(MIN, 'A <b>bold</b> culvert.')] })]);
     await voice.poll();
     expect(voice.next()?.text).toBe('A <b>bold</b> culvert.');
   });
 
-  it('polls at start and then each pollMs, until stop', async () => {
+  it('polls after start and then each pollMs, until stop', async () => {
     vi.useFakeTimers();
     const f = fakeFetch([file()]);
-    const voice = createVoice(URL, { fetch: f.fn, now: () => NOW, pollMs: 1000 });
+    const voice = createVoice(URL, { fetch: f.fn, pollMs: 1000 });
     voice.start();
     voice.start();
+    await vi.advanceTimersByTimeAsync(0);
     expect(f.calls).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(2500);
     expect(f.calls).toHaveLength(3);
@@ -182,12 +252,44 @@ describe('createVoice', () => {
   it('polls each 2 minutes by default', async () => {
     vi.useFakeTimers();
     const f = fakeFetch([file()]);
-    const voice = createVoice(URL, { fetch: f.fn, now: () => NOW });
+    const voice = createVoice(URL, { fetch: f.fn });
     voice.start();
     await vi.advanceTimersByTimeAsync(119000);
     expect(f.calls).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1000);
     expect(f.calls).toHaveLength(2);
+    voice.stop();
+  });
+
+  it('does not fetch at a start less than pollMs after the last fetch', async () => {
+    vi.useFakeTimers();
+    const f = fakeFetch([file()]);
+    const voice = createVoice(URL, { fetch: f.fn, pollMs: 10000 });
+    voice.start();
+    await vi.advanceTimersByTimeAsync(3000);
+    voice.stop();
+    voice.start();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(f.calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.calls).toHaveLength(2);
+    voice.stop();
+  });
+
+  it('waits the delay before the first fetch, and a stop in the delay cancels it', async () => {
+    vi.useFakeTimers();
+    const f = fakeFetch([file()]);
+    const voice = createVoice(URL, { fetch: f.fn });
+    voice.start(1500);
+    await vi.advanceTimersByTimeAsync(1000);
+    voice.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.calls).toHaveLength(0);
+    voice.start(1500);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(f.calls).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.calls).toHaveLength(1);
     voice.stop();
   });
 

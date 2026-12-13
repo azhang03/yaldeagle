@@ -27,7 +27,12 @@ export interface Bubble {
   say(text: string): void;
   /** Hides the bubble at once. */
   hide(): void;
-  /** Counts the time and moves the bubble over the anchor. Call it each frame. */
+  /** True while a line is on screen or waits off screen, its fade included. */
+  showing(): boolean;
+  /**
+   * Counts the time and moves the bubble over the anchor. Call it each frame. While the anchor is
+   * outside the screen or behind the camera, the bubble does not show, but its time goes on.
+   */
   update(dt: number): void;
 }
 
@@ -78,6 +83,7 @@ export function createBubble(
       left = bubbleSeconds(text) + FADE;
     },
     hide,
+    showing: () => left > 0,
     update(dt) {
       if (left <= 0) return;
       left -= dt;
@@ -85,7 +91,6 @@ export function createBubble(
         hide();
         return;
       }
-      setOn(left > FADE);
 
       anchor.getWorldPosition(p);
       p.y += LIFT;
@@ -94,6 +99,9 @@ export function createBubble(
       const { width, height } = viewport();
       const sx = ((p.x + 1) / 2) * width;
       const sy = ((1 - p.y) / 2) * height;
+      const inside = p.z <= 1 && sx >= 0 && sx <= width && sy >= 0 && sy <= height;
+      setOn(inside && left > FADE);
+      if (!inside) return;
       // Centred over the point and kept inside the screen. The tail still points at the eagle.
       const x = Math.min(width - w - EDGE, Math.max(EDGE, sx - w / 2));
       const y = Math.min(height - h - EDGE, Math.max(EDGE, sy - h - TAIL));

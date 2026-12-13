@@ -22,6 +22,7 @@ import { clampPlace } from './place';
 import { createTooltip } from './tooltip';
 import { createVisits } from './visit';
 import { createCircleLine, createStage } from '../stage/stage';
+import { RIDE } from '../views';
 
 export interface NickRoom {
   /** Shows the room and starts it, or hides it and stops it. */
@@ -29,6 +30,12 @@ export interface NickRoom {
   /** True while a visit moves the camera away from the overview. */
   inVisit(): boolean;
 }
+
+/**
+ * The first poll of the Yaldidi voice waits this long after the room shows (ms). It is longer than
+ * the long ride between the firm and the sky, which shows the room only while it passes.
+ */
+const VOICE_START_DELAY_MS = (RIDE.durationS + RIDE.settleS) * 1000 + 400;
 
 export function startNick(opts: { onVisitChange(visiting: boolean): void }): NickRoom {
   const nick = document.querySelector<HTMLElement>('#nick');
@@ -71,10 +78,12 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   // Start near the middle of the room, facing +x (90°).
   const start: Pose = { ...roomPoint(0, 0.6), facing: 2 };
   // A squawk that the brain chose while the eagle wanders says the next line of Yaldidi, the
-  // eagle's mind. A squawk of a visit or of ?manual says nothing.
+  // eagle's mind. A squawk of a visit or of ?manual says nothing, and a squawk while a line
+  // shows takes no new line.
   const animator = createAnimator(eagle, start, {
     onStart(action) {
       if (action.kind !== 'squawk' || !brain || !voice || visits.mode() !== 'wander') return;
+      if (bubble.showing()) return;
       const line = voice.next();
       if (line) bubble.say(line.text);
     },
@@ -92,9 +101,12 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     anchor: eagle.mounts.hat,
     viewport: () => stage.viewport(),
   });
-  /** The voice polls only while the room shows and the tab is visible. */
+  /**
+   * The voice polls only while the room shows and the tab is visible. The first poll waits a
+   * moment, so a lift that only passes the room fetches nothing and uses up no line.
+   */
   const syncVoice = (): void => {
-    if (active && !document.hidden) voice?.start();
+    if (active && !document.hidden) voice?.start(VOICE_START_DELAY_MS);
     else voice?.stop();
   };
   addEventListener('visibilitychange', syncVoice);
@@ -206,8 +218,9 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   stage.start((dt) => {
     // The brain stops during a visit. The visit moves the eagle then.
     if (brain && visits.mode() === 'wander') {
-      // A line waits: the next choice of the brain is a squawk, and the squawk says it.
-      if (voice?.ready()) brain.ask('squawk');
+      // A line waits: the next choice of the brain is a squawk, and the squawk says it. One line
+      // never pushes another out.
+      if (voice?.ready() && !bubble.showing()) brain.ask('squawk');
       for (const action of brain.update(dt)) animator.play(action);
     }
     visits.update(dt);
