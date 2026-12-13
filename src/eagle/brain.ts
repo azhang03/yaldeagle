@@ -22,6 +22,12 @@ export interface Brain {
    * a whole 45° step. A visit calls it when the eagle wanders again.
    */
   restart(pose: Pose): void;
+  /**
+   * The next body choice after the current action (and its pause) is a squawk, in place of a
+   * random pick. A walk to a goal goes on after it. The squawk uses no random number, so a page
+   * that never asks plays a seed as before. A restart drops the ask.
+   */
+  ask(action: 'squawk'): void;
 }
 
 /** A circle on the ground that the eagle does not land in, for example an item. */
@@ -60,6 +66,8 @@ export function createBrain(
   let resting = false;
   let lookYaw = 0;
   let bodyLeft = 0;
+  /** True after ask('squawk') until the squawk starts. */
+  let asked = false;
   let lookLeft = Infinity;
 
   /** True if the point (px, pz) is outside every obstacle. */
@@ -196,6 +204,10 @@ export function createBrain(
       pauseNext = false;
       return { kind: 'idle', duration: between(TUNING.pause.min, TUNING.pause.max) };
     }
+    if (asked) {
+      asked = false;
+      return { kind: 'squawk', duration: TUNING.squawk.duration };
+    }
     // Two tries: the first can end at the goal, and then the second starts from no goal.
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!goal) {
@@ -261,6 +273,7 @@ export function createBrain(
     ({ x, z, facing } = pose);
     goal = null;
     pauseNext = true;
+    asked = false;
     resting = false;
     lookYaw = 0;
     // The pause starts at the next update.
@@ -268,5 +281,12 @@ export function createBrain(
     lookLeft = Infinity;
   }
 
-  return { pose: () => ({ x, z, facing }), update, restart };
+  return {
+    pose: () => ({ x, z, facing }),
+    update,
+    restart,
+    ask: () => {
+      asked = true;
+    },
+  };
 }

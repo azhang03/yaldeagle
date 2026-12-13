@@ -71,7 +71,12 @@ export interface Animator {
   pose(): { x: number; z: number; yaw: number };
 }
 
-export function createAnimator(eagle: Eagle, start: Pose): Animator {
+export interface AnimatorOptions {
+  /** Called at the end of each `play`, when the action starts. */
+  onStart?(action: Action): void;
+}
+
+export function createAnimator(eagle: Eagle, start: Pose, options: AnimatorOptions = {}): Animator {
   let x = start.x;
   let z = start.z;
   let yaw = facingAngle(start.facing);
@@ -103,6 +108,7 @@ export function createAnimator(eagle: Eagle, start: Pose): Animator {
     if (action.kind === 'look') {
       lookYaw = action.yaw;
       lookRoll = action.roll;
+      options.onStart?.(action);
       return;
     }
     finishBody();
@@ -113,6 +119,7 @@ export function createAnimator(eagle: Eagle, start: Pose): Animator {
       lookYaw = 0;
       lookRoll = 0;
     }
+    options.onStart?.(action);
   }
 
   function update(dt: number): void {

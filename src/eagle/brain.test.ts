@@ -5,6 +5,7 @@ import { ROOM_AZIMUTH, ROOM_BOUNDS, roomPoint } from '../lib/room';
 import { ITEM_CLEARANCE, ITEMS } from '../room/items';
 import { facingVector, TUNING, type Action, type Pose } from './actions';
 import { createBrain, type Brain, type Obstacle } from './brain';
+import replayText from './brain-replay.fixture.json?raw';
 
 // The real room: its bounds, one obstacle for each item, and the start of main.ts.
 const OBSTACLES: readonly Obstacle[] = ITEMS.map((item) => ({
@@ -192,5 +193,86 @@ describe('brain', () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+});
+
+describe('ask', () => {
+  /** The actions of a brain for 40 s, with the time steps of dt seed 3. */
+  function replay(seed: number): Action[] {
+    const brain = createBrain(createRandom(seed), ROOM_BOUNDS, OBSTACLES, START);
+    const nextDt = steps(3);
+    const actions: Action[] = [];
+    for (let t = 0; t < 40;) {
+      const dt = nextDt();
+      t += dt;
+      actions.push(...brain.update(dt));
+    }
+    return actions;
+  }
+
+  it('plays a seed as before ask existed, when nothing asks', () => {
+    // The fixture holds the actions of seeds 7 and 2024 from the brain before ask existed.
+    const before = JSON.parse(replayText) as Record<string, Action[]>;
+    for (const seed of [7, 2024]) {
+      expect(replay(seed), `seed ${seed}`).toEqual(before[String(seed)]);
+    }
+  });
+
+  it('makes the next body choice a squawk', () => {
+    let askedAt = -1;
+    let squawkAt = -1;
+    const brain = createBrain(createRandom(7), ROOM_BOUNDS, OBSTACLES, START);
+    for (let t = 0; t < 30 && squawkAt < 0; t += 0.02) {
+      if (askedAt < 0 && t > 5) {
+        brain.ask('squawk');
+        askedAt = t;
+      }
+      for (const action of brain.update(0.02)) {
+        if (askedAt >= 0 && squawkAt < 0 && action.kind !== 'look') {
+          // The first body action after the ask can be the pause of a hop or a turn.
+          if (action.kind === 'squawk') squawkAt = t;
+          else expect(action.kind).toBe('idle');
+        }
+      }
+    }
+    expect(squawkAt).toBeGreaterThan(0);
+    // The longest wait is a rest and then a pause.
+    expect(squawkAt - askedAt).toBeLessThanOrEqual(TUNING.rest.max + TUNING.pause.max + 0.04);
+  });
+
+  it('adds one squawk and leaves the other moves as they were', () => {
+    let asked = false;
+    let count = 0;
+    const brain = createBrain(createRandom(2024), ROOM_BOUNDS, OBSTACLES, START);
+    const nextDt = steps(3);
+    const actions: Action[] = [];
+    let index = -1;
+    for (let t = 0; t < 40;) {
+      const dt = nextDt();
+      t += dt;
+      if (!asked && t > 3) {
+        brain.ask('squawk');
+        asked = true;
+        count = actions.length;
+      }
+      for (const action of brain.update(dt)) {
+        if (index < 0 && asked && action.kind === 'squawk') index = actions.length;
+        actions.push(action);
+      }
+    }
+    expect(index).toBeGreaterThanOrEqual(count);
+    actions.splice(index, 1);
+    const plain = replay(2024);
+    expect(actions).toEqual(plain.slice(0, actions.length));
+  });
+
+  it('drops the ask on a restart', () => {
+    const brain = createBrain(createRandom(7), ROOM_BOUNDS, OBSTACLES, START);
+    brain.ask('squawk');
+    brain.restart(START);
+    const first = brain.update(0.02).find((a) => a.kind !== 'look');
+    expect(first?.kind).toBe('idle');
+    const second = brain.update(first?.duration ?? 0).find((a) => a.kind !== 'look');
+    expect(second?.kind).not.toBe('squawk');
   });
 });
