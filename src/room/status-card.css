@@ -132,10 +132,10 @@
   height: 6px;
   background: #7ee08a;
 }
-.nc-asleep .nc-dot {
+.nick-card.is-asleep .nc-dot {
   background: #a9b4ff;
 }
-.nc-away .nc-dot {
+.nick-card.is-away .nc-dot {
   background: #999;
 }
 .nc-k {

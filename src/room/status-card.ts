@@ -56,7 +56,7 @@ function pair(tag: string, cls: string, key: string, value: string): HTMLElement
 /** Puts the children of the card for one status. */
 function fill(card: HTMLElement, s: YaldidiStatus, nowMs: number): void {
   const stateKey = s.away ? 'away' : s.state;
-  card.className = `nick-card nc-${stateKey}`;
+  card.className = `nick-card is-${stateKey}`;
 
   const head = el('div', 'nc-head');
   const face = el('span', 'nc-face');
@@ -213,7 +213,7 @@ export function createStatusCard(
     let tail: number;
     if (width >= height) {
       // Beside the head: on the right, or on the left when the right has no room.
-      const reach = span * 0.3 + SIDE_GAP;
+      const reach = span * 0.4 + SIDE_GAP;
       side = top.x + reach + w <= width - EDGE ? 'right' : 'left';
       x = side === 'right' ? top.x + reach : top.x - reach - w;
       x = clamp(x, EDGE, width - w - EDGE);
