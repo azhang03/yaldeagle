@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { leetifyValues, steamValues } from './cs2';
 import { leetifyStats } from './leetify';
 import { steamStats } from './steam';
@@ -71,5 +71,44 @@ describe('leetifyStats', () => {
       rating: null,
       aim: null,
     });
+  });
+});
+
+describe('watchCs2', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  /** Loads cs2.ts fresh, with a fetch that answers the Leetify route with `answer`. */
+  async function watch(answer: Response): Promise<{ urls: string[]; filled: object[] }> {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      urls.push(url);
+      return Promise.resolve(url === '/api/leetify' ? answer : new Response('{}', { status: 502 }));
+    });
+    // A fresh copy of cs2.ts for each test: it keeps its requests at module level.
+    const { loadCs2, watchCs2 } = await import('./cs2');
+    const filled: object[] = [];
+    watchCs2((v) => filled.push(v));
+    // The fills run first: watchCs2 waits on the same promises, and it waits first.
+    const { leetify, steam } = loadCs2();
+    await Promise.all([leetify, steam]);
+    return { urls, filled };
+  }
+
+  it('asks the Leetify route, not Leetify, and fills the four boxes', async () => {
+    const body = { matches: 1967, winRate: 0.4828, rating: 3.17, aim: 91.6207 };
+    const { urls, filled } = await watch(Response.json(body));
+    expect(urls.sort()).toEqual(['/api/leetify', '/api/steam']);
+    expect(urls.join(' ')).not.toContain('leetify.com');
+    expect(filled).toEqual([
+      { cs2Matches: '1,967', cs2WinRate: '48%', cs2Rating: '+3.17', cs2Aim: '92' },
+    ]);
+  });
+
+  it('fills nothing when the route gives a fault', async () => {
+    const { filled } = await watch(Response.json({ error: 'key' }, { status: 502 }));
+    expect(filled).toEqual([]);
   });
 });
