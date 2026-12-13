@@ -15,6 +15,7 @@ import {
   type Pose,
 } from './actions';
 import type { Animator } from './animator';
+import { fromTextField } from '../input/text-field';
 
 /** The gaze of the close view: the head turns toward the item. */
 const GAZE = -0.85;
@@ -97,6 +98,8 @@ export function startManualKeys(
 
   addEventListener('keydown', (event) => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Typing in a text field moves nothing.
+    if (fromTextField(event)) return;
     // The keys do nothing while a visit moves the eagle.
     if (!enabled()) return;
     // With no body action, start from where the eagle is. A visit can move it.

@@ -1,0 +1,789 @@
+/* The open corkboard of Nick's room (corkboard.ts), the look "R2-A2": a warm craft board with a
+   thick walnut frame, dark cork, torn paper held with masking tape, handwriting, a string of paper
+   flags, and each reply on a tag tied to the note with string. The board has one design size
+   (1240 by 580) and corkboard.ts scales it to fit the screen. Nothing on it scrolls. All rules are
+   under .kb-layer. */
+.kb-layer {
+  --hand: 'Chalkboard SE', 'Comic Neue', 'Comic Sans MS', 'Segoe Print', cursive;
+  --script: 'Bradley Hand', 'Segoe Script', 'Segoe Print', 'Chalkboard SE', cursive;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #2a2a2a;
+  font:
+    14px/1.4 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  /* A closed board takes no click, also while it fades out. */
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+.kb-layer.is-open {
+  pointer-events: auto;
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.2s;
+}
+.kb-layer *,
+.kb-layer *::before,
+.kb-layer *::after {
+  box-sizing: border-box;
+}
+.kb-layer [hidden] {
+  display: none !important;
+}
+.kb-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(32, 28, 24, 0.44);
+}
+
+/* The stage holds the scaled board and the ledge at full size. */
+.kb-stage {
+  position: relative;
+}
+.kb-board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1240px;
+  height: 580px;
+  transform-origin: 0 0;
+}
+.kb-frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 22px 14px;
+  border-radius: 20px 20px 0 0;
+  background-color: #5a3320;
+  background-image:
+    repeating-radial-gradient(
+      ellipse 140% 18px at 30% 0,
+      rgba(255, 220, 180, 0.05) 0 3px,
+      transparent 3px 9px
+    ),
+    linear-gradient(rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.12));
+  box-shadow:
+    0 26px 70px rgba(10, 5, 0, 0.5),
+    inset 0 0 0 3px #47281a,
+    inset 0 3px 0 rgba(255, 230, 200, 0.18);
+}
+
+/* The title on a string of paper flags. */
+.kb-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  height: 48px;
+  padding: 0 0 6px;
+}
+.kb-head::before {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 2px;
+  height: 30px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 34' preserveAspectRatio='none'%3E%3Cpath d='M0 4 Q200 30 400 4' stroke='%23c8ad80' stroke-width='1.6' fill='none'/%3E%3Cg stroke='none'%3E%3Cpath d='M20 7 l14 1.6 l-8 16z' fill='%23e86f52'/%3E%3Cpath d='M58 12 l14 1.2 l-8 16z' fill='%23f3c74f'/%3E%3Cpath d='M96 15.5 l14 .9 l-8 16z' fill='%239cc58a'/%3E%3Cpath d='M290 15.5 l14 -.9 l-6 16z' fill='%23f3c74f'/%3E%3Cpath d='M328 12 l14 -1.2 l-6 16z' fill='%23e86f52'/%3E%3Cpath d='M366 7 l14 -1.6 l-6 16z' fill='%239cc58a'/%3E%3C/g%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.kb-title {
+  position: relative;
+  margin: 0;
+  font-family: var(--script);
+  font-size: 27px;
+  font-weight: 700;
+  color: #fbeed6;
+  transform: rotate(-2deg);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.kb-count {
+  position: relative;
+  font-family: var(--hand);
+  font-size: 14px;
+  color: #dcc39a;
+}
+
+/* The cork and the grid of 4 by 2 places. */
+.kb-cork {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 18px 20px;
+  border-radius: 10px;
+  background-color: #b27b47;
+  background-image:
+    radial-gradient(rgba(80, 40, 10, 0.35) 1.2px, transparent 1.8px),
+    radial-gradient(rgba(240, 200, 150, 0.35) 1px, transparent 1.7px),
+    radial-gradient(ellipse 60px 40px, rgba(90, 45, 10, 0.18), transparent 70%),
+    radial-gradient(ellipse 80px 50px, rgba(255, 220, 170, 0.12), transparent 70%);
+  background-size:
+    6px 6px,
+    9px 9px,
+    170px 130px,
+    230px 170px;
+  background-position:
+    0 0,
+    4px 2px,
+    20px 30px,
+    90px 0;
+  box-shadow:
+    inset 0 4px 12px rgba(30, 10, 0, 0.5),
+    inset 0 0 0 2px rgba(40, 20, 5, 0.35);
+}
+.kb-grid {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.kb-place {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.kb-free {
+  align-items: center;
+}
+/* A free place: one lonely brass tack. */
+.kb-free-mark {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff3c4 0 1.5px, #d8a93c 2.5px, #9c7120);
+  box-shadow: 2px 3px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* A note: torn paper with handwriting, held by tape. A note cannot spill: its paper and its reply
+   tag each wrap anywhere, have a maximum height, and hide what does not fit. */
+.kb-note {
+  position: relative;
+  width: 100%;
+  transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--turn, 0deg));
+  filter: drop-shadow(0 3px 3px rgba(40, 18, 0, 0.35));
+}
+.kb-paper {
+  position: relative;
+  max-height: 170px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 13px 12px 12px;
+  font-family: var(--hand);
+  font-size: 12px;
+  line-height: 1.36;
+  color: #3b2d22;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(rgba(120, 90, 50, 0.08) 1px, transparent 1.5px),
+    linear-gradient(170deg, rgba(255, 255, 255, 0.25), transparent 40%);
+  background-size:
+    5px 5px,
+    100% 100%;
+  clip-path: polygon(
+    0 1px,
+    18% 0,
+    40% 2px,
+    63% 0,
+    100% 1px,
+    100% calc(100% - 5px),
+    95% 100%,
+    89% calc(100% - 4px),
+    82% calc(100% - 1px),
+    74% calc(100% - 5px),
+    66% 100%,
+    57% calc(100% - 3px),
+    49% calc(100% - 6px),
+    41% calc(100% - 1px),
+    33% calc(100% - 5px),
+    25% 100%,
+    17% calc(100% - 4px),
+    9% calc(100% - 1px),
+    3% calc(100% - 5px),
+    0 calc(100% - 2px)
+  );
+}
+.kb-text,
+.kb-name,
+.kb-reply-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* A text of 160 characters with words takes about 5 lines and a reply of 120 about 5. A text
+   with no spaces, or with many combining marks, stops at the last line that fits, and the name
+   still shows. */
+.kb-text {
+  max-height: calc(1.36em * 7);
+  overflow: hidden;
+}
+.kb-reply-text {
+  max-height: calc(1.34em * 5);
+  overflow: hidden;
+}
+.kb-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kb-short .kb-text {
+  display: inline-block;
+  font-size: 24px;
+  line-height: 1.2;
+  transform: rotate(-3deg);
+}
+.kb-name {
+  margin-top: 5px;
+  font-family: var(--script);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #8a4a22;
+}
+
+/* Masking tape: see-through, with rough ends. */
+.kb-pin {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  z-index: 3;
+  width: 70px;
+  height: 22px;
+  margin-left: -35px;
+  background: rgba(236, 224, 192, 0.86);
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.18) 0 2px,
+    transparent 2px 6px
+  );
+  transform: rotate(var(--tape));
+  clip-path: polygon(
+    3% 0,
+    97% 0,
+    100% 18%,
+    96% 38%,
+    100% 60%,
+    97% 82%,
+    100% 100%,
+    3% 100%,
+    0 80%,
+    4% 58%,
+    0 40%,
+    3% 20%
+  );
+}
+
+/* The stickers on a corner. A sticker with a "why" is a button with a label. */
+.kb-stickers {
+  position: absolute;
+  top: -12px;
+  z-index: 4;
+  display: flex;
+}
+.kb-corner-tr .kb-stickers {
+  right: -4px;
+}
+.kb-corner-tl .kb-stickers {
+  left: -4px;
+}
+.kb-stk {
+  appearance: none;
+  display: block;
+  margin: 0;
+  padding: 1px;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+  -webkit-tap-highlight-color: transparent;
+}
+button.kb-stk {
+  cursor: help;
+}
+.kb-stk + .kb-stk {
+  margin-left: -9px;
+  transform: rotate(14deg);
+}
+.kb-stk svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  transition: transform 0.15s;
+}
+.kb-stk:hover svg,
+.kb-stk:focus-visible svg {
+  transform: scale(1.12);
+}
+.kb-stk:focus-visible {
+  outline: 2.5px solid #1d5fd6;
+  outline-offset: 1px;
+}
+
+/* The reply: a small tag tied to the note with string. The body of the tag wraps anywhere, has a
+   maximum height, and hides what does not fit, so the text stays on the tag. */
+.kb-reply {
+  position: relative;
+  width: 86%;
+  margin: 8px -4px 0 auto;
+  padding: 6px 9px 8px 20px;
+  font-family: var(--hand);
+  font-size: 12px;
+  line-height: 1.34;
+  color: #3b2d22;
+  background: #fffaf0;
+  border-radius: 3px 3px 3px 12px;
+  border-left: 1px dashed rgba(160, 120, 70, 0.6);
+  transform: rotate(calc(var(--turn, 0deg) * -1.5 + 1.5deg));
+}
+.kb-reply::before {
+  /* The string from the note to the tag. */
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: -16px;
+  width: 1.6px;
+  height: 24px;
+  background: #a88a5c;
+  transform: rotate(-16deg);
+  transform-origin: 50% 100%;
+}
+.kb-reply-body {
+  max-height: 100px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.kb-reply-pin {
+  position: absolute;
+  left: 8px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b27b47;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+.kb-reply-who {
+  display: block;
+  font-family: var(--script);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #b0582a;
+}
+
+/* Lift mode (a scale under 0.75): the whole note is the control. */
+.kb-liftmode .kb-board .kb-note {
+  cursor: pointer;
+}
+.kb-liftmode .kb-board .kb-stk {
+  pointer-events: none;
+}
+.kb-liftmode .kb-board .kb-note:hover .kb-paper {
+  filter: brightness(1.04);
+}
+.kb-board .kb-note:focus {
+  outline: none;
+}
+.kb-board .kb-note:focus-visible {
+  outline: 4px solid #ffd56b;
+  outline-offset: 4px;
+}
+.kb-board .kb-note.kb-away {
+  opacity: 0.25;
+}
+
+/* The sticker label: one floating label for the board. */
+.kb-label {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  max-width: 240px;
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+  font-family: var(--hand);
+  font-size: 13px;
+  line-height: 1.35;
+  color: #3b2d22;
+  background: #fbf1da;
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba(20, 10, 0, 0.4);
+  pointer-events: none;
+}
+.kb-label::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--arrow, 50%) - 5px);
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.kb-label.kb-label-below::after {
+  bottom: auto;
+  top: -5px;
+}
+
+/* The close control and the ledge keep their size; they are not scaled. */
+.kb-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font: inherit;
+  background: #f1e2c4;
+  color: #5a3320;
+  box-shadow:
+    0 2px 0 #b99b6a,
+    0 3px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.kb-close:focus-visible,
+.kb-slip:focus-visible,
+.kb-send:focus-visible,
+.kb-again:focus-visible,
+.kb-lift-close:focus-visible {
+  outline: 2.5px solid #ffd56b;
+  outline-offset: 2px;
+}
+
+/* The ledge: a string along the bottom with a blank slip held by a peg, and a pen on a string. */
+.kb-ledge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 18px;
+  border-radius: 0 0 16px 16px;
+  background: #5a3320;
+  background-image: linear-gradient(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.05));
+  box-shadow:
+    0 26px 50px rgba(10, 5, 0, 0.45),
+    inset 0 3px 0 rgba(0, 0, 0, 0.2);
+}
+.kb-ledge::before {
+  content: '';
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  top: 4px;
+  height: 18px;
+  border-bottom: 1.6px solid #c8ad80;
+  border-radius: 0 0 50% 50%;
+  pointer-events: none;
+}
+.kb-slip {
+  position: relative;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.kb-slip::before {
+  /* The wooden peg. */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  z-index: 2;
+  width: 9px;
+  height: 26px;
+  margin-left: -4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #c99760, #e2b981 50%, #c99760);
+  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.35);
+}
+.kb-slip-paper {
+  position: relative;
+  display: block;
+  padding: 12px 14px 9px;
+  text-align: left;
+  font-family: var(--script);
+  font-size: 17px;
+  font-weight: 700;
+  color: #6b3d1e;
+  background: #f7ead0;
+  transform: rotate(3deg);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.35);
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 90% 100%, 75% 92%, 55% 100%, 35% 93%, 15% 100%, 0 92%);
+  transition: transform 0.15s;
+}
+.kb-slip:hover .kb-slip-paper {
+  transform: rotate(1deg) translateY(2px);
+}
+.kb-slip-off .kb-slip-paper {
+  font-size: 15px;
+  color: #8a7a68;
+}
+.kb-pen {
+  display: block;
+  line-height: 0;
+}
+
+/* The form: a big sheet of kraft paper in the middle of the screen. */
+.kb-form {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 8;
+  width: min(380px, calc(100vw - 20px));
+  transform: translate(-50%, -50%);
+}
+.kb-form-paper {
+  position: relative;
+  padding: 18px 20px 20px;
+  font-family: var(--hand);
+  color: #3b2d22;
+  background-color: #f3e3c2;
+  background-image: radial-gradient(rgba(120, 90, 50, 0.1) 1px, transparent 1.5px);
+  background-size: 5px 5px;
+  border-radius: 4px;
+  transform: rotate(-0.8deg);
+  box-shadow: 0 20px 46px rgba(10, 5, 0, 0.5);
+}
+.kb-form-title {
+  margin: 0 0 10px;
+  padding-right: 34px;
+  font-family: var(--script);
+  font-size: 24px;
+  color: #6b3d1e;
+}
+.kb-field {
+  display: block;
+  margin-bottom: 10px;
+}
+.kb-field-name {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 13px;
+  color: #7a5a3a;
+}
+.kb-input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 2px dashed #b99467;
+  background: rgba(255, 255, 255, 0.35);
+  font-family: var(--hand);
+  /* 16 px, so a phone does not zoom in on the field. */
+  font-size: 16px;
+  color: inherit;
+  outline: none;
+}
+.kb-textarea {
+  resize: none;
+  border: 2px dashed #b99467;
+  border-radius: 4px;
+}
+.kb-input:focus {
+  border-color: #8a4a22;
+  background: rgba(255, 255, 255, 0.6);
+}
+.kb-form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.kb-left {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #7a5a3a;
+}
+.kb-left-low {
+  color: #b3261e;
+  font-weight: 700;
+}
+.kb-send,
+.kb-again {
+  padding: 6px 18px;
+  border: 2px solid #8a3b1a;
+  border-radius: 999px;
+  background: #c8572b;
+  color: #fff6e6;
+  font: inherit;
+  font-family: var(--hand);
+  font-weight: 700;
+  transform: rotate(-2deg);
+  cursor: pointer;
+}
+.kb-send:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.kb-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #7a5a3a;
+}
+.kb-result-text {
+  margin: 4px 0 12px;
+  font-family: var(--script);
+  font-size: 22px;
+  font-weight: 700;
+  color: #6b3d1e;
+}
+.kb-form-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.kb-form-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* The lifted note: a copy at reading size. */
+.kb-lift {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.kb-lift-back {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 14, 6, 0.55);
+}
+.kb-lift-hold {
+  position: relative;
+  width: min(460px, calc(100vw - 40px));
+}
+.kb-lifted {
+  width: 100%;
+  filter: drop-shadow(0 12px 18px rgba(10, 5, 0, 0.45));
+}
+.kb-lifted:focus {
+  outline: none;
+}
+.kb-lifted .kb-paper {
+  max-height: 340px;
+  padding: 22px 20px 20px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+/* A lifted note has room for each text at the limits, also with no spaces. */
+.kb-lifted .kb-text {
+  max-height: calc(1.45em * 10);
+}
+.kb-lifted .kb-reply-text {
+  max-height: calc(1.4em * 8);
+}
+.kb-lifted.kb-short .kb-text {
+  font-size: 30px;
+}
+.kb-lifted .kb-name {
+  margin-top: 8px;
+  font-size: 20px;
+}
+.kb-lifted .kb-pin {
+  width: 90px;
+  margin-left: -45px;
+}
+.kb-lifted .kb-reply {
+  width: 88%;
+  margin: 12px -6px 0 auto;
+  padding: 9px 12px 11px 24px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.kb-lifted .kb-reply-body {
+  max-height: 240px;
+}
+.kb-lifted .kb-reply-who {
+  font-size: 17px;
+}
+.kb-lifted .kb-stk svg {
+  width: 40px;
+  height: 40px;
+}
+.kb-lifted .kb-stickers {
+  top: -16px;
+}
+.kb-lifted.kb-corner-tr .kb-stickers {
+  right: 34px;
+}
+.kb-lift-close {
+  position: absolute;
+  top: -14px;
+  right: -12px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f1e2c4;
+  color: #5a3320;
+  box-shadow:
+    0 2px 0 #b99b6a,
+    0 3px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .kb-lifted .kb-paper {
+    padding: 18px 15px 16px;
+    font-size: 14.5px;
+  }
+  .kb-slip-paper {
+    font-size: 15px;
+  }
+}

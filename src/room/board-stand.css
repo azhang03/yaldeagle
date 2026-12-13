@@ -1,0 +1,25 @@
+/* The see-through button over the small corkboard in Nick's room (board-stand.ts). Only the
+   keyboard reaches it. A click with the mouse goes to the canvas under it. */
+.nick-board-button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  will-change: transform;
+}
+.nick-board-button[hidden] {
+  display: none;
+}
+.nick-board-button:focus {
+  outline: none;
+}
+.nick-board-button:focus-visible {
+  outline: 2.5px solid #1d5fd6;
+  outline-offset: 2px;
+  border-radius: 6px;
+}

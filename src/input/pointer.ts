@@ -7,12 +7,17 @@ import type { ItemId } from '../room/items';
 import type { Tooltip } from '../room/tooltip';
 import { createGestures } from './gestures';
 import { eagleInFront } from './pick';
+import { fromTextField } from './text-field';
 
 export interface PointerHandlers {
   /** A click or a tap on an item. */
   open(id: ItemId): void;
   /** A click or a tap on the eagle, while `canPickEagle()` is true. */
   eagle(): void;
+  /** A click or a tap on the corkboard, while `canPickBoard()` is true. */
+  board(): void;
+  /** True if a click on the corkboard counts now. Else the click goes to what is behind it. */
+  canPickBoard(): boolean;
   /** True if a click on the eagle counts now. Else the click goes to what is behind the eagle. */
   canPickEagle(): boolean;
   /**
@@ -45,19 +50,23 @@ interface Hold {
   readonly offset: { x: number; z: number };
 }
 
-/** `eagleHit` is an invisible box that moves with the eagle. A click on it counts as a click on the eagle. */
+/**
+ * `eagleHit` is an invisible box that moves with the eagle. A click on it counts as a click on the
+ * eagle. `boardHit` is the invisible box of the corkboard.
+ */
 export function attachPointer(
   canvas: HTMLCanvasElement,
   camera: Camera,
   exhibits: readonly Exhibit[],
   eagleHit: Object3D,
+  boardHit: Object3D,
   tooltip: Tooltip,
   handlers: PointerHandlers,
 ): void {
   const raycaster = new Raycaster();
   const ndc = new Vector2();
   const byHit = new Map<Object3D, Exhibit>(exhibits.map((e) => [e.hit, e]));
-  const hits = exhibits.map((e) => e.hit);
+  const hits = [...exhibits.map((e) => e.hit), boardHit];
   const eagleOrHits = [eagleHit, ...hits];
   const ground = new Plane(new Vector3(0, 1, 0), 0);
   const hitPoint = new Vector3();
@@ -78,14 +87,27 @@ export function attachPointer(
     return p ? { x: p.x, z: p.z } : null;
   }
 
-  /** The exhibit under the screen point, or null. Hidden exhibits do not count. */
-  function pick(x: number, y: number): Exhibit | null {
+  /**
+   * The exhibit or the corkboard under the screen point, or null. Hidden exhibits do not count,
+   * and the corkboard counts only while it can be picked.
+   */
+  function pick(x: number, y: number): Exhibit | 'board' | null {
     aim(x, y);
     for (const hit of raycaster.intersectObjects(hits, false)) {
+      if (hit.object === boardHit) {
+        if (handlers.canPickBoard()) return 'board';
+        continue;
+      }
       const exhibit = byHit.get(hit.object);
       if (exhibit && !exhibit.isHidden()) return exhibit;
     }
     return null;
+  }
+
+  /** The exhibit under the screen point, or null. */
+  function pickItem(x: number, y: number): Exhibit | null {
+    const p = pick(x, y);
+    return p === 'board' ? null : p;
   }
 
   /** True if the eagle can be picked now and is the nearest shown thing under the screen point. */
@@ -97,7 +119,7 @@ export function attachPointer(
         return raycaster.intersectObjects(eagleOrHits, false);
       },
       (hit) => hit.object === eagleHit,
-      (hit) => byHit.get(hit.object)?.isHidden() === false,
+      (hit) => hit.object === boardHit || byHit.get(hit.object)?.isHidden() === false,
     );
   }
 
@@ -115,8 +137,9 @@ export function attachPointer(
       handlers.eagle();
       return;
     }
-    const exhibit = pick(x, y);
-    if (exhibit) handlers.open(exhibit.item.id);
+    const picked = pick(x, y);
+    if (picked === 'board') handlers.board();
+    else if (picked) handlers.open(picked.item.id);
     else handlers.floor(groundAt(x, y));
   }
 
@@ -209,11 +232,13 @@ export function attachPointer(
       gestures.move(event.pointerId, p.x, p.y);
       return;
     }
-    // The eagle is not an item: it has no hover look and no tooltip, only the hand cursor.
+    // The eagle and the corkboard are not items: they have no hover look and no tooltip, only the
+    // hand cursor.
     const eagle = handlers.canHover() && onEagle(x, y);
-    const next = handlers.canHover() && !eagle ? pick(x, y) : null;
+    const picked = handlers.canHover() && !eagle ? pick(x, y) : null;
+    const next = picked === 'board' ? null : picked;
     setHovered(next);
-    canvas.style.cursor = eagle || next ? 'pointer' : '';
+    canvas.style.cursor = eagle || picked ? 'pointer' : '';
     if (next) tooltip.show(next.item, x, y);
     else tooltip.hide();
   });
@@ -227,7 +252,7 @@ export function attachPointer(
   canvas.addEventListener('pointerdown', (event) => {
     const { clientX: x, clientY: y } = event;
     // The eagle in front of an item takes the press, so the item behind it does not drag.
-    const exhibit = handlers.canDrag() && !onEagle(x, y) ? pick(x, y) : null;
+    const exhibit = handlers.canDrag() && !onEagle(x, y) ? pickItem(x, y) : null;
     if (event.pointerType === 'touch') {
       touches.add(event.pointerId);
       // During a touch drag, other fingers do nothing: no pan, no pinch, and no tap.
@@ -288,7 +313,9 @@ export function attachPointer(
   // A long press on a touch screen can open the page menu. The canvas has none.
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
+  // Esc in a text field is for the field.
   addEventListener('keydown', (event) => {
+    if (fromTextField(event)) return;
     if (event.key === 'Escape' && !event.defaultPrevented) handlers.floor(null);
   });
 }
