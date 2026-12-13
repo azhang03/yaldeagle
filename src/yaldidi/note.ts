@@ -3,7 +3,7 @@
 // Discord through a webhook. It stores nothing, logs no text, and logs no address. The rate limit
 // is a Vercel Firewall rule, not code. No DOM, no Three.js.
 
-import { YALDIDI_BLANK, YALDIDI_TEXT_CHARS } from './data/check';
+import { YALDIDI_BLANK, YALDIDI_TEXT_CHARS } from './data/text-chars.js';
 
 /** The route of the Vercel function (api/note.ts) and of the dev server. */
 export const NOTE_ROUTE = '/api/note';

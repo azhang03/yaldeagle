@@ -30,6 +30,7 @@ import {
   YALDIDI_TRACK,
 } from './contract';
 import { YALDIDI_BOARD_PATH, YALDIDI_PATH } from './feed-paths';
+import { YALDIDI_BLANK, YALDIDI_TEXT_CHARS } from './text-chars';
 
 /** The form of a line's `id`: its time in the compact form, for example 20261212T201500Z. */
 export const YALDIDI_LINE_ID = /^\d{8}T\d{6}Z$/;
@@ -39,13 +40,6 @@ export const YALDIDI_PIN_ID = /^\d{1,20}$/;
 
 /** The form of a sticker ID: small letters, digits, and hyphens, at most 24 characters. */
 export const YALDIDI_STICKER_ID = /^[a-z0-9-]{1,24}$/;
-
-/**
- * `text:chars`: a line break, a control character (C0, DEL, C1), or an invisible format or
- * bidi character. U+200D passes, because emoji need it.
- */
-export const YALDIDI_TEXT_CHARS =
-  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
 /**
  * `text:link`: the start of a link, in any case: `http:`, `https:`, `discord.gg`, or `www.` when a
@@ -81,12 +75,6 @@ export const YALDIDI_REFUSED_TEXT: readonly { rule: string; patterns: readonly R
   ...YALDAWN_REFUSED_TEXT,
   { rule: 'text:fullname', patterns: [YALDIDI_TEXT_FULLNAME] },
 ];
-
-/**
- * A text that only looks blank: white space and the filler characters that show nothing (Hangul
- * fillers U+115F, U+1160, U+3164, and the blank Braille pattern U+2800).
- */
-export const YALDIDI_BLANK = /^[\s\u115f\u1160\u2800\u3164]*$/u;
 
 /** All `text:` rules in order. Each test is true when the text breaks the rule. */
 const TEXT_RULES: readonly { rule: string; breaks: (text: string, max: number) => boolean }[] = [
