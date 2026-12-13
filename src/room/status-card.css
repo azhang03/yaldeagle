@@ -1,0 +1,282 @@
+/* The status card of Yaldidi in Nick's room (status-card.ts): the blocky tag "S3". It is above the
+   speech bubble and below the tooltip and the panel. status-card.ts moves it with transform and
+   sets data-side (where the card is from the eagle) and --tail (the place of the tail). */
+.nick-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  /* A new block formatting context keeps the margin of the last box inside the card. */
+  display: flow-root;
+  width: 230px;
+  color: #2a2a2a;
+  font:
+    13px/1.35 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+  text-align: left;
+  background: #fff;
+  box-shadow:
+    0 0 0 2.5px #2a2a2a,
+    6px 6px 0 2.5px rgba(0, 0, 0, 0.2);
+  will-change: transform;
+}
+.nick-card[hidden] {
+  display: none;
+}
+.nick-card *,
+.nick-card *::before,
+.nick-card *::after {
+  box-sizing: border-box;
+}
+.nick-card h2,
+.nick-card p,
+.nick-card figure,
+.nick-card blockquote {
+  margin: 0;
+}
+.nick-card:focus {
+  outline: none;
+}
+.nick-card:focus-visible {
+  outline: 2.5px solid #1d5fd6;
+  outline-offset: 5px;
+}
+
+/* The tail: two blocks between the card and the eagle. */
+.nick-card::before,
+.nick-card::after {
+  content: '';
+  position: absolute;
+  background: #2a2a2a;
+}
+.nick-card::before {
+  width: 8px;
+  height: 8px;
+}
+.nick-card::after {
+  width: 5px;
+  height: 5px;
+}
+.nick-card[data-side='right']::before {
+  left: -15px;
+  top: calc(var(--tail, 40px) - 4px);
+}
+.nick-card[data-side='right']::after {
+  left: -25px;
+  top: calc(var(--tail, 40px) + 2px);
+}
+.nick-card[data-side='left']::before {
+  right: -15px;
+  top: calc(var(--tail, 40px) - 4px);
+}
+.nick-card[data-side='left']::after {
+  right: -25px;
+  top: calc(var(--tail, 40px) + 2px);
+}
+.nick-card[data-side='above']::before {
+  bottom: -15px;
+  left: calc(var(--tail, 50%) - 4px);
+}
+.nick-card[data-side='above']::after {
+  bottom: -25px;
+  left: calc(var(--tail, 50%) - 6px);
+}
+.nick-card[data-side='below']::before {
+  top: -15px;
+  left: calc(var(--tail, 50%) - 4px);
+}
+.nick-card[data-side='below']::after {
+  top: -25px;
+  left: calc(var(--tail, 50%) - 6px);
+}
+
+.nc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  background: #f6b92f;
+  box-shadow: inset 0 -4px 0 #d98d15;
+}
+.nc-face {
+  display: block;
+  line-height: 0;
+}
+.nc-name {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.nc-state {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  background: #2a2a2a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.nc-dot {
+  width: 6px;
+  height: 6px;
+  background: #7ee08a;
+}
+.nc-asleep .nc-dot {
+  background: #a9b4ff;
+}
+.nc-away .nc-dot {
+  background: #999;
+}
+.nc-k {
+  margin-right: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a7a60;
+}
+
+/* The mood: the word, and a bar of five blocks that rise from left to right. */
+.nc-mood {
+  display: flex;
+  align-items: flex-end;
+  padding: 10px 10px 0;
+}
+.nc-mood[data-step='1'] {
+  --mood: #d65a4a;
+  --mood-ink: #b03a2c;
+}
+.nc-mood[data-step='2'] {
+  --mood: #9aa1ab;
+  --mood-ink: #5f6670;
+}
+.nc-mood[data-step='3'] {
+  --mood: #7fb35a;
+  --mood-ink: #4c7f2c;
+}
+.nc-mood[data-step='4'] {
+  --mood: #f2b632;
+  --mood-ink: #a2700a;
+}
+.nc-mood[data-step='5'] {
+  --mood: #f07a2a;
+  --mood-ink: #c0510f;
+}
+.nc-word {
+  margin-right: auto;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--mood-ink);
+}
+.nc-bar {
+  margin-left: 10px;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+.nc-bar i {
+  width: 10px;
+  background: #e8e3d9;
+}
+.nc-bar i:nth-child(1) {
+  height: 6px;
+}
+.nc-bar i:nth-child(2) {
+  height: 9px;
+}
+.nc-bar i:nth-child(3) {
+  height: 12px;
+}
+.nc-bar i:nth-child(4) {
+  height: 15px;
+}
+.nc-bar i:nth-child(5) {
+  height: 18px;
+}
+.nc-bar i.on {
+  background: var(--mood);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+}
+.nc-cause {
+  display: flex;
+  align-items: baseline;
+  padding: 6px 10px 0;
+  font-size: 12px;
+}
+
+/* The last line. */
+.nc-line {
+  margin: 9px 10px 0;
+  padding: 7px 9px;
+  background: #f2efe7;
+  box-shadow: inset 4px 0 0 #f6b92f;
+}
+/* The space under the last box of the card is 10 px, as at its sides. */
+.nc-cause:last-child {
+  padding-bottom: 10px;
+}
+.nc-line:last-child {
+  margin-bottom: 10px;
+}
+.nc-quote {
+  font-size: 12.5px;
+}
+.nc-age {
+  display: flex;
+  align-items: baseline;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #666;
+}
+.nc-wish {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 10px 10px;
+  padding: 5px 8px 6px;
+  border: 2px dashed #c9b48a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.nc-away {
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The see-through button over the eagle. The keyboard reaches it, and it shows only its focus
+   ring. A click goes through it to the canvas, where the hit test finds the eagle. */
+.nick-card-eagle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  will-change: transform;
+}
+.nick-card-eagle[hidden] {
+  display: none;
+}
+.nick-card-eagle:focus {
+  outline: none;
+}
+.nick-card-eagle:focus-visible {
+  outline: 2.5px solid #1d5fd6;
+  outline-offset: 2px;
+  border-radius: 6px;
+}

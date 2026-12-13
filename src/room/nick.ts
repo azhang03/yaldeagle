@@ -1,4 +1,5 @@
 // Nick's room: the eagle, the items, the visits, and the panels.
+import { BoxGeometry, Mesh } from 'three';
 import type { Pose } from '../eagle/actions';
 import { createAnimator } from '../eagle/animator';
 import { createBrain } from '../eagle/brain';
@@ -20,6 +21,7 @@ import { createGear } from './gear';
 import { ITEM_CLEARANCE, ITEMS } from './items';
 import { clampPlace } from './place';
 import { createRunner } from './runner';
+import { createStatusCard } from './status-card';
 import { createTooltip } from './tooltip';
 import { createVisits } from './visit';
 import { createCircleLine, createStage } from '../stage/stage';
@@ -84,11 +86,11 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   const start: Pose = { ...roomPoint(0, 0.6), facing: 2 };
   // A squawk that the brain chose while the eagle wanders says the next line of Yaldidi, the
   // eagle's mind. A squawk of a visit or of ?manual says nothing, and a squawk while a line
-  // shows takes no new line.
+  // shows or while the status card is open takes no new line.
   const animator = createAnimator(eagle, start, {
     onStart(action) {
       if (action.kind !== 'squawk' || !brain || !voice || visits.mode() !== 'wander') return;
-      if (bubble.showing()) return;
+      if (bubble.showing() || card.isOpen()) return;
       const line = voice.next();
       if (line) bubble.say(line.text);
     },
@@ -106,6 +108,20 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     anchor: eagle.mounts.hat,
     viewport: () => stage.viewport(),
   });
+  // The status card of Yaldidi. It reads the newest file of the voice, so it makes no request of
+  // its own. In ?manual there is no voice, and the card says that Yaldidi is away.
+  const card = createStatusCard(nick, {
+    camera: stage.camera,
+    head: eagle.mounts.hat,
+    feet: eagle.root,
+    viewport: () => stage.viewport(),
+    file: () => voice?.file() ?? null,
+  });
+  // The hit box of the eagle for a click: a little larger than the eagle, so a tap finds it.
+  const eagleHit = new Mesh(new BoxGeometry(0.8, 1.5, 1.4));
+  eagleHit.visible = false;
+  eagleHit.position.y = 0.75;
+  eagle.root.add(eagleHit);
   /**
    * The voice polls only while the room shows and the tab is visible. The first poll waits a
    * moment, so a lift that only passes the room fetches nothing and uses up no line.
@@ -141,19 +157,30 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   }
 
   // A click or a tap counts in wander, in a trip, and in focus. A click on the floor sends the eagle
-  // there while it wanders, and ends a visit in focus.
+  // there while it wanders, and ends a visit in focus. A click on the eagle while it wanders opens
+  // or closes the status card. While the card is open, a click on the floor only closes it.
   const tooltip = createTooltip();
   const canAct = (): boolean => ['wander', 'running', 'focus'].includes(visits.mode());
   // The overview moves only when the camera is in the overview.
   const inOverview = (): boolean => visits.mode() === 'wander' || visits.mode() === 'running';
-  attachPointer(stage.canvas, stage.camera, exhibits, tooltip, {
+  attachPointer(stage.canvas, stage.camera, exhibits, eagleHit, tooltip, {
     open: (id) => {
       if (!active || !canAct()) return;
+      card.close();
       void visits.open(id);
       tooltip.hide();
     },
+    eagle: () => {
+      tooltip.hide();
+      card.toggle();
+    },
+    canPickEagle: () => active && visits.mode() === 'wander',
     floor: (point) => {
       if (!active) return;
+      if (card.isOpen()) {
+        card.close();
+        return;
+      }
       if (point && inOverview()) visits.runTo(point);
       else void visits.close();
       tooltip.hide();
@@ -197,6 +224,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
       gear,
       voice,
       bubble,
+      card,
     });
   }
 
@@ -213,7 +241,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
       if (item.stats) watchCs2(panel.fill);
       addEventListener('keydown', (event) => {
         if (!active) return;
-        if (event.key === 'Escape') close();
+        if (event.key === 'Escape' && !event.defaultPrevented) close();
       });
     } else {
       console.warn(`Unknown item "${panelId}" in ?panel.`);
@@ -224,8 +252,8 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     // The brain stops during a visit. The visit moves the eagle then.
     if (brain && visits.mode() === 'wander') {
       // A line waits: the next choice of the brain is a squawk, and the squawk says it. One line
-      // never pushes another out.
-      if (voice?.ready() && !bubble.showing()) brain.ask('squawk');
+      // never pushes another out. The line waits while the status card is open.
+      if (voice?.ready() && !bubble.showing() && !card.isOpen()) brain.ask('squawk');
       for (const action of brain.update(dt)) animator.play(action);
     }
     visits.update(dt);
@@ -241,7 +269,11 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     // A resize can change the limits of the offset.
     clampOffset(offset, stage.aspect());
     stage.setView(visits.view());
-    // After the view, so the bubble uses the camera of this frame.
+    // After the view, so the bubble and the card use the camera of this frame. The card is only
+    // for the wander mode, so a visit closes it. The bubble does not show under the card.
+    card.setAvailable(visits.mode() === 'wander');
+    card.update();
+    if (card.isOpen() && bubble.showing()) bubble.hide();
     bubble.update(dt);
   });
 
@@ -251,6 +283,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
       if (!next) {
         tooltip.hide();
         bubble.hide();
+        card.setAvailable(false);
       }
       nick.dataset.active = String(next);
       stage.setRunning(next);
