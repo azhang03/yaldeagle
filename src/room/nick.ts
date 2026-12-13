@@ -17,7 +17,7 @@ import { fromTextField } from '../input/text-field';
 import { DEV_YALDIDI_FEED_URL, YALDIDI_FEED_URL } from '../yaldidi/data/feed-paths';
 import { createBoardFeed } from '../yaldidi/data/board';
 import { createVoice } from '../yaldidi/data/voice';
-import { createBoardButton, createBoardStand } from './board-stand';
+import { createBoardButton, createBoardChip, createBoardStand } from './board-stand';
 import { createBubble } from './bubble';
 import type { Corkboard } from './corkboard';
 import { createExhibit } from './exhibit';
@@ -166,7 +166,13 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     slow: params.has('slow'),
   });
   if (!brain) {
-    startManualKeys(animator, start, random, () => active && visits.mode() === 'wander');
+    // The action keys do nothing while the board is open.
+    startManualKeys(
+      animator,
+      start,
+      random,
+      () => active && visits.mode() === 'wander' && !boardOpen(),
+    );
   }
 
   // A click or a tap counts in wander, in a trip, and in focus. A click on the floor sends the eagle
@@ -224,6 +230,13 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     stand,
     viewport: () => stage.viewport(),
     onOpen: () => openBoard(true),
+  });
+  // On a tall screen the stand is off screen at the start, so a chip in the corner opens the board.
+  const boardChip = createBoardChip(nick, () => openBoard(false));
+  // A hidden tab stops the board's poll. It starts again when the tab shows and the board is open.
+  addEventListener('visibilitychange', () => {
+    if (document.hidden) boardFeed.stop();
+    else if (boardOpen()) boardFeed.start();
   });
 
   attachPointer(stage.canvas, stage.camera, exhibits, eagleHit, stand.hit, tooltip, {
@@ -345,6 +358,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     if (!wander) corkboard?.close();
     card.setAvailable(wander && !boardOpen());
     boardButton.setAvailable(wander);
+    boardChip.setAvailable(wander && !boardOpen() && !card.isOpen());
     card.update();
     boardButton.update();
     if ((card.isOpen() || boardOpen()) && bubble.showing()) bubble.hide();
@@ -360,6 +374,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
         card.setAvailable(false);
         corkboard?.close();
         boardButton.setAvailable(false);
+        boardChip.setAvailable(false);
       }
       nick.dataset.active = String(next);
       stage.setRunning(next);

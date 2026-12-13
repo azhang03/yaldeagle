@@ -66,7 +66,8 @@ export function attachPointer(
   const raycaster = new Raycaster();
   const ndc = new Vector2();
   const byHit = new Map<Object3D, Exhibit>(exhibits.map((e) => [e.hit, e]));
-  const hits = [...exhibits.map((e) => e.hit), boardHit];
+  const itemHits = exhibits.map((e) => e.hit);
+  const hits = [...itemHits, boardHit];
   const eagleOrHits = [eagleHit, ...hits];
   const ground = new Plane(new Vector3(0, 1, 0), 0);
   const hitPoint = new Vector3();
@@ -104,10 +105,14 @@ export function attachPointer(
     return null;
   }
 
-  /** The exhibit under the screen point, or null. */
+  /** The exhibit under the screen point, or null. The stand does not block the drag of an item. */
   function pickItem(x: number, y: number): Exhibit | null {
-    const p = pick(x, y);
-    return p === 'board' ? null : p;
+    aim(x, y);
+    for (const hit of raycaster.intersectObjects(itemHits, false)) {
+      const exhibit = byHit.get(hit.object);
+      if (exhibit && !exhibit.isHidden()) return exhibit;
+    }
+    return null;
   }
 
   /** True if the eagle can be picked now and is the nearest shown thing under the screen point. */

@@ -197,3 +197,27 @@ export function createBoardButton(
     },
   };
 }
+
+export interface BoardChip {
+  /** False hides the chip. True while the eagle wanders and no board or card is open. */
+  setAvailable(available: boolean): void;
+}
+
+/**
+ * A small "Notes" chip in the bottom right corner that opens the board. It shows only on a tall
+ * screen (board-stand.css), where the stand is off screen at the start.
+ */
+export function createBoardChip(host: HTMLElement, onOpen: () => void): BoardChip {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'nick-board-chip';
+  chip.textContent = 'Notes';
+  host.append(chip);
+  chip.addEventListener('click', onOpen);
+  return {
+    setAvailable(available) {
+      if (chip.hidden === !available) return;
+      chip.hidden = !available;
+    },
+  };
+}

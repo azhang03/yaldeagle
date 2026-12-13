@@ -1,20 +1,20 @@
 // The open corkboard of Nick's room, the look "R2-A2": a walnut frame and dark cork over the scene,
 // with the pinned notes of the board file as torn paper held by masking tape, the replies of
 // Yaldidi on tags, and the stickers with their "why" labels. The board has one design size and one
-// scale, so it never scrolls. Under a scale of 0.75 a tap lifts a note to reading size. The blank
-// slip on the ledge opens the form for a new note. The room loads this module when a visitor opens
-// the board. All text from the file is set with textContent; a sticker is the site's own drawing.
+// scale, so it never scrolls. Each note has a cap in its place (corkboard-layout.ts). A note that
+// a cap cuts shows a mark, and a click, a tap, or Enter lifts it to reading size. Under a scale of
+// 0.75 each note lifts. The blank slip on the ledge opens the form for a new note. The room loads
+// this module when a visitor opens the board. All text from the file is set with textContent and
+// goes into no attribute; a sticker is the site's own drawing.
 import type { YaldidiBoard, YaldidiPin } from '../yaldidi/data/contract';
 import { YALDIDI_BOARD_PLACES } from '../yaldidi/data/contract';
 import { NOTE_MAX_NAME, NOTE_MAX_TEXT, NOTE_ROUTE } from '../yaldidi/note';
 import { noteLook } from '../yaldidi/note-look';
 import { sticker } from '../yaldidi/stickers';
+import { DESIGN_H, DESIGN_W, LAYOUT_VARS } from './corkboard-layout';
 import './corkboard.css';
 
-/** The design size of the board (frame and cork) in CSS px. It fits 1280 by 720 at scale 1. */
-const DESIGN_W = 1240;
-const DESIGN_H = 580;
-/** Below this scale the text on the board is too small to read, so a tap lifts a note. */
+/** Below this scale the text on the board is too small to read, so a tap lifts each note. */
 const LIFT_BELOW = 0.75;
 /** A screen at most this wide is narrow: smaller margins and a lower ledge. */
 const NARROW = 560;
@@ -25,10 +25,12 @@ const TEXT = {
   sent: 'Yaldidi will read it.',
   busy: 'That is enough notes for now.',
   off: 'Yaldidi takes no notes now.',
+  plain: 'Use plain text, please.',
   failed: 'The note did not go. Try again later.',
 } as const;
 
-type FormState = 'closed' | 'open' | 'sending' | 'sent' | 'busy' | 'off' | 'failed';
+type FormState = 'closed' | 'open' | 'sending' | 'sent' | 'busy' | 'off' | 'plain' | 'failed';
+type Answer = 'sent' | 'busy' | 'off' | 'plain' | 'failed';
 
 const CLOSE_SVG =
   '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
@@ -55,11 +57,24 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** The "why" of each sticker button. The label reads it from here, not from an attribute. */
+const WHY = new WeakMap<Element, string>();
+
+/** The parts of a note that a cap can cut. */
+interface NoteParts {
+  readonly note: HTMLElement;
+  readonly paper: HTMLElement;
+  readonly text: HTMLElement;
+  readonly name: HTMLElement;
+  readonly reply: HTMLElement | null;
+  readonly replyBody: HTMLElement | null;
+}
+
 /**
- * One note. `stickerButtons` makes each sticker with a "why" a button with the label; else the
- * stickers are only drawings.
+ * One note. `key` makes the IDs of its parts unique on the page. Each sticker with a "why" is a
+ * button with the label, named by hidden elements that hold the text.
  */
-function buildNote(pin: YaldidiPin, lifted: boolean, stickerButtons: boolean): HTMLElement {
+function buildNote(pin: YaldidiPin, key: string, lifted: boolean): NoteParts {
   const v = noteLook(pin.id);
   const note = el('article', `kb-note kb-corner-${v.corner}`);
   note.style.setProperty('--paper', v.paper);
@@ -71,50 +86,77 @@ function buildNote(pin: YaldidiPin, lifted: boolean, stickerButtons: boolean): H
   // changes.
   const text = pin.text.replace(/\s*\n\s*/g, ' ');
   if ([...text].length < 24) note.classList.add('kb-short');
+  if (pin.reply !== null) note.classList.add('kb-has-reply');
 
   const tape = el('span', 'kb-pin');
   tape.setAttribute('aria-hidden', 'true');
   const paper = el('div', 'kb-paper');
-  paper.append(el('p', 'kb-text', text), el('p', 'kb-name', pin.name));
+  const textEl = el('p', 'kb-text', text);
+  const name = el('p', 'kb-name', pin.name);
+  name.id = `${key}-name`;
+  paper.append(textEl, name);
   note.append(tape, paper);
 
   const stickers = el('div', 'kb-stickers');
-  for (const id of pin.stickers.slice(0, 2)) {
+  pin.stickers.slice(0, 2).forEach((id, i) => {
     const s = sticker(id);
-    const asButton = stickerButtons && pin.why !== null;
-    const node = el(asButton ? 'button' : 'span', 'kb-stk');
+    const node = el(pin.why === null ? 'span' : 'button', 'kb-stk');
     // The site's own markup, chosen by the ID. No text from the file goes into it.
     node.innerHTML = s.svg;
     if (node instanceof HTMLButtonElement && pin.why !== null) {
       node.type = 'button';
-      node.dataset.why = pin.why;
-      node.setAttribute('aria-label', `${s.name}. Why Yaldidi likes it: ${pin.why}`);
+      WHY.set(node, pin.why);
+      const label = el('span', 'kb-sr', `${s.name}. Why Yaldidi likes it:`);
+      label.id = `${key}-s${i}`;
+      const why = el('span', 'kb-sr', pin.why);
+      why.id = `${key}-s${i}-why`;
+      node.append(label, why);
+      node.setAttribute('aria-labelledby', `${label.id} ${why.id}`);
     } else node.setAttribute('aria-hidden', 'true');
     stickers.append(node);
-  }
+  });
   note.append(stickers);
 
+  let reply: HTMLElement | null = null;
+  let replyBody: HTMLElement | null = null;
   if (pin.reply !== null) {
-    const reply = el('div', 'kb-reply');
+    reply = el('div', 'kb-reply');
     const knot = el('span', 'kb-reply-pin');
     knot.setAttribute('aria-hidden', 'true');
-    const body = el('div', 'kb-reply-body');
-    body.append(el('span', 'kb-reply-who', 'Yaldidi'), el('p', 'kb-reply-text', pin.reply));
-    reply.append(knot, body);
+    replyBody = el('p', 'kb-reply-body');
+    // "Yaldidi" stands at the start of the first line of the tag, so the tag needs no line for it.
+    replyBody.append(
+      el('span', 'kb-reply-who', 'Yaldidi'),
+      ' ',
+      el('span', 'kb-reply-text', pin.reply),
+    );
+    reply.append(knot, replyBody);
     note.append(reply);
   }
-  return note;
+  return { note, paper, text: textEl, name, reply, replyBody };
+}
+
+/** True when a cap cuts a part of the note. */
+function isCut(parts: NoteParts): boolean {
+  const over = (e: HTMLElement | null, axis: 'h' | 'w' = 'h'): boolean =>
+    e !== null &&
+    (axis === 'h' ? e.scrollHeight > e.clientHeight + 1 : e.scrollWidth > e.clientWidth + 1);
+  return over(parts.text) || over(parts.paper) || over(parts.replyBody) || over(parts.name, 'w');
 }
 
 /** Builds the board in `host`, closed. `onClose` hears each close. */
 export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void }): Corkboard {
+  // One dialog holds the board, the form, the lifted note, and the label.
   const layer = el('div', 'kb-layer');
+  layer.setAttribute('role', 'dialog');
+  layer.setAttribute('aria-modal', 'true');
+  layer.setAttribute('aria-labelledby', 'kb-title');
+  for (const [name, value] of Object.entries(LAYOUT_VARS)) layer.style.setProperty(name, value);
   const backdrop = el('div', 'kb-backdrop');
   const stage = el('div', 'kb-stage');
-  stage.setAttribute('role', 'dialog');
-  stage.setAttribute('aria-modal', 'true');
-  stage.setAttribute('aria-labelledby', 'kb-title');
   const board = el('div', 'kb-board');
+  board.style.width = `${DESIGN_W}px`;
+  board.style.height = `${DESIGN_H}px`;
   const frame = el('div', 'kb-frame');
   const head = el('header', 'kb-head');
   const title = el('h2', 'kb-title', 'notes for yaldidi');
@@ -126,6 +168,12 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
   cork.append(grid);
   frame.append(head, cork);
   board.append(frame);
+  // The hidden text that names a note which lifts.
+  const liftHint = el('span', 'kb-sr', 'Press Enter to read it.');
+  liftHint.id = 'kb-lift-hint';
+  const notePrefix = el('span', 'kb-sr', 'Note from');
+  notePrefix.id = 'kb-note-from';
+  board.append(liftHint, notePrefix);
 
   // The ledge with the blank slip keeps its full size under the board, so a phone can reach it.
   const ledge = el('div', 'kb-ledge');
@@ -147,7 +195,8 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
   close.innerHTML = CLOSE_SVG;
   stage.append(board, ledge, close);
 
-  // The form, at full size in the middle of the screen.
+  // The form, at full size in the middle of the screen. The fields count code points, as the
+  // function does.
   const form = el('form', 'kb-form');
   form.id = 'kb-form';
   form.noValidate = true;
@@ -156,16 +205,11 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
   const fields = el('div', 'kb-fields');
   const nameLabel = el('label', 'kb-field');
   const nameInput = el('input', 'kb-input');
-  Object.assign(nameInput, {
-    name: 'name',
-    maxLength: NOTE_MAX_NAME,
-    autocomplete: 'off',
-    spellcheck: false,
-  });
+  Object.assign(nameInput, { name: 'name', autocomplete: 'off', spellcheck: false });
   nameLabel.append(el('span', 'kb-field-name', 'Your name'), nameInput);
   const textLabel = el('label', 'kb-field');
   const textInput = el('textarea', 'kb-input kb-textarea');
-  Object.assign(textInput, { name: 'text', maxLength: NOTE_MAX_TEXT, rows: 4 });
+  Object.assign(textInput, { name: 'text', rows: 4 });
   const left = el('span', 'kb-left');
   left.id = 'kb-left';
   textInput.setAttribute('aria-describedby', left.id);
@@ -206,14 +250,14 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
   let scale = 1;
   let liftMode = false;
   let shown: YaldidiBoard | null = null;
-  let boardNotes: { pin: YaldidiPin; note: HTMLElement }[] = [];
+  let boardNotes: { pin: YaldidiPin; parts: NoteParts; cut: boolean }[] = [];
 
   // The sticker label: hover, focus, or a tap. `pinned` keeps a label of a tap.
   let labelFor: HTMLElement | null = null;
   let pinned = false;
   function showLabel(button: HTMLElement): void {
     labelFor = button;
-    label.textContent = button.dataset.why ?? '';
+    label.textContent = WHY.get(button) ?? '';
     label.hidden = false;
     const r = button.getBoundingClientRect();
     const w = label.offsetWidth;
@@ -257,15 +301,16 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
     }
   }
 
-  // Lift a note: a click, a tap, Enter, or Space in lift mode. A click outside or Esc puts it back.
+  // Lift a note: a click, a tap, Enter, or Space on a note that lifts. A click outside or Esc puts
+  // it back.
   let lifted: HTMLElement | null = null;
   function liftNote(pin: YaldidiPin, from: HTMLElement): void {
     hideLabel();
-    const copy = buildNote(pin, true, true);
+    const copy = buildNote(pin, 'kb-lifted', true).note;
     copy.classList.add('kb-lifted');
     copy.tabIndex = -1;
     copy.setAttribute('role', 'dialog');
-    copy.setAttribute('aria-label', `Note from ${pin.name}`);
+    copy.setAttribute('aria-labelledby', 'kb-note-from kb-lifted-name');
     const back = el('button', 'kb-lift-close');
     back.type = 'button';
     back.setAttribute('aria-label', 'Put the note back');
@@ -287,7 +332,7 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
     lifted.classList.remove('kb-away');
     const from = lifted;
     lifted = null;
-    if (liftMode && isOpen) from.focus();
+    if (isOpen && from.tabIndex === 0) from.focus();
   }
   liftBack.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -308,17 +353,19 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
       const li = el('li', 'kb-place');
       const pin = byPlace.get(i);
       if (pin) {
-        const note = buildNote(pin, false, true);
+        const parts = buildNote(pin, `kb-n${i}`, false);
+        const entry = { pin, parts, cut: false };
+        const { note } = parts;
         note.addEventListener('click', () => {
-          if (liftMode) liftNote(pin, note);
+          if (canLift(entry)) liftNote(pin, note);
         });
         note.addEventListener('keydown', (e) => {
-          if (liftMode && e.target === note && (e.key === 'Enter' || e.key === ' ')) {
+          if (canLift(entry) && e.target === note && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             liftNote(pin, note);
           }
         });
-        boardNotes.push({ pin, note });
+        boardNotes.push(entry);
         li.append(note);
       } else {
         li.classList.add('kb-free');
@@ -331,27 +378,51 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
     }
     grid.replaceChildren(...places);
     wireStickers(grid);
-    setLiftMode();
+    markCut();
   }
 
-  /** In lift mode the whole note is the control, and its stickers are only drawings. */
-  function setLiftMode(): void {
-    layer.classList.toggle('kb-liftmode', liftMode);
-    for (const { pin, note } of boardNotes) {
-      if (liftMode) {
+  const canLift = (entry: { cut: boolean }): boolean => liftMode || entry.cut;
+
+  /**
+   * Finds the notes that a cap cuts and gives them the mark. The layout is in design pixels, so
+   * the scale does not change it; the fonts can, so this runs again when they are ready.
+   */
+  function markCut(): void {
+    for (const entry of boardNotes) {
+      const { parts } = entry;
+      for (const m of parts.note.querySelectorAll('.kb-more')) m.remove();
+      entry.cut = isCut(parts);
+      parts.note.classList.toggle('kb-cut', entry.cut);
+      if (entry.cut) {
+        const more = el('span', 'kb-more', 'more');
+        more.setAttribute('aria-hidden', 'true');
+        parts.note.append(more);
+      }
+    }
+    setLiftable();
+  }
+
+  /** A note that lifts is the control: it takes the focus, and its stickers are only drawings. */
+  function setLiftable(): void {
+    for (const entry of boardNotes) {
+      const { note } = entry.parts;
+      const on = canLift(entry);
+      note.classList.toggle('kb-liftable', on);
+      if (on) {
         note.tabIndex = 0;
         note.setAttribute('role', 'button');
-        note.setAttribute('aria-label', `Note from ${pin.name}. Press Enter to read it.`);
+        note.setAttribute('aria-labelledby', `kb-note-from ${entry.parts.name.id} kb-lift-hint`);
       } else {
         note.removeAttribute('tabindex');
         note.removeAttribute('role');
-        note.removeAttribute('aria-label');
+        note.removeAttribute('aria-labelledby');
       }
       for (const s of note.querySelectorAll<HTMLElement>('button.kb-stk')) {
-        s.tabIndex = liftMode ? -1 : 0;
+        s.tabIndex = on ? -1 : 0;
       }
     }
   }
+  void document.fonts?.ready.then(markCut);
 
   // Fit: one scale for the whole board, so it never scrolls. The ledge keeps its size. The board
   // stays under the view toggle at the top of the page.
@@ -371,9 +442,9 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
     ledge.style.height = `${ledgeH}px`;
     const next = scale < LIFT_BELOW;
     if (next !== liftMode) {
-      if (!next) putBack();
       liftMode = next;
-      setLiftMode();
+      if (lifted && !boardNotes.some((e) => e.parts.note === lifted && canLift(e))) putBack();
+      setLiftable();
     }
     hideLabel();
   }
@@ -381,8 +452,15 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
   // The form.
   let state: FormState = 'closed';
   let notesOff = false;
+  /** Cuts a field to its most code points, and gives the count of code points. */
+  const limit = (field: HTMLInputElement | HTMLTextAreaElement, max: number): number => {
+    const chars = [...field.value];
+    if (chars.length > max) field.value = chars.slice(0, max).join('');
+    return Math.min(chars.length, max);
+  };
   const counted = (): void => {
-    const n = NOTE_MAX_TEXT - textInput.value.length;
+    limit(nameInput, NOTE_MAX_NAME);
+    const n = NOTE_MAX_TEXT - limit(textInput, NOTE_MAX_TEXT);
     left.textContent = n === 1 ? '1 left' : `${n} left`;
     left.classList.toggle('kb-left-low', n <= 20);
     send.disabled =
@@ -402,9 +480,9 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
     slipText.textContent = notesOff ? TEXT.off : TEXT.slip;
     send.textContent = next === 'sending' ? 'Sending' : 'Send';
     counted();
-    if (next === 'sent' || next === 'busy' || next === 'off' || next === 'failed') {
+    if (next !== 'closed' && next !== 'open' && next !== 'sending') {
       resultText.textContent = TEXT[next];
-      resultButton.textContent = next === 'busy' || next === 'failed' ? 'Back' : 'OK';
+      resultButton.textContent = next === 'sent' || next === 'off' ? 'OK' : 'Back';
       resultButton.focus();
     } else if (next === 'open') nameInput.focus();
   }
@@ -421,16 +499,16 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
     if (send.disabled) return;
     setForm('sending');
     void sendNote(nameInput.value, textInput.value).then((answer) => {
-      if (state !== 'sending') return;
-      if (answer === 'sent') {
-        form.reset();
-        setForm('sent');
-      } else setForm(answer);
+      // A sent note leaves the fields empty, also when the board closed in the meantime, so the
+      // same note does not go twice by accident.
+      if (answer === 'sent') form.reset();
+      if (state === 'sending') setForm(answer);
+      else counted();
     });
   });
   resultButton.addEventListener('click', () => {
-    if (state === 'busy' || state === 'failed') setForm('open');
-    else closeForm();
+    if (state === 'sent' || state === 'off') closeForm();
+    else setForm('open');
   });
   formClose.addEventListener('click', closeForm);
 
@@ -489,8 +567,8 @@ export function mountCorkboard(host: HTMLElement, opts: { onClose: () => void })
   };
 }
 
-/** Sends a note to the function and gives the state that its answer shows. */
-async function sendNote(name: string, text: string): Promise<FormState> {
+/** Sends a note to the function and gives the answer that the form shows. */
+async function sendNote(name: string, text: string): Promise<Answer> {
   try {
     const res = await fetch(NOTE_ROUTE, {
       method: 'POST',
@@ -499,6 +577,7 @@ async function sendNote(name: string, text: string): Promise<FormState> {
     });
     if (res.status === 204) return 'sent';
     if (res.status === 429) return 'busy';
+    if (res.status === 400 || res.status === 422) return 'plain';
     if (res.status === 503) {
       // 503 "busy" is Discord's own limit: the visitor sees the text of the Firewall's 429.
       const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
