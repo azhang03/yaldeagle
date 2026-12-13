@@ -233,6 +233,13 @@ describe('checkYaldidiUpload', () => {
     expect(check(withText('I think https is a protocol.'))).toEqual(passed);
     expect(check(withText('see HTTPS://example.com'))).toEqual(refused('text:link'));
     expect(check(withText('www.example.com'))).toEqual(refused('text:link'));
+    // `www.` is a link only with a letter or a digit after it and no letter right before it.
+    for (const text of ['awww...', 'awww.', 'awww.. ok', 'WWW. is loud']) {
+      expect(check(withText(text)), text).toEqual(passed);
+    }
+    for (const text of ['see www.x.io', '(www.a1.net)', 'WWW.EXAMPLE.COM', '1www.a.b']) {
+      expect(check(withText(text)), text).toEqual(refused('text:link'));
+    }
     expect(check(withText('discord.gg/abc'))).toEqual(refused('text:link'));
   });
 

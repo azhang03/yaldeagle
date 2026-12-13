@@ -47,8 +47,12 @@ export const YALDIDI_STICKER_ID = /^[a-z0-9-]{1,24}$/;
 export const YALDIDI_TEXT_CHARS =
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
-/** `text:link`: the start of a link, in any case. */
-export const YALDIDI_TEXT_LINK = /https?:|www\.|discord\.gg/i;
+/**
+ * `text:link`: the start of a link, in any case: `http:`, `https:`, `discord.gg`, or `www.` when a
+ * letter or a digit follows it and no letter stands right before it. So "awww..." passes and
+ * "see www.x.io" fails.
+ */
+export const YALDIDI_TEXT_LINK = /https?:|(?<![a-z])www\.[a-z0-9]|discord\.gg/i;
 
 /** `text:mention`: a Discord mention of a user, a role, a channel, or all people. */
 export const YALDIDI_TEXT_MENTION = /<@|<#|@everyone|@here/;

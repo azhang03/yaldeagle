@@ -65,6 +65,18 @@
     },
     {
       "near": "text:link",
+      "text": "awww..."
+    },
+    {
+      "near": "text:link",
+      "text": "awww."
+    },
+    {
+      "near": "text:link",
+      "text": "awww.. ok"
+    },
+    {
+      "near": "text:link",
       "text": "The worldwide web."
     },
     {
@@ -292,6 +304,18 @@
     {
       "rule": "text:link",
       "text": "go to www.example.com"
+    },
+    {
+      "rule": "text:link",
+      "text": "www.example.com"
+    },
+    {
+      "rule": "text:link",
+      "text": "see www.x.io"
+    },
+    {
+      "rule": "text:link",
+      "text": "(www.a1.net)"
     },
     {
       "rule": "text:link",
