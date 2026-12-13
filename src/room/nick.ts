@@ -19,6 +19,7 @@ import { createExhibit } from './exhibit';
 import { createGear } from './gear';
 import { ITEM_CLEARANCE, ITEMS } from './items';
 import { clampPlace } from './place';
+import { createRunner } from './runner';
 import { createTooltip } from './tooltip';
 import { createVisits } from './visit';
 import { createCircleLine, createStage } from '../stage/stage';
@@ -48,7 +49,11 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   if (!app) throw new Error('The page has no #app element.');
 
   const params = new URLSearchParams(location.search);
-  const stage = createStage(app, { outline: params.has('bounds') ? ROOM_BOUNDS : null });
+  const runner = createRunner();
+  const stage = createStage(app, {
+    outline: params.has('bounds') ? ROOM_BOUNDS : null,
+    foreground: (aspect) => (active && !visiting ? runner(Date.now(), aspect) : null),
+  });
 
   const exhibits = ITEMS.map(createExhibit);
   const exhibitById = new Map(exhibits.map((e) => [e.item.id, e]));
