@@ -12,6 +12,9 @@ import { clampOffset, panBy, startOffset, zoomAt } from '../lib/view';
 import { buildPanel } from '../panel/build';
 import { panelContent } from '../panel/content';
 import { loadCs2, watchCs2 } from '../stats/cs2';
+import { DEV_YALDIDI_FEED_URL, YALDIDI_FEED_URL } from '../yaldidi/data/feed-paths';
+import { createVoice } from '../yaldidi/data/voice';
+import { createBubble } from './bubble';
 import { createExhibit } from './exhibit';
 import { createGear } from './gear';
 import { ITEM_CLEARANCE, ITEMS } from './items';
@@ -67,10 +70,35 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
 
   // Start near the middle of the room, facing +x (90°).
   const start: Pose = { ...roomPoint(0, 0.6), facing: 2 };
-  const animator = createAnimator(eagle, start);
+  // A squawk that the brain chose while the eagle wanders says the next line of Yaldidi, the
+  // eagle's mind. A squawk of a visit or of ?manual says nothing.
+  const animator = createAnimator(eagle, start, {
+    onStart(action) {
+      if (action.kind !== 'squawk' || !brain || !voice || visits.mode() !== 'wander') return;
+      const line = voice.next();
+      if (line) bubble.say(line.text);
+    },
+  });
 
   // ?manual turns the brain off. Keys start each action instead (see manual-keys.ts).
   const brain = params.has('manual') ? null : createBrain(random, ROOM_BOUNDS, obstacles, start);
+
+  // The lines of Yaldidi. Only a room with a brain polls for them.
+  const voice = brain
+    ? createVoice(`${import.meta.env.DEV ? DEV_YALDIDI_FEED_URL : YALDIDI_FEED_URL}now.json`)
+    : null;
+  const bubble = createBubble(nick, {
+    camera: stage.camera,
+    anchor: eagle.mounts.hat,
+    viewport: () => stage.viewport(),
+  });
+  /** The voice polls only while the room shows and the tab is visible. */
+  const syncVoice = (): void => {
+    if (active && !document.hidden) voice?.start();
+    else voice?.stop();
+  };
+  addEventListener('visibilitychange', syncVoice);
+  syncVoice();
 
   const offset = startOffset(stage.aspect());
 
@@ -139,9 +167,20 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     },
   });
 
-  // With ?debug, the dev console can reach these objects as `yaldeagle`.
+  // With ?debug, the dev console can reach these objects as `yaldeagle`. `voice.poll()` reads
+  // the Yaldidi file at once, without the wait for the next poll.
   if (params.has('debug')) {
-    Reflect.set(window, 'yaldeagle', { stage, eagle, animator, brain, exhibits, visits, gear });
+    Reflect.set(window, 'yaldeagle', {
+      stage,
+      eagle,
+      animator,
+      brain,
+      exhibits,
+      visits,
+      gear,
+      voice,
+      bubble,
+    });
   }
 
   // ?panel=<id> opens the panel of one item at once, without a visit. Esc or × closes it.
@@ -167,12 +206,15 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   stage.start((dt) => {
     // The brain stops during a visit. The visit moves the eagle then.
     if (brain && visits.mode() === 'wander') {
+      // A line waits: the next choice of the brain is a squawk, and the squawk says it.
+      if (voice?.ready()) brain.ask('squawk');
       for (const action of brain.update(dt)) animator.play(action);
     }
     visits.update(dt);
     const nowVisiting = !['wander', 'running'].includes(visits.mode());
     if (nowVisiting !== visiting) {
       visiting = nowVisiting;
+      if (visiting) bubble.hide();
       opts.onVisitChange(visiting);
     }
     animator.update(dt);
@@ -181,14 +223,20 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     // A resize can change the limits of the offset.
     clampOffset(offset, stage.aspect());
     stage.setView(visits.view());
+    // After the view, so the bubble uses the camera of this frame.
+    bubble.update(dt);
   });
 
   return {
     setActive(next) {
       active = next;
-      if (!next) tooltip.hide();
+      if (!next) {
+        tooltip.hide();
+        bubble.hide();
+      }
       nick.dataset.active = String(next);
       stage.setRunning(next);
+      syncVoice();
     },
     inVisit: () => visiting,
   };

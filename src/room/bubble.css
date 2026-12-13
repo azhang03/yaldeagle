@@ -1,0 +1,60 @@
+/* The speech bubble over the eagle in Nick's room (bubble.ts). The firm's bubble is the model. It is
+   above the canvas and below the panel. bubble.ts moves it with transform and sets --tail, the
+   place of the tail from the left edge. */
+.nick-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  max-width: 220px;
+  width: max-content;
+  padding: 6px 10px;
+  color: #2a2a2a;
+  font:
+    13px/1.35 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(40, 30, 20, 0.14);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+  will-change: transform;
+}
+.nick-bubble.on {
+  opacity: 1;
+}
+/* Empty while it does not show, so it takes no space and a screen reader has nothing to read. */
+.nick-bubble:empty {
+  padding: 0;
+  border: 0;
+  transition: none;
+}
+.nick-bubble::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--tail, 50%) - 6px);
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border-right: 1px solid #ddd;
+  border-bottom: 1px solid #ddd;
+  transform: rotate(45deg);
+}
+.nick-bubble:empty::after {
+  display: none;
+}
+@media (max-width: 420px) {
+  .nick-bubble {
+    max-width: 170px;
+    font-size: 12px;
+  }
+}
