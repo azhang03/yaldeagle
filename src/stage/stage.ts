@@ -27,9 +27,16 @@ const SHADOW_HALF = 13;
 /** The largest time step for one frame, in seconds. */
 const MAX_DT = 0.05;
 
+export interface Foreground {
+  readonly scene: Scene;
+  readonly camera: PerspectiveCamera;
+}
+
 export interface StageOptions {
   /** Draws the bounds on the ground, for development. Null draws nothing. */
   readonly outline: Bounds | null;
+  /** Drawn over the room only while the foreground is in view. */
+  readonly foreground?: (aspect: number) => Foreground | null;
 }
 
 export interface Stage {
@@ -48,25 +55,16 @@ export interface Stage {
   setRunning(running: boolean): void;
 }
 
-export function createStage(container: HTMLElement, options: StageOptions): Stage {
-  const profile = renderProfile();
-  const pacer = createPacer(profile.targetFps);
-  const renderer = new WebGLRenderer({ antialias: profile.antialias });
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
-  // Clipping planes cut the items that are in progress.
-  renderer.localClippingEnabled = true;
-  container.appendChild(renderer.domElement);
-
+/** A transparent floor and the same light for the room and its foreground. */
+export function createLitScene(shadowSize: number): Scene {
   const scene = new Scene();
-  scene.background = new Color('#ffffff');
   scene.add(new HemisphereLight('#ffffff', '#b8b0a2', 1.85));
 
   // The sun stays over the room, so its shadow camera covers the whole room.
   const sun = new DirectionalLight('#ffffff', 1.35);
   sun.position.set(-3, 10, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, {
     left: -SHADOW_HALF,
     right: SHADOW_HALF,
@@ -85,7 +83,21 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  return scene;
+}
 
+export function createStage(container: HTMLElement, options: StageOptions): Stage {
+  const profile = renderProfile();
+  const pacer = createPacer(profile.targetFps);
+  const renderer = new WebGLRenderer({ antialias: profile.antialias });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  // Clipping planes cut the items that are in progress.
+  renderer.localClippingEnabled = true;
+  container.appendChild(renderer.domElement);
+
+  const scene = createLitScene(profile.shadowMapSize);
+  scene.background = new Color('#ffffff');
   const camera = new PerspectiveCamera();
   if (options.outline) scene.add(createOutline(options.outline));
 
@@ -106,6 +118,17 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
     camera.updateProjectionMatrix();
   }
 
+  function draw(): void {
+    renderer.render(scene, camera);
+    const front = options.foreground?.(width / height);
+    if (!front) return;
+    // Keep the room's colors but not its depth. The two cameras have different views.
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(front.scene, front.camera);
+    renderer.autoClear = true;
+  }
+
   function resize(): void {
     // A hidden container has size 0. Use 1 so that the aspect stays finite.
     width = Math.max(1, container.clientWidth);
@@ -115,7 +138,7 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
     if (lastView) setView(lastView);
     // setSize clears the canvas after the frame was drawn. Draw again, so a resize does not
     // show a blank frame.
-    renderer.render(scene, camera);
+    draw();
   }
   resize();
   new ResizeObserver(resize).observe(container);
@@ -145,7 +168,7 @@ export function createStage(container: HTMLElement, options: StageOptions): Stag
       timer.update(time);
       // The first step after a start, a pause, or a hidden tab can be large or slightly below 0.
       update(MathUtils.clamp(timer.getDelta(), 0, MAX_DT));
-      renderer.render(scene, camera);
+      draw();
     };
     renderer.setAnimationLoop(frame);
   }
