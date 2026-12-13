@@ -1,14 +1,22 @@
 // The upload check of the Yaldidi files in the public store. The Worker (feed/) and the dev
-// route in vite.config.ts run it on every file under yaldidi/. A model wrote the text and the
-// text is public, so the check is strict: a key that the contract does not name fails. The
-// mind's output gate holds the same text rules. The file text-rules.fixture.json tests both.
+// route in vite.config.ts run it on every file under yaldidi/. A model or a visitor wrote the text
+// and the text is public, so the check is strict: a key that the contract does not name fails.
+// The mind's output gate holds the same text rules. The file text-rules.fixture.json tests both,
+// and board-files.fixture.json holds whole board files that pass and fail.
 
 import { isPlainObject, type CheckResult } from '../../yaldaq/data/check';
 import { YALDAWN_REFUSED_TEXT, builtAtMs } from '../../yaldawn/data/text-rules';
 import {
+  YALDIDI_BOARD_KEYS,
+  YALDIDI_BOARD_PLACES,
   YALDIDI_LINE_KEYS,
   YALDIDI_MAX_LINES,
+  YALDIDI_MAX_NAME,
+  YALDIDI_MAX_NOTE,
+  YALDIDI_MAX_REPLY,
+  YALDIDI_MAX_STICKERS,
   YALDIDI_MAX_TEXT,
+  YALDIDI_MAX_WHY,
   YALDIDI_MAX_WISH,
   YALDIDI_MOOD_CAUSES,
   YALDIDI_MOOD_KEYS,
@@ -16,14 +24,21 @@ import {
   YALDIDI_MOOD_MIN,
   YALDIDI_MOOD_WORDS,
   YALDIDI_NOW_KEYS,
+  YALDIDI_PIN_KEYS,
   YALDIDI_SCHEMA,
   YALDIDI_STATES,
   YALDIDI_TRACK,
 } from './contract';
-import { YALDIDI_PATH } from './feed-paths';
+import { YALDIDI_BOARD_PATH, YALDIDI_PATH } from './feed-paths';
 
 /** The form of a line's `id`: its time in the compact form, for example 20261212T201500Z. */
 export const YALDIDI_LINE_ID = /^\d{8}T\d{6}Z$/;
+
+/** The form of a pin's `id`: the ID of a Discord message, in decimal digits. */
+export const YALDIDI_PIN_ID = /^\d{1,20}$/;
+
+/** The form of a sticker ID: small letters, digits, and hyphens, at most 24 characters. */
+export const YALDIDI_STICKER_ID = /^[a-z0-9-]{1,24}$/;
 
 /**
  * `text:chars`: a line break, a control character (C0, DEL, C1), or an invisible format or
@@ -106,16 +121,31 @@ function moodPasses(mood: unknown): boolean {
   );
 }
 
+/** A text of a file with its most characters. */
+type Text = { text: string; max: number };
+
+/** The first `text:` rule that one of the texts breaks, or null. */
+function textsRule(texts: readonly Text[]): string | null {
+  for (const { rule, breaks } of TEXT_RULES) {
+    if (texts.some(({ text, max }) => breaks(text, max))) return rule;
+  }
+  return null;
+}
+
 /**
  * Checks one Yaldidi upload. The path is relative to the store root, with the prefix. The first
- * rule that fails gives the result. A `text:` rule looks at all lines before the next rule.
+ * rule that fails gives the result. A `text:` rule looks at all texts before the next rule.
  */
 export function checkYaldidiUpload(path: string, data: unknown, _nowMs: number): CheckResult {
   if (!YALDIDI_PATH.test(path)) return fail('path');
   if (!isPlainObject(data) || data.schema !== YALDIDI_SCHEMA) return fail('schema');
   if (data.track !== YALDIDI_TRACK) return fail('track');
   if (Number.isNaN(builtAtMs(data.built_at))) return fail('built-at');
+  return path === YALDIDI_BOARD_PATH ? checkBoard(data) : checkNow(data);
+}
 
+/** The rules of yaldidi/now.json after `built-at`. */
+function checkNow(data: Record<string, unknown>): CheckResult {
   const { lines } = data;
   if (hasOtherKey(data, YALDIDI_NOW_KEYS)) return fail('keys');
   if (Array.isArray(lines)) {
@@ -127,7 +157,7 @@ export function checkYaldidiUpload(path: string, data: unknown, _nowMs: number):
   if (!(YALDIDI_STATES as readonly unknown[]).includes(data.state)) return fail('state');
 
   if (!Array.isArray(lines) || lines.length > YALDIDI_MAX_LINES) return fail('lines');
-  const texts: string[] = [];
+  const texts: Text[] = [];
   const ids = new Set<string>();
   for (const line of lines) {
     if (!isPlainObject(line)) return fail('lines');
@@ -136,12 +166,11 @@ export function checkYaldidiUpload(path: string, data: unknown, _nowMs: number):
     ids.add(id);
     if (Number.isNaN(builtAtMs(at))) return fail('lines');
     if (typeof text !== 'string') return fail('lines');
-    texts.push(text);
+    texts.push({ text, max: YALDIDI_MAX_TEXT });
   }
 
-  for (const { rule, breaks } of TEXT_RULES) {
-    if (texts.some((text) => breaks(text, YALDIDI_MAX_TEXT))) return fail(rule);
-  }
+  const rule = textsRule(texts);
+  if (rule) return fail(rule);
 
   if (Object.hasOwn(data, 'mood') && !moodPasses(data.mood)) return fail('mood');
 
@@ -151,4 +180,65 @@ export function checkYaldidiUpload(path: string, data: unknown, _nowMs: number):
   }
 
   return { ok: true };
+}
+
+const isPlace = (place: unknown): place is number =>
+  typeof place === 'number' &&
+  Number.isInteger(place) &&
+  place >= 0 &&
+  place < YALDIDI_BOARD_PLACES;
+
+/**
+ * The rules of yaldidi/board.json after `built-at`, in order: `keys` (a key that the contract
+ * does not name, at the top or in a pin), `places` (8), `pins` (the list and the form of each
+ * pin: each key is there, `id` and `place` are each used once), `stickers` (one or two IDs of the
+ * form), and the `text:` rules on each name, text, reply, and why.
+ */
+function checkBoard(data: Record<string, unknown>): CheckResult {
+  const { pins } = data;
+  if (hasOtherKey(data, YALDIDI_BOARD_KEYS)) return fail('keys');
+  if (Array.isArray(pins)) {
+    for (const pin of pins) {
+      if (isPlainObject(pin) && hasOtherKey(pin, YALDIDI_PIN_KEYS)) return fail('keys');
+    }
+  }
+
+  if (data.places !== YALDIDI_BOARD_PLACES) return fail('places');
+
+  if (!Array.isArray(pins) || pins.length > YALDIDI_BOARD_PLACES) return fail('pins');
+  const ids = new Set<string>();
+  const places = new Set<number>();
+  const texts: Text[] = [];
+  for (const pin of pins) {
+    if (!isPlainObject(pin) || !YALDIDI_PIN_KEYS.every((key) => Object.hasOwn(pin, key))) {
+      return fail('pins');
+    }
+    const { id, place, at, name, text, reply, why } = pin;
+    if (typeof id !== 'string' || !YALDIDI_PIN_ID.test(id) || ids.has(id)) return fail('pins');
+    ids.add(id);
+    if (!isPlace(place) || places.has(place)) return fail('pins');
+    places.add(place);
+    if (Number.isNaN(builtAtMs(at))) return fail('pins');
+    if (typeof name !== 'string' || typeof text !== 'string') return fail('pins');
+    if (!(reply === null || typeof reply === 'string')) return fail('pins');
+    if (!(why === null || typeof why === 'string')) return fail('pins');
+    texts.push({ text: name, max: YALDIDI_MAX_NAME }, { text, max: YALDIDI_MAX_NOTE });
+    if (reply !== null) texts.push({ text: reply, max: YALDIDI_MAX_REPLY });
+    if (why !== null) texts.push({ text: why, max: YALDIDI_MAX_WHY });
+  }
+
+  for (const pin of pins as Record<string, unknown>[]) {
+    const { stickers } = pin;
+    if (
+      !Array.isArray(stickers) ||
+      stickers.length < 1 ||
+      stickers.length > YALDIDI_MAX_STICKERS ||
+      !stickers.every((s) => typeof s === 'string' && YALDIDI_STICKER_ID.test(s))
+    ) {
+      return fail('stickers');
+    }
+  }
+
+  const rule = textsRule(texts);
+  return rule ? fail(rule) : { ok: true };
 }

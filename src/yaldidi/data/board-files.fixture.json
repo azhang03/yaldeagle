@@ -1,0 +1,1048 @@
+{
+  "about": "Whole board files (yaldidi/board.json) that pass and fail the store's check. The Yaldidi host can test its board file with a copy.",
+  "pass": [
+    {
+      "about": "an empty board",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": []
+      }
+    },
+    {
+      "about": "one note",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "about": "a full board, notes in any order",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000007000",
+            "place": 7,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000006000",
+            "place": 6,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000005000",
+            "place": 5,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000004000",
+            "place": 4,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000002000",
+            "place": 2,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000001000",
+            "place": 1,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          }
+        ]
+      }
+    },
+    {
+      "about": "no reply and no why",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": null,
+            "why": null,
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "about": "a text of 160 characters with no space and a reply of 120",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000005000",
+            "place": 5,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+            "reply": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "why": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "about": "a name of 24 emoji (24 code points)",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000001000",
+            "place": 1,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "about": "two stickers, one that the site does not know",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000002000",
+            "place": 2,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["hard-hat", "culvert-2"]
+          }
+        ]
+      }
+    },
+    {
+      "about": "HTML in a text is only text",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000004000",
+            "place": 4,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "<b>Bo</b>",
+            "text": "<img src=x onerror=alert(1)>",
+            "reply": "<script>no</script>",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    }
+  ],
+  "fail": [
+    {
+      "rule": "schema",
+      "about": "schema 2",
+      "file": {
+        "schema": 2,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "track",
+      "about": "another track",
+      "file": {
+        "schema": 1,
+        "track": "yaldawn",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "built-at",
+      "about": "a time with no Z",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "keys",
+      "about": "a key of now.json at the top",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ],
+        "lines": []
+      }
+    },
+    {
+      "rule": "keys",
+      "about": "an unknown key in a pin",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"],
+            "color": "red"
+          }
+        ]
+      }
+    },
+    {
+      "rule": "places",
+      "about": "6 places",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 6,
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "places",
+      "about": "no places key",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "pins": [
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "no pins key",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "9 pins",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000001000",
+            "place": 1,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000002000",
+            "place": 2,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000003000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000004000",
+            "place": 4,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000005000",
+            "place": 5,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000006000",
+            "place": 6,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["heart"]
+          },
+          {
+            "id": "1449000000000007000",
+            "place": 7,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "hard-hat"]
+          },
+          {
+            "id": "1449000000000099999",
+            "place": 7,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "place 8",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000008000",
+            "place": 8,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "place -1",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": -1,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "place 1.5",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 1.5,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "two notes in one place",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000002000",
+            "place": 2,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          },
+          {
+            "id": "1449000000000003000",
+            "place": 2,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "two notes with one id",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000002000",
+            "place": 2,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          },
+          {
+            "id": "1449000000000002000",
+            "place": 3,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "an id that is not digits",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "abc",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "an id as a number",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": 1449000000000000000,
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "no reply key",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "a reply that is a number",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": 5,
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "pins",
+      "about": "a bad pin time",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "yesterday",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "stickers",
+      "about": "no sticker",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": []
+          }
+        ]
+      }
+    },
+    {
+      "rule": "stickers",
+      "about": "three stickers",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["star", "heart", "feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "stickers",
+      "about": "capitals in an ID",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["Hard-Hat"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "stickers",
+      "about": "an ID of 25 characters",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["aaaaaaaaaaaaaaaaaaaaaaaaa"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "stickers",
+      "about": "a sticker that is not a list",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": "star"
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:length",
+      "about": "a name of 25 characters",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "NNNNNNNNNNNNNNNNNNNNNNNNN",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:length",
+      "about": "an empty name",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "  ",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:length",
+      "about": "a text of 161 characters",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:length",
+      "about": "a reply of 121 characters",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:length",
+      "about": "a why of 121 characters",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:chars",
+      "about": "a line break in a text",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "one\ntwo",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:link",
+      "about": "a link in a why",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "see www.example.com",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:mention",
+      "about": "a mention in a name",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "@everyone",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "It is level. I checked twice!",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    },
+    {
+      "rule": "text:fullname",
+      "about": "the full name in a reply",
+      "file": {
+        "schema": 1,
+        "track": "yaldidi",
+        "built_at": "2026-12-12T20:15:00Z",
+        "places": 8,
+        "pins": [
+          {
+            "id": "1449000000000000000",
+            "place": 0,
+            "at": "2026-12-12T19:58:00Z",
+            "name": "Nick",
+            "text": "Hello Yaldidi! The room looks level today.",
+            "reply": "Hi Michael Barin",
+            "why": "Nick checks the floor like I do.",
+            "stickers": ["feather"]
+          }
+        ]
+      }
+    }
+  ]
+}

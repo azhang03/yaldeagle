@@ -4,16 +4,13 @@
 import { builtAtMs } from '../../yaldawn/data/text-rules';
 import { checkYaldidiUpload } from './check';
 import type { YaldidiLine, YaldidiNow } from './contract';
-import { YALDIDI_PREFIX } from './feed-paths';
+import { YALDIDI_NOW_PATH } from './feed-paths';
 
 /** A line shows only while it is younger than this. */
 export const VOICE_LINE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 /** A file gives lines only while its `built_at` is younger than this. */
 export const VOICE_FILE_MAX_AGE_MS = 45 * 60 * 1000;
-
-/** The path of the file in the store, for the check. */
-const PATH = `${YALDIDI_PREFIX}now.json`;
 
 export interface Voice {
   /**
@@ -89,7 +86,7 @@ export function createVoice(
       const res = await fetchFn(url, { cache: 'no-cache' });
       if (res.status !== 200) return;
       const data: unknown = await res.json();
-      if (checkYaldidiUpload(PATH, data, now()).ok) accept(data as YaldidiNow);
+      if (checkYaldidiUpload(YALDIDI_NOW_PATH, data, now()).ok) accept(data as YaldidiNow);
     } catch {
       // A fault keeps the last good file. The next poll tries again.
     }

@@ -12,7 +12,7 @@ const PATHS = {
     'yaldawn/reviews/2026-11-27.json',
     'yaldawn/trades/2026-11.json',
   ],
-  yaldidi: ['yaldidi/now.json'],
+  yaldidi: ['yaldidi/now.json', 'yaldidi/board.json'],
 };
 
 describe('trackOf', () => {
@@ -27,9 +27,10 @@ describe('trackOf', () => {
       '',
       'now.json',
       'other.json',
-      'yaldidi/board.json',
       'yaldidi/live.json',
       'yaldidi/now.json/x',
+      'yaldidi/board.json/x',
+      'yaldidi/boards.json',
       'yaldidi/../live.json',
       'yaldawn/now.json',
       'yaldawn/yaldidi/now.json',
@@ -56,10 +57,11 @@ describe('TRACKS', () => {
     expect(withSecret).toEqual(['yaldidi']);
   });
 
-  it('holds the stale rule for yaldawn and yaldidi only', () => {
+  it('holds the stale rule for yaldawn and yaldidi only, so also for the board file', () => {
     expect(TRACKS.yaldaq.stale).toBe(false);
     expect(TRACKS.yaldawn.stale).toBe(true);
     expect(TRACKS.yaldidi.stale).toBe(true);
+    expect(trackOf('yaldidi/board.json')).toBe('yaldidi');
   });
 
   it('refuses a file of one track on the paths of each other track', () => {

@@ -8,10 +8,14 @@ import { DEV_FEED_URL, FEED_URL } from '../../yaldaq/data/feed-paths';
 export const YALDIDI_PREFIX = 'yaldidi/';
 
 /** The Yaldidi file names, without `.json`. A new file is a new name in this list. */
-const FILES = ['now'];
+const FILES = ['now', 'board'];
 
 /** The Yaldidi files, relative to the store root (with the prefix). */
 export const YALDIDI_PATH = new RegExp(`^yaldidi/(?:${FILES.join('|')})\\.json$`);
+
+/** The two files: the public lines and the corkboard. */
+export const YALDIDI_NOW_PATH = `${YALDIDI_PREFIX}now.json`;
+export const YALDIDI_BOARD_PATH = `${YALDIDI_PREFIX}board.json`;
 
 /** The Yaldidi folder on the live site. A file URL is this folder and the path after the prefix. */
 export const YALDIDI_FEED_URL = `${FEED_URL}${YALDIDI_PREFIX}`;
