@@ -45,6 +45,8 @@ const SPECS: Record<string, { exports: string[]; calls: Call[] }> = {
   },
   // The Steam call goes to the network, so the check only loads the module.
   steam: { exports: ['GET'], calls: [] },
+  // No key: the no-key answer, and no call to Leetify.
+  leetify: { exports: ['GET'], calls: [{ handler: 'GET', method: 'GET', status: 502 }] },
 };
 
 /** The relative import paths of a module: static imports, re-exports, and dynamic imports. */

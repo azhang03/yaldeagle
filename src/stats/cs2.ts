@@ -1,6 +1,6 @@
 // Loads Nick's CS2 stats once for each page load and turns them into the text of the stat boxes.
 // The data stays in memory only (a Leetify rule). This file has no DOM and no Three.js.
-import { LEETIFY_URL, leetifyStats, type LeetifyStats } from './leetify';
+import { LEETIFY_ROUTE, parseLeetifySummary, type LeetifyStats } from './leetify';
 import { parseSteamSummary, STEAM_ROUTE, type SteamStats } from './steam';
 
 /** The names of the stat boxes (`data-stat` in the panel). */
@@ -20,7 +20,7 @@ export type StatValues = Partial<Record<StatKey, string>>;
 
 /**
  * A source that fails or takes longer than this gives no data. It is longer than the server's
- * 8 s wait for Steam, so a slow Steam answer that the server gets still reaches the page.
+ * 8 s wait for Steam and for Leetify, so a slow answer that the server gets still reaches the page.
  */
 const TIMEOUT_MS = 12000;
 
@@ -70,7 +70,7 @@ let sources: Sources | null = null;
 /** Starts both requests on the first call. Later calls give the same promises. */
 export function loadCs2(): Sources {
   sources ??= {
-    leetify: getJson(LEETIFY_URL).then(leetifyStats, () => null),
+    leetify: getJson(LEETIFY_ROUTE).then(parseLeetifySummary, () => null),
     steam: getJson(STEAM_ROUTE).then(parseSteamSummary, () => null),
   };
   return sources;

@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { LEETIFY_ROUTE } from './src/stats/leetify.ts';
+import { leetifyResponse } from './src/stats/leetify-server.ts';
 import { STEAM_ROUTE, steamResponse } from './src/stats/steam.ts';
 import { NOTE_ROUTE, noteResponse, type NoteSend } from './src/yaldidi/note.ts';
 import { checkUpload, type CheckResult } from './src/yaldaq/data/check.ts';
@@ -11,13 +13,16 @@ import { YALDAWN_PATH, YALDAWN_PREFIX } from './src/yaldawn/data/feed-paths.ts';
 import { checkYaldidiUpload } from './src/yaldidi/data/check.ts';
 import { YALDIDI_PATH, YALDIDI_PREFIX } from './src/yaldidi/data/feed-paths.ts';
 
-/** Serves the Steam route on the dev server, as api/steam.ts does on Vercel. */
-function steamDevRoute(key: string | undefined): Plugin {
+/**
+ * Serves a stats route on the dev server, as its function in api/ does on Vercel. The key comes
+ * from `.env.local`.
+ */
+function statsDevRoute(route: string, answer: () => Promise<Response>): Plugin {
   return {
-    name: 'steam-dev-route',
+    name: `stats-dev-route${route.replaceAll('/', '-')}`,
     configureServer(server) {
-      server.middlewares.use(STEAM_ROUTE, (_req, res) => {
-        void steamResponse(key).then(async (r) => {
+      server.middlewares.use(route, (_req, res) => {
+        void answer().then(async (r) => {
           res.statusCode = r.status;
           r.headers.forEach((value, name) => res.setHeader(name, value));
           res.end(await r.text());
@@ -141,7 +146,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
     plugins: [
-      steamDevRoute(env.STEAM_API_KEY),
+      statsDevRoute(STEAM_ROUTE, () => steamResponse(env.STEAM_API_KEY)),
+      statsDevRoute(LEETIFY_ROUTE, () => leetifyResponse(env.LEETIFY_API_KEY)),
       noteDevRoute(env),
       // The routes with a prefix come first. Each takes all paths under its prefix.
       feedDevRoute(
