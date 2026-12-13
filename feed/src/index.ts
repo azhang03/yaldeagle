@@ -1,13 +1,16 @@
-// The public store of the YALDAQ feed and the YALDAWN feed. GET serves the files from R2 to
-// every origin. PUT takes uploads from each track's host. The host must send the upload token,
-// and the file must pass its track's check, the same check that the dev server runs. A path
-// under yaldawn/ belongs to YALDAWN. Each other path belongs to YALDAQ.
+// The public store of the YALDAQ feed, the YALDAWN feed, and the Yaldidi files. GET serves the
+// files from R2 to every origin. PUT takes uploads from each track's host. The host must send
+// the upload token of its track, and the file must pass its track's check, the same check that
+// the dev server runs. A path under yaldawn/ belongs to YALDAWN. A path under yaldidi/ belongs
+// to Yaldidi. Each other path belongs to YALDAQ.
 
 import { env } from 'cloudflare:workers';
-import { checkUpload } from '../../src/yaldaq/data/check';
+import { checkUpload, type CheckResult } from '../../src/yaldaq/data/check';
 import { FEED_PATH, cacheSeconds } from '../../src/yaldaq/data/feed-paths';
 import { checkYaldawnUpload, isStale } from '../../src/yaldawn/data/check';
 import { YALDAWN_PATH, yaldawnCacheSeconds } from '../../src/yaldawn/data/feed-paths';
+import { checkYaldidiUpload } from '../../src/yaldidi/data/check';
+import { YALDIDI_CACHE_SECONDS, YALDIDI_PATH } from '../../src/yaldidi/data/feed-paths';
 
 const MAX_BYTES = 2_000_000;
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -23,11 +26,34 @@ async function sha256(text: string): Promise<ArrayBuffer> {
   return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
 }
 
-/** The two tracks of the store. Each has its own check and cache times. */
-const TRACKS = {
-  yaldaq: { check: checkUpload, cacheSeconds },
-  yaldawn: { check: checkYaldawnUpload, cacheSeconds: yaldawnCacheSeconds },
+/** The Worker secrets that hold the upload tokens (env.d.ts). */
+type Secret = 'UPLOAD_TOKEN' | 'UPLOAD_TOKEN_YALDIDI';
+
+type TrackRules = {
+  check: (path: string, data: unknown, nowMs: number) => CheckResult;
+  cacheSeconds: (path: string, nowMs: number) => number;
+  /** The secret with the upload token of the track. No other token writes its paths. */
+  secret: Secret;
+  /** True when the stale rule holds: a stored file with a later built_at wins. */
+  stale: boolean;
 };
+
+/** The three tracks of the store. Each has its own check, cache times, and upload token. */
+const TRACKS = {
+  yaldaq: { check: checkUpload, cacheSeconds, secret: 'UPLOAD_TOKEN', stale: false },
+  yaldawn: {
+    check: checkYaldawnUpload,
+    cacheSeconds: yaldawnCacheSeconds,
+    secret: 'UPLOAD_TOKEN',
+    stale: true,
+  },
+  yaldidi: {
+    check: checkYaldidiUpload,
+    cacheSeconds: () => YALDIDI_CACHE_SECONDS,
+    secret: 'UPLOAD_TOKEN_YALDIDI',
+    stale: true,
+  },
+} satisfies Record<string, TrackRules>;
 type Track = keyof typeof TRACKS;
 
 async function get(request: Request, path: string, track: Track): Promise<Response> {
@@ -55,7 +81,7 @@ async function get(request: Request, path: string, track: Track): Promise<Respon
 }
 
 async function put(request: Request, path: string, track: Track): Promise<Response> {
-  const token = (env as unknown as { UPLOAD_TOKEN?: string }).UPLOAD_TOKEN;
+  const token = env[TRACKS[track].secret];
   if (!token) return json(503, { error: 'no-token' });
   const [given, wanted] = await Promise.all([
     sha256(request.headers.get('authorization') ?? ''),
@@ -80,7 +106,7 @@ async function put(request: Request, path: string, track: Track): Promise<Respon
 
   let customMetadata: Record<string, string> | undefined;
   let onlyIf: R2Conditional | undefined;
-  if (track === 'yaldawn') {
+  if (TRACKS[track].stale) {
     // The check passed, so built_at is an ISO time in UTC. A later stored file wins.
     const builtAt =
       typeof data === 'object' && data !== null && 'built_at' in data ? String(data.built_at) : '';
@@ -104,11 +130,13 @@ export default {
   async fetch(request) {
     const { pathname } = new URL(request.url);
     const path = pathname.startsWith('/v1/') ? pathname.slice(4) : '';
-    const track: Track | null = YALDAWN_PATH.test(path)
-      ? 'yaldawn'
-      : FEED_PATH.test(path)
-        ? 'yaldaq'
-        : null;
+    const track: Track | null = YALDIDI_PATH.test(path)
+      ? 'yaldidi'
+      : YALDAWN_PATH.test(path)
+        ? 'yaldawn'
+        : FEED_PATH.test(path)
+          ? 'yaldaq'
+          : null;
     if (!track) return json(404, { error: 'not-found' });
 
     switch (request.method) {
