@@ -1,6 +1,6 @@
-// The contract of the Yaldidi file in the store, yaldidi/now.json: its types, its limits, and
-// its fixed lists. The mind (a separate repo) writes the file. The upload check (check.ts)
-// holds each limit and each list. No DOM, no Three.js.
+// The contract of the Yaldidi files in the store, yaldidi/now.json and yaldidi/board.json: their
+// types, their limits, and their fixed lists. The mind (a separate repo) writes the files. The
+// upload check (check.ts) holds each limit and each list. No DOM, no Three.js.
 
 /** The schema number of the file. */
 export const YALDIDI_SCHEMA = 1;
@@ -93,3 +93,67 @@ export const YALDIDI_MOOD_KEYS = [
   'word',
   'because',
 ] as const satisfies readonly (keyof YaldidiMood)[];
+
+// The board file, yaldidi/board.json: the notes of visitors that Yaldidi pinned on the corkboard
+// in Nick's room. The mind uploads it when it changes.
+
+/** The count of places on the board. Each place has a number from 0 to 7. */
+export const YALDIDI_BOARD_PLACES = 8;
+
+/** The most characters (Unicode code points) of a note's name, text, reply, and why. */
+export const YALDIDI_MAX_NAME = 24;
+export const YALDIDI_MAX_NOTE = 160;
+export const YALDIDI_MAX_REPLY = 120;
+export const YALDIDI_MAX_WHY = 120;
+
+/** The most stickers on one note. Each note has at least one. */
+export const YALDIDI_MAX_STICKERS = 2;
+
+/** One pinned note. */
+export type YaldidiPin = {
+  /** The ID of the note's message in Discord, a whole number in decimal digits. */
+  id: string;
+  /** The place on the board, from 0 to 7. Each place holds at most one note. */
+  place: number;
+  /** The time of the pin as an ISO time in UTC. */
+  at: string;
+  /** The name that the visitor wrote. It is no proof of who wrote the note. */
+  name: string;
+  /** The note's text, with its line breaks made into spaces. */
+  text: string;
+  /** Yaldidi's answer, or null. */
+  reply: string | null;
+  /** Why Yaldidi likes the note. The sticker's label shows it. */
+  why: string | null;
+  /** One or two sticker IDs, for example `hard-hat`. */
+  stickers: string[];
+};
+
+/** The file yaldidi/board.json. */
+export type YaldidiBoard = {
+  schema: typeof YALDIDI_SCHEMA;
+  track: typeof YALDIDI_TRACK;
+  built_at: string;
+  places: typeof YALDIDI_BOARD_PLACES;
+  /** The pinned notes, at most 8, in any order. */
+  pins: YaldidiPin[];
+};
+
+/** The keys of the board file and of a pin. Each key is required. The check refuses each other key. */
+export const YALDIDI_BOARD_KEYS = [
+  'schema',
+  'track',
+  'built_at',
+  'places',
+  'pins',
+] as const satisfies readonly (keyof YaldidiBoard)[];
+export const YALDIDI_PIN_KEYS = [
+  'id',
+  'place',
+  'at',
+  'name',
+  'text',
+  'reply',
+  'why',
+  'stickers',
+] as const satisfies readonly (keyof YaldidiPin)[];

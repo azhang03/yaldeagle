@@ -7,12 +7,20 @@ import {
   checkYaldidiUpload,
   yaldidiTextRule,
 } from './check';
-import { YALDIDI_MOOD_CAUSES, YALDIDI_MOOD_WORDS } from './contract';
-import { YALDIDI_PATH } from './feed-paths';
+import { YALDIDI_MOOD_CAUSES, YALDIDI_MOOD_WORDS, type YaldidiBoard } from './contract';
+import { YALDIDI_BOARD_PATH, YALDIDI_PATH } from './feed-paths';
+import boardFixtureText from './board-files.fixture.json?raw';
 import fixtureText from './text-rules.fixture.json?raw';
 
 const NOW = Date.parse('2026-12-12T20:16:00Z');
 const PATH = 'yaldidi/now.json';
+const BOARD_PATH = YALDIDI_BOARD_PATH;
+
+/** Whole board files that pass and fail. The Yaldidi host can test with a copy. */
+const boardFixture = JSON.parse(boardFixtureText) as {
+  pass: { about: string; file: YaldidiBoard }[];
+  fail: { about: string; rule: string; file: unknown }[];
+};
 
 type Line = Record<string, unknown>;
 const line = (text: string, extra: Line = {}): Line => ({
@@ -52,11 +60,13 @@ const fixture = JSON.parse(fixtureText) as {
 };
 
 describe('YALDIDI_PATH', () => {
-  it('matches only yaldidi/now.json', () => {
+  it('matches only yaldidi/now.json and yaldidi/board.json', () => {
     expect(YALDIDI_PATH.test(PATH)).toBe(true);
+    expect(YALDIDI_PATH.test(BOARD_PATH)).toBe(true);
     for (const path of [
       'now.json',
-      'yaldidi/board.json',
+      'board.json',
+      'yaldidi/boards.json',
       'yaldidi/now.json/x',
       'yaldidi/nowx.json',
       'yaldidi/../now.json',
@@ -68,8 +78,55 @@ describe('YALDIDI_PATH', () => {
   });
 
   it('shares no path with the other tracks', () => {
-    expect(FEED_PATH.test(PATH)).toBe(false);
-    expect(YALDAWN_PATH.test(PATH)).toBe(false);
+    for (const path of [PATH, BOARD_PATH]) {
+      expect(FEED_PATH.test(path)).toBe(false);
+      expect(YALDAWN_PATH.test(path)).toBe(false);
+    }
+  });
+});
+
+describe('checkYaldidiUpload on yaldidi/board.json', () => {
+  const board = boardFixture.pass[1]!.file;
+  const checkBoard = (data: unknown) => checkYaldidiUpload(BOARD_PATH, data, NOW);
+
+  it('passes each passing file of the fixture', () => {
+    for (const { about, file: data } of boardFixture.pass) {
+      expect(checkBoard(data), about).toEqual(passed);
+    }
+  });
+
+  it('refuses each failing file of the fixture with its rule', () => {
+    for (const { about, rule, file: data } of boardFixture.fail) {
+      expect(checkBoard(data), about).toEqual(refused(rule));
+    }
+  });
+
+  it('has a failing file for each rule of the board', () => {
+    const rules = new Set(boardFixture.fail.map(({ rule }) => rule));
+    for (const rule of ['schema', 'track', 'built-at', 'keys', 'places', 'pins', 'stickers']) {
+      expect(rules.has(rule), rule).toBe(true);
+    }
+  });
+
+  it('refuses a board file on the path of now.json, and a now.json on the board path', () => {
+    expect(check(board)).toEqual(refused('keys'));
+    expect(checkBoard(file())).toEqual(refused('keys'));
+  });
+
+  it('counts the length in code points', () => {
+    const pin = (extra: Record<string, unknown>) => ({
+      ...board,
+      pins: [{ ...board.pins[0], ...extra }],
+    });
+    expect(checkBoard(pin({ name: '🦅'.repeat(24) }))).toEqual(passed);
+    expect(checkBoard(pin({ name: '🦅'.repeat(25) }))).toEqual(refused('text:length'));
+    expect(checkBoard(pin({ text: '🦅'.repeat(160) }))).toEqual(passed);
+    expect(checkBoard(pin({ text: '🦅'.repeat(161) }))).toEqual(refused('text:length'));
+  });
+
+  it('gives the earlier rule when one pin breaks keys and a later pin breaks places', () => {
+    const pins = [board.pins[0], { ...board.pins[0], id: '1', place: 1, extra: 1 }];
+    expect(checkBoard({ ...board, places: 6, pins })).toEqual(refused('keys'));
   });
 });
 
@@ -82,7 +139,7 @@ describe('checkYaldidiUpload', () => {
 
   it('path: refuses a path outside the Yaldidi files', () => {
     expect(check(file(), 'live.json')).toEqual(refused('path'));
-    expect(check(file(), 'yaldidi/board.json')).toEqual(refused('path'));
+    expect(check(file(), 'yaldidi/live.json')).toEqual(refused('path'));
     expect(check(file(), 'yaldawn/live.json')).toEqual(refused('path'));
   });
 
@@ -176,6 +233,13 @@ describe('checkYaldidiUpload', () => {
     expect(check(withText('I think https is a protocol.'))).toEqual(passed);
     expect(check(withText('see HTTPS://example.com'))).toEqual(refused('text:link'));
     expect(check(withText('www.example.com'))).toEqual(refused('text:link'));
+    // `www.` is a link only with a letter or a digit after it and no letter right before it.
+    for (const text of ['awww...', 'awww.', 'awww.. ok', 'WWW. is loud']) {
+      expect(check(withText(text)), text).toEqual(passed);
+    }
+    for (const text of ['see www.x.io', '(www.a1.net)', 'WWW.EXAMPLE.COM', '1www.a.b']) {
+      expect(check(withText(text)), text).toEqual(refused('text:link'));
+    }
     expect(check(withText('discord.gg/abc'))).toEqual(refused('text:link'));
   });
 

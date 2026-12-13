@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { STEAM_ROUTE, steamResponse } from './src/stats/steam.ts';
+import { NOTE_ROUTE, noteResponse, type NoteSend } from './src/yaldidi/note.ts';
 import { checkUpload, type CheckResult } from './src/yaldaq/data/check.ts';
 import { DEV_FEED_URL, FEED_PATH } from './src/yaldaq/data/feed-paths.ts';
 import { checkYaldawnUpload } from './src/yaldawn/data/check.ts';
@@ -20,6 +21,65 @@ function steamDevRoute(key: string | undefined): Plugin {
           res.statusCode = r.status;
           r.headers.forEach((value, name) => res.setHeader(name, value));
           res.end(await r.text());
+        });
+      });
+    },
+  };
+}
+
+/** The webhook address of the dev setting `YALDIDI_NOTES_DEV=log`. Nothing is sent to it. */
+const DEV_LOG_HOOK = 'dev:log';
+
+/**
+ * Serves the note route on the dev server, as api/note.ts does on Vercel. It reads the request
+ * body. With no webhook in `.env.local`, it answers "closed". The dev setting `YALDIDI_NOTES_DEV`
+ * tries the form with no Discord: `log` accepts each good note and writes it to this console, and
+ * `limit` answers 429, as the Firewall rule does after 3 notes.
+ */
+function noteDevRoute(env: Record<string, string>): Plugin {
+  const dev = env.YALDIDI_NOTES_DEV;
+  const hook = dev === 'log' ? DEV_LOG_HOOK : env.YALDIDI_NOTES_WEBHOOK_URL;
+  const send: NoteSend = (url, init) => {
+    if (url !== DEV_LOG_HOOK) return fetch(url, init);
+    const { content } = JSON.parse(String(init.body)) as { content: string };
+    console.info(`[note] ${content.replace(/\n/, ': ')}`);
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  return {
+    name: 'note-dev-route',
+    configureServer(server) {
+      server.middlewares.use(NOTE_ROUTE, (req, res) => {
+        // Keep at most 64 kB. The route refuses a body above 2,000 bytes in any case.
+        const chunks: Buffer[] = [];
+        let size = 0;
+        req.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size <= 65536) chunks.push(chunk);
+        });
+        req.on('end', () => {
+          const headers = new Headers();
+          for (const [name, value] of Object.entries(req.headers)) {
+            if (typeof value === 'string') headers.set(name, value);
+          }
+          const method = req.method ?? 'GET';
+          const request = new Request(`http://localhost${NOTE_ROUTE}`, {
+            method,
+            headers,
+            body: method === 'GET' || method === 'HEAD' ? null : Buffer.concat(chunks),
+          });
+          const answer =
+            dev === 'limit'
+              ? Promise.resolve(new Response('Too Many Requests', { status: 429 }))
+              : noteResponse(
+                  request,
+                  { YALDIDI_NOTES_WEBHOOK_URL: hook, YALDIDI_NOTES: env.YALDIDI_NOTES },
+                  send,
+                );
+          void answer.then(async (r) => {
+            res.statusCode = r.status;
+            r.headers.forEach((value, name) => res.setHeader(name, value));
+            res.end(await r.text());
+          });
         });
       });
     },
@@ -82,6 +142,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       steamDevRoute(env.STEAM_API_KEY),
+      noteDevRoute(env),
       // The routes with a prefix come first. Each takes all paths under its prefix.
       feedDevRoute(
         'yaldidi',

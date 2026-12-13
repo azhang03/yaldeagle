@@ -13,9 +13,13 @@ import { clampOffset, panBy, startOffset, zoomAt } from '../lib/view';
 import { buildPanel } from '../panel/build';
 import { panelContent } from '../panel/content';
 import { loadCs2, watchCs2 } from '../stats/cs2';
+import { fromTextField } from '../input/text-field';
 import { DEV_YALDIDI_FEED_URL, YALDIDI_FEED_URL } from '../yaldidi/data/feed-paths';
+import { createBoardFeed } from '../yaldidi/data/board';
 import { createVoice } from '../yaldidi/data/voice';
+import { createBoardButton, createBoardChip, createBoardStand } from './board-stand';
 import { createBubble } from './bubble';
+import type { Corkboard } from './corkboard';
 import { createExhibit } from './exhibit';
 import { createGear } from './gear';
 import { ITEM_CLEARANCE, ITEMS } from './items';
@@ -64,6 +68,15 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   // trips read this list, so they use the places of the moment.
   const obstacles = ITEMS.map((item) => ({ ...roomPoint(item.u, item.v), radius: ITEM_CLEARANCE }));
   const obstacleById = new Map(ITEMS.map((item, i) => [item.id, obstacles[i]]));
+  // The small corkboard at the edge of the floor. The eagle keeps out of it, as out of an item.
+  const stand = createBoardStand();
+  stage.scene.add(stand.root);
+  obstacles.push(stand.obstacle);
+  if (params.has('bounds')) {
+    const circle = createCircleLine(stand.obstacle.radius);
+    circle.position.set(stand.obstacle.x, 0, stand.obstacle.z);
+    stage.scene.add(circle);
+  }
   // ?bounds draws each circle on its item, so it moves with the item.
   if (params.has('bounds')) {
     for (const exhibit of exhibits) exhibit.root.add(createCircleLine(ITEM_CLEARANCE));
@@ -90,7 +103,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   const animator = createAnimator(eagle, start, {
     onStart(action) {
       if (action.kind !== 'squawk' || !brain || !voice || visits.mode() !== 'wander') return;
-      if (bubble.showing() || card.isOpen()) return;
+      if (bubble.showing() || card.isOpen() || boardOpen()) return;
       const line = voice.next();
       if (line) bubble.say(line.text);
     },
@@ -153,7 +166,13 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     slow: params.has('slow'),
   });
   if (!brain) {
-    startManualKeys(animator, start, random, () => active && visits.mode() === 'wander');
+    // The action keys do nothing while the board is open.
+    startManualKeys(
+      animator,
+      start,
+      random,
+      () => active && visits.mode() === 'wander' && !boardOpen(),
+    );
   }
 
   // A click or a tap counts in wander, in a trip, and in focus. A click on the floor sends the eagle
@@ -163,7 +182,64 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
   const canAct = (): boolean => ['wander', 'running', 'focus'].includes(visits.mode());
   // The overview moves only when the camera is in the overview.
   const inOverview = (): boolean => visits.mode() === 'wander' || visits.mode() === 'running';
-  attachPointer(stage.canvas, stage.camera, exhibits, eagleHit, tooltip, {
+
+  // The board file. The room reads it once at its load, for the paper squares of the small board.
+  // The open board reads it at the open and each 2 minutes while it is open.
+  const boardFeed = createBoardFeed(
+    `${import.meta.env.DEV ? DEV_YALDIDI_FEED_URL : YALDIDI_FEED_URL}board.json`,
+  );
+  let corkboard: Corkboard | null = null;
+  let corkboardLoad: Promise<Corkboard> | null = null;
+  /** True while the board was opened from the keyboard, so the focus goes back to its button. */
+  let boardByKey = false;
+  const boardOpen = (): boolean => corkboard?.isOpen() ?? false;
+  boardFeed.onChange((file) => {
+    stand.setPins(file.pins);
+    corkboard?.update(file);
+  });
+  void boardFeed.load();
+  /** Opens the board, only while the eagle wanders. The first open loads the board's code. */
+  const openBoard = (byKey: boolean): void => {
+    if (!active || visits.mode() !== 'wander') return;
+    card.close();
+    bubble.hide();
+    tooltip.hide();
+    corkboardLoad ??= import('./corkboard').then(
+      (m) =>
+        (corkboard = m.mountCorkboard(nick, {
+          onClose: () => {
+            boardFeed.stop();
+            if (boardByKey) boardButton.focus();
+          },
+        })),
+      (err: unknown) => {
+        // A later open tries again.
+        corkboardLoad = null;
+        throw err;
+      },
+    );
+    void corkboardLoad.then((board) => {
+      if (!active || visits.mode() !== 'wander') return;
+      boardByKey = byKey;
+      board.open(boardFeed.board());
+      boardFeed.start();
+    });
+  };
+  const boardButton = createBoardButton(nick, {
+    camera: stage.camera,
+    stand,
+    viewport: () => stage.viewport(),
+    onOpen: () => openBoard(true),
+  });
+  // On a tall screen the stand is off screen at the start, so a chip in the corner opens the board.
+  const boardChip = createBoardChip(nick, () => openBoard(false));
+  // A hidden tab stops the board's poll. It starts again when the tab shows and the board is open.
+  addEventListener('visibilitychange', () => {
+    if (document.hidden) boardFeed.stop();
+    else if (boardOpen()) boardFeed.start();
+  });
+
+  attachPointer(stage.canvas, stage.camera, exhibits, eagleHit, stand.hit, tooltip, {
     open: (id) => {
       if (!active || !canAct()) return;
       card.close();
@@ -175,6 +251,8 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
       card.toggle();
     },
     canPickEagle: () => active && visits.mode() === 'wander',
+    board: () => openBoard(false),
+    canPickBoard: () => active && visits.mode() === 'wander',
     floor: (point) => {
       if (!active) return;
       if (card.isOpen()) {
@@ -225,6 +303,8 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
       voice,
       bubble,
       card,
+      boardFeed,
+      openBoard,
     });
   }
 
@@ -240,7 +320,7 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
       });
       if (item.stats) watchCs2(panel.fill);
       addEventListener('keydown', (event) => {
-        if (!active) return;
+        if (!active || fromTextField(event)) return;
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       });
     } else {
@@ -252,8 +332,10 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     // The brain stops during a visit. The visit moves the eagle then.
     if (brain && visits.mode() === 'wander') {
       // A line waits: the next choice of the brain is a squawk, and the squawk says it. One line
-      // never pushes another out. The line waits while the status card is open.
-      if (voice?.ready() && !bubble.showing() && !card.isOpen()) brain.ask('squawk');
+      // never pushes another out. The line waits while the status card or the board is open.
+      if (voice?.ready() && !bubble.showing() && !card.isOpen() && !boardOpen()) {
+        brain.ask('squawk');
+      }
       for (const action of brain.update(dt)) animator.play(action);
     }
     visits.update(dt);
@@ -270,11 +352,16 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
     clampOffset(offset, stage.aspect());
     stage.setView(visits.view());
     // After the view. The bubble and the card each update the camera's matrix, so they use the
-    // camera of this frame. The card is only for the wander mode, so a visit closes it. The bubble
-    // does not show under the card.
-    card.setAvailable(visits.mode() === 'wander');
+    // camera of this frame. The card and the board are only for the wander mode, so a visit closes
+    // them. The bubble does not show under the card, and neither shows over the board.
+    const wander = visits.mode() === 'wander';
+    if (!wander) corkboard?.close();
+    card.setAvailable(wander && !boardOpen());
+    boardButton.setAvailable(wander);
+    boardChip.setAvailable(wander && !boardOpen() && !card.isOpen());
     card.update();
-    if (card.isOpen() && bubble.showing()) bubble.hide();
+    boardButton.update();
+    if ((card.isOpen() || boardOpen()) && bubble.showing()) bubble.hide();
     bubble.update(dt);
   });
 
@@ -285,6 +372,9 @@ export function startNick(opts: { onVisitChange(visiting: boolean): void }): Nic
         tooltip.hide();
         bubble.hide();
         card.setAvailable(false);
+        corkboard?.close();
+        boardButton.setAvailable(false);
+        boardChip.setAvailable(false);
       }
       nick.dataset.active = String(next);
       stage.setRunning(next);
