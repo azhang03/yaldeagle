@@ -4,7 +4,7 @@
 // mind's output gate holds the same text rules. The file text-rules.fixture.json tests both.
 
 import { isPlainObject, type CheckResult } from '../../yaldaq/data/check';
-import { YALDAWN_REFUSED_TEXT, builtAtMs } from '../../yaldawn/data/check';
+import { YALDAWN_REFUSED_TEXT, builtAtMs } from '../../yaldawn/data/text-rules';
 import {
   YALDIDI_LINE_KEYS,
   YALDIDI_MAX_LINES,
