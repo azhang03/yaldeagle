@@ -4,7 +4,7 @@
 // mind's output gate holds the same text rules. The file text-rules.fixture.json tests both.
 
 import { isPlainObject, type CheckResult } from '../../yaldaq/data/check';
-import { YALDAWN_REFUSED_TEXT, YALDAWN_UTC_TIME, builtAtMs } from '../../yaldawn/data/check';
+import { YALDAWN_REFUSED_TEXT, builtAtMs } from '../../yaldawn/data/check';
 import {
   YALDIDI_LINE_KEYS,
   YALDIDI_MAX_LINES,
@@ -25,8 +25,12 @@ import { YALDIDI_PATH } from './feed-paths';
 /** The form of a line's `id`: its time in the compact form, for example 20261212T201500Z. */
 export const YALDIDI_LINE_ID = /^\d{8}T\d{6}Z$/;
 
-/** `text:chars`: a line break or a control character (C0, DEL, C1, and the Unicode breaks). */
-export const YALDIDI_TEXT_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+/**
+ * `text:chars`: a line break, a control character (C0, DEL, C1), or an invisible format or
+ * bidi character. U+200D passes, because emoji need it.
+ */
+export const YALDIDI_TEXT_CHARS =
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
 /** `text:link`: the start of a link, in any case. */
 export const YALDIDI_TEXT_LINK = /https?:|www\.|discord\.gg/i;
@@ -40,8 +44,11 @@ export const YALDIDI_TEXT_MENTION = /<@|<#|@everyone|@here/;
  */
 export const YALDIDI_TEXT_MARKET = /(?<![A-Za-z0-9])KX[A-Z0-9]{3,}/;
 
-/** `text:fullname`: "Michael Barin" as two words with only white space between, in any case. */
-export const YALDIDI_TEXT_FULLNAME = /michael\s+barin/i;
+/**
+ * `text:fullname`: "Michael" and "Barin" with no letter and no digit between them, in each
+ * order and in any case. So "Michael and Barin" passes.
+ */
+export const YALDIDI_TEXT_FULLNAME = /michael[^A-Za-z0-9]*barin|barin[^A-Za-z0-9]*michael/i;
 
 /**
  * The refused patterns of a text, after the length rule and the character rule. The check tries
@@ -60,11 +67,9 @@ export const YALDIDI_REFUSED_TEXT: readonly { rule: string; patterns: readonly R
 const TEXT_RULES: readonly { rule: string; breaks: (text: string, max: number) => boolean }[] = [
   {
     // The length counts Unicode code points, so the mind's Python gate gets the same number.
+    // A text of only white space counts as empty.
     rule: 'text:length',
-    breaks: (text, max) => {
-      const length = [...text].length;
-      return length === 0 || length > max;
-    },
+    breaks: (text, max) => text.trim() === '' || [...text].length > max,
   },
   { rule: 'text:chars', breaks: (text) => YALDIDI_TEXT_CHARS.test(text) },
   ...YALDIDI_REFUSED_TEXT.map(({ rule, patterns }) => ({
@@ -72,6 +77,9 @@ const TEXT_RULES: readonly { rule: string; breaks: (text: string, max: number) =
     breaks: (text: string) => patterns.some((p) => p.test(text)),
   })),
 ];
+
+/** The names of all `text:` rules, in the order of the check. */
+export const YALDIDI_TEXT_RULE_ORDER: readonly string[] = TEXT_RULES.map(({ rule }) => rule);
 
 /** The first `text:` rule that a text breaks, or null. `max` is the most characters. */
 export function yaldidiTextRule(text: string, max: number = YALDIDI_MAX_TEXT): string | null {
@@ -120,11 +128,13 @@ export function checkYaldidiUpload(path: string, data: unknown, _nowMs: number):
 
   if (!Array.isArray(lines) || lines.length > YALDIDI_MAX_LINES) return fail('lines');
   const texts: string[] = [];
+  const ids = new Set<string>();
   for (const line of lines) {
     if (!isPlainObject(line)) return fail('lines');
     const { id, at, text } = line;
-    if (typeof id !== 'string' || !YALDIDI_LINE_ID.test(id)) return fail('lines');
-    if (typeof at !== 'string' || !YALDAWN_UTC_TIME.test(at)) return fail('lines');
+    if (typeof id !== 'string' || !YALDIDI_LINE_ID.test(id) || ids.has(id)) return fail('lines');
+    ids.add(id);
+    if (Number.isNaN(builtAtMs(at))) return fail('lines');
     if (typeof text !== 'string') return fail('lines');
     texts.push(text);
   }

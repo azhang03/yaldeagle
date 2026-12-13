@@ -1,4 +1,15 @@
 {
+  "order": [
+    "text:length",
+    "text:chars",
+    "text:link",
+    "text:mention",
+    "text:market",
+    "text:path",
+    "text:webhook",
+    "text:secret",
+    "text:fullname"
+  ],
   "pass": [
     {
       "near": "text:length",
@@ -17,6 +28,10 @@
       "text": "The bridge held all day."
     },
     {
+      "near": "text:length",
+      "text": " a "
+    },
+    {
       "near": "text:chars",
       "text": "A tab is not here, only spaces."
     },
@@ -31,6 +46,10 @@
     {
       "near": "text:chars",
       "text": "Backslash n as two characters: \\n"
+    },
+    {
+      "near": "text:chars",
+      "text": "A family: \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
     },
     {
       "near": "text:link",
@@ -174,18 +193,6 @@
     },
     {
       "near": "text:fullname",
-      "text": "Barin Michael"
-    },
-    {
-      "near": "text:fullname",
-      "text": "Michael, Barin"
-    },
-    {
-      "near": "text:fullname",
-      "text": "MichaelBarin"
-    },
-    {
-      "near": "text:fullname",
       "text": "Michael B."
     }
   ],
@@ -201,6 +208,18 @@
     {
       "rule": "text:length",
       "text": "\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85\ud83e\udd85"
+    },
+    {
+      "rule": "text:length",
+      "text": " "
+    },
+    {
+      "rule": "text:length",
+      "text": "   "
+    },
+    {
+      "rule": "text:length",
+      "text": "\u00a0"
     },
     {
       "rule": "text:chars",
@@ -231,6 +250,22 @@
       "text": "sep\u2028arator"
     },
     {
+      "rule": "text:chars",
+      "text": "a\u202eevil"
+    },
+    {
+      "rule": "text:chars",
+      "text": "@every\u200bone"
+    },
+    {
+      "rule": "text:chars",
+      "text": "Michael\ufeffBarin"
+    },
+    {
+      "rule": "text:chars",
+      "text": "soft\u00adhyphen"
+    },
+    {
       "rule": "text:link",
       "text": "see http://example.com"
     },
@@ -257,6 +292,10 @@
     {
       "rule": "text:link",
       "text": "Discord.GG/abc"
+    },
+    {
+      "rule": "text:link",
+      "text": "https://x KXHIGHNY"
     },
     {
       "rule": "text:mention",
@@ -347,6 +386,10 @@
       "text": "Bearer abc.DEF-1abc.DEF-1abc.DEF-1"
     },
     {
+      "rule": "text:secret",
+      "text": "\u00e9sk-ABCDEFGHIJKLMNOPQRSTUV"
+    },
+    {
       "rule": "text:fullname",
       "text": "Michael Barin"
     },
@@ -365,6 +408,30 @@
     {
       "rule": "text:fullname",
       "text": "Michael Barin's desk"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "MichaelBarin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael, Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Barin Michael"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael-Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Michael_Barin"
+    },
+    {
+      "rule": "text:fullname",
+      "text": "Barin, Michael"
     }
   ]
 }

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { YALDAWN_PATH } from '../../yaldawn/data/feed-paths';
 import { FEED_PATH } from '../../yaldaq/data/feed-paths';
-import { YALDIDI_REFUSED_TEXT, checkYaldidiUpload, yaldidiTextRule } from './check';
+import {
+  YALDIDI_REFUSED_TEXT,
+  YALDIDI_TEXT_RULE_ORDER,
+  checkYaldidiUpload,
+  yaldidiTextRule,
+} from './check';
 import { YALDIDI_MOOD_CAUSES, YALDIDI_MOOD_WORDS } from './contract';
 import { YALDIDI_PATH } from './feed-paths';
 import fixtureText from './text-rules.fixture.json?raw';
@@ -32,27 +37,19 @@ const file = (extra: Record<string, unknown> = {}): Record<string, unknown> => {
   for (const key of Object.keys(data)) if (data[key] === undefined) delete data[key];
   return data;
 };
-const withText = (text: string) => file({ lines: [line('A good line.'), line(text)] });
+/** The id and the time of a second line. Two lines cannot share an id. */
+const SECOND = { id: '20261212T201600Z', at: '2026-12-12T20:16:00Z' };
+const withText = (text: string) => file({ lines: [line('A good line.'), line(text, SECOND)] });
 
 const check = (data: unknown, path = PATH) => checkYaldidiUpload(path, data, NOW);
 const refused = (rule: string) => ({ ok: false, rule });
 const passed = { ok: true };
 
 const fixture = JSON.parse(fixtureText) as {
+  order: string[];
   pass: { near: string; text: string }[];
   fail: { rule: string; text: string }[];
 };
-const TEXT_RULE_NAMES = [
-  'text:length',
-  'text:chars',
-  'text:link',
-  'text:mention',
-  'text:market',
-  'text:path',
-  'text:webhook',
-  'text:secret',
-  'text:fullname',
-];
 
 describe('YALDIDI_PATH', () => {
   it('matches only yaldidi/now.json', () => {
@@ -124,7 +121,8 @@ describe('checkYaldidiUpload', () => {
   });
 
   it('lines: refuses more than 8 lines, and takes 8', () => {
-    const many = (n: number) => Array.from({ length: n }, (_, i) => line(`Line ${i}.`));
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => line(`Line ${i}.`, { id: `20261212T20150${i}Z` }));
     expect(check(file({ lines: many(8) }))).toEqual(passed);
     expect(check(file({ lines: many(9) }))).toEqual(refused('lines'));
   });
@@ -147,6 +145,12 @@ describe('checkYaldidiUpload', () => {
       [line('Hi.', { text: undefined })],
       [line('Hi.', { text: 5 })],
       [line('Hi.', { text: ['Hi.'] })],
+      // The form is right, but it is not a real time.
+      [line('Hi.', { at: '2026-13-45T20:15:00Z' })],
+      [line('Hi.', { at: '2026-12-12T25:61:00Z' })],
+      // Two lines with one id.
+      [line('Hi.'), line('Ho.')],
+      [line('Hi.'), line('Ho.', SECOND), line('Hum.')],
     ]) {
       expect(check(file({ lines })), JSON.stringify(lines)).toEqual(refused('lines'));
     }
@@ -156,6 +160,10 @@ describe('checkYaldidiUpload', () => {
     expect(check(withText('x'.repeat(140)))).toEqual(passed);
     expect(check(withText('x'.repeat(141)))).toEqual(refused('text:length'));
     expect(check(withText(''))).toEqual(refused('text:length'));
+    expect(check(withText(' a '))).toEqual(passed);
+    for (const text of [' ', '   ', '\u00a0']) {
+      expect(check(withText(text)), JSON.stringify(text)).toEqual(refused('text:length'));
+    }
   });
 
   it('text:chars: refuses a line break or a control character', () => {
@@ -228,7 +236,7 @@ describe('checkYaldidiUpload', () => {
 
   it('wish: refuses an empty wish, a long wish, and a wish that fails a text rule', () => {
     expect(check(file({ wish: 'x'.repeat(40) }))).toEqual(passed);
-    for (const wish of ['', 'x'.repeat(41), 5, null, 'a\nb', 'www.example.com', 'KXHIGHNY']) {
+    for (const wish of ['', ' ', 'x'.repeat(41), 5, null, 'a\nb', 'www.example.com', 'KXHIGHNY']) {
       expect(check(file({ wish })), String(wish)).toEqual(refused('wish'));
     }
   });
@@ -242,8 +250,13 @@ describe('checkYaldidiUpload', () => {
     expect(check(file({ state: 'x', lines: 'x' }))).toEqual(refused('state'));
     expect(check(file({ lines: [line(''), line('Hi.', { id: 'x' })] }))).toEqual(refused('lines'));
     // A rule looks at all lines before the next rule.
-    expect(check(file({ lines: [line('a\nb'), line('')] }))).toEqual(refused('text:length'));
-    expect(check(file({ lines: [line('www.a.b'), line('a\nb')] }))).toEqual(refused('text:chars'));
+    expect(check(file({ lines: [line('a\nb'), line('', SECOND)] }))).toEqual(
+      refused('text:length'),
+    );
+    expect(check(file({ lines: [line('www.a.b'), line('a\nb', SECOND)] }))).toEqual(
+      refused('text:chars'),
+    );
+    expect(check(withText('@every\u200bone'))).toEqual(refused('text:chars'));
     expect(check(withText('<@1> https://a.b'))).toEqual(refused('text:link'));
     expect(check(withText('KXHIGHNY @here'))).toEqual(refused('text:mention'));
     expect(check(withText('/Users/a/ KXHIGHNY'))).toEqual(refused('text:market'));
@@ -253,17 +266,46 @@ describe('checkYaldidiUpload', () => {
     );
     expect(check(file({ mood: {}, wish: '' }))).toEqual(refused('mood'));
   });
+
+  it('refuses __proto__ and constructor keys from JSON.parse', () => {
+    const base = JSON.stringify(file());
+    const parsed = (json: string): unknown => JSON.parse(json);
+    for (const key of ['__proto__', 'constructor']) {
+      const extra = `"${key}":{"state":"awake","x":1}`;
+      // At the top level.
+      expect(check(parsed(base.replace('{', `{${extra},`))), key).toEqual(refused('keys'));
+      // In a line.
+      expect(check(parsed(base.replace('"lines":[{', `"lines":[{${extra},`))), key).toEqual(
+        refused('keys'),
+      );
+      // In the mood.
+      expect(check(parsed(base.replace('"mood":{', `"mood":{${extra},`))), key).toEqual(
+        refused('mood'),
+      );
+    }
+    // The key is an own key of the parsed object, so it cannot stand in for a missing key.
+    const noState = parsed(
+      '{"__proto__":{"state":"awake","lines":[]},"schema":1,"track":"yaldidi","built_at":"2026-12-12T20:15:00Z"}',
+    );
+    expect(check(noState)).toEqual(refused('keys'));
+  });
 });
 
 describe('the shared fixture of the text rules', () => {
   it('has the text rules in the order of the check', () => {
-    expect(['text:length', 'text:chars', ...YALDIDI_REFUSED_TEXT.map((r) => r.rule)]).toEqual(
-      TEXT_RULE_NAMES,
-    );
+    expect(fixture.order).toEqual(YALDIDI_TEXT_RULE_ORDER);
+    expect(fixture.order.slice(2)).toEqual(YALDIDI_REFUSED_TEXT.map((r) => r.rule));
+  });
+
+  it('gives the earlier rule to a text that breaks two rules', () => {
+    const both = fixture.fail.filter(({ text }) => text === 'https://x KXHIGHNY');
+    expect(both).toEqual([{ rule: 'text:link', text: 'https://x KXHIGHNY' }]);
+    expect(yaldidiTextRule('a\u202eevil')).toBe('text:chars');
+    expect(yaldidiTextRule('Michael\ufeffBarin')).toBe('text:chars');
   });
 
   it('has at least three passing and two failing texts for each rule', () => {
-    for (const rule of TEXT_RULE_NAMES) {
+    for (const rule of fixture.order) {
       expect(fixture.pass.filter((t) => t.near === rule).length, rule).toBeGreaterThanOrEqual(3);
       expect(fixture.fail.filter((t) => t.rule === rule).length, rule).toBeGreaterThanOrEqual(2);
     }
@@ -278,7 +320,7 @@ describe('the shared fixture of the text rules', () => {
 
   it('refuses each failing text with its rule, alone and in a file', () => {
     for (const { rule, text } of fixture.fail) {
-      expect(TEXT_RULE_NAMES, rule).toContain(rule);
+      expect(fixture.order, rule).toContain(rule);
       expect(yaldidiTextRule(text), JSON.stringify(text)).toBe(rule);
       expect(check(withText(text)), JSON.stringify(text)).toEqual(refused(rule));
     }

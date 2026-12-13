@@ -5,12 +5,8 @@
 // to Yaldidi. Each other path belongs to YALDAQ.
 
 import { env } from 'cloudflare:workers';
-import { checkUpload, type CheckResult } from '../../src/yaldaq/data/check';
-import { FEED_PATH, cacheSeconds } from '../../src/yaldaq/data/feed-paths';
-import { checkYaldawnUpload, isStale } from '../../src/yaldawn/data/check';
-import { YALDAWN_PATH, yaldawnCacheSeconds } from '../../src/yaldawn/data/feed-paths';
-import { checkYaldidiUpload } from '../../src/yaldidi/data/check';
-import { YALDIDI_CACHE_SECONDS, YALDIDI_PATH } from '../../src/yaldidi/data/feed-paths';
+import { isStale } from '../../src/yaldawn/data/check';
+import { TRACKS, trackOf, type Track } from '../../src/store-tracks';
 
 const MAX_BYTES = 2_000_000;
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -25,36 +21,6 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 async function sha256(text: string): Promise<ArrayBuffer> {
   return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
 }
-
-/** The Worker secrets that hold the upload tokens (env.d.ts). */
-type Secret = 'UPLOAD_TOKEN' | 'UPLOAD_TOKEN_YALDIDI';
-
-type TrackRules = {
-  check: (path: string, data: unknown, nowMs: number) => CheckResult;
-  cacheSeconds: (path: string, nowMs: number) => number;
-  /** The secret with the upload token of the track. No other token writes its paths. */
-  secret: Secret;
-  /** True when the stale rule holds: a stored file with a later built_at wins. */
-  stale: boolean;
-};
-
-/** The three tracks of the store. Each has its own check, cache times, and upload token. */
-const TRACKS = {
-  yaldaq: { check: checkUpload, cacheSeconds, secret: 'UPLOAD_TOKEN', stale: false },
-  yaldawn: {
-    check: checkYaldawnUpload,
-    cacheSeconds: yaldawnCacheSeconds,
-    secret: 'UPLOAD_TOKEN',
-    stale: true,
-  },
-  yaldidi: {
-    check: checkYaldidiUpload,
-    cacheSeconds: () => YALDIDI_CACHE_SECONDS,
-    secret: 'UPLOAD_TOKEN_YALDIDI',
-    stale: true,
-  },
-} satisfies Record<string, TrackRules>;
-type Track = keyof typeof TRACKS;
 
 async function get(request: Request, path: string, track: Track): Promise<Response> {
   const obj = await env.FEED.get(path, { onlyIf: request.headers });
@@ -130,13 +96,7 @@ export default {
   async fetch(request) {
     const { pathname } = new URL(request.url);
     const path = pathname.startsWith('/v1/') ? pathname.slice(4) : '';
-    const track: Track | null = YALDIDI_PATH.test(path)
-      ? 'yaldidi'
-      : YALDAWN_PATH.test(path)
-        ? 'yaldawn'
-        : FEED_PATH.test(path)
-          ? 'yaldaq'
-          : null;
+    const track = trackOf(path);
     if (!track) return json(404, { error: 'not-found' });
 
     switch (request.method) {
