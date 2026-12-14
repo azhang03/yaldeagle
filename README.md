@@ -140,7 +140,7 @@ Vercel also runs `api/note.ts`, the function `POST /api/note` that takes a visit
 
 The steps, in order, with the refusal of each: the method is `POST` (405 `method`), the function is open (503 `closed`), the `Origin` is `https://www.yalda.si`, `https://yalda.si`, or a local dev address (403 `origin`), the body is JSON of at most 2,000 bytes with only the text fields `name` and `text` (400 `bad-request`), the name has 1 to 24 characters after a trim, does not only look blank, and has no character that the store's `text:chars` refuses (422 `name`), the text has the same rules with 1 to 160 characters, but a line break passes (422 `text`), and the webhook takes the message (502 `send`, or 503 `busy` on a 429 from Discord). A pass gives 204. The page shows "Use plain text, please." for a 400 or a 422. The message is plain content, the name on the first line and the text after it, with no pings and no link previews. The function stores nothing and logs no text and no address. The rate limit is one Vercel Firewall rule on the path `/api/note` (3 requests in 10 minutes for each IP address), not code.
 
-CI (`.github/workflows/check.yml`) runs the checks, the tests, and the build on each pull request and each push to `main`. A second workflow watches Yaldidi (see "The alert for a silent Yaldidi").
+CI (`.github/workflows/check.yml`) runs the checks, the tests, and the build on each pull request and each push to `main`. A second workflow is made to watch Yaldidi, but GitHub does not start it on its schedule (see "The alert for a silent Yaldidi").
 
 Live site: https://yalda.si/ (it redirects to https://www.yalda.si/). The Vercel address https://yaldeagle.vercel.app/ also works.
 
@@ -184,6 +184,8 @@ cf deploy --secrets-file "$tmp"; rm -f "$tmp"
 The Cloudflare account also holds another project. Change only the Worker and the bucket named `yaldaq-feed`.
 
 ## The alert for a silent Yaldidi
+
+**Status on 2026-12-13: GitHub starts no scheduled run of this workflow, so nothing watches the mind.** In the first day GitHub started none. A change of the schedule did not help, and neither did turning the workflow off and on. The cause is not known. A run by hand works (see "Test it" below). Do not count on this workflow until `gh run list --workflow yaldidi-alert.yml --event schedule` shows runs. The text below says what the workflow does when it runs.
 
 The workflow `.github/workflows/yaldidi-alert.yml` checks each 15 minutes that the mind still uploads. It reads `built_at` in `yaldidi/now.json` from the store. Yaldidi is silent when the store has no file, when the file is not valid JSON, when `built_at` is not an ISO time in UTC, or when `built_at` is more than 45 minutes old. A `built_at` more than 5 minutes in the future is silent too, with its own reason (a wrong clock on the host). When the state goes from ok to silent, the workflow sends one Discord message: the reason, the time of the last upload and how long ago it was, and the runbook (`ops/HOST.md` in the `yaldidi` repo). When the state goes back to ok, it sends one more message. It sends nothing between the two. When the store fails (no answer, a 5xx, or a 429), the state stays and no message goes out, so an outage of the store gives no false alarm. The rules are in `src/yaldidi/data/alert.ts`.
 
