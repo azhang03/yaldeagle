@@ -29,7 +29,7 @@ interface Sticker {
   readonly draw: string;
 }
 
-/** The starter set. */
+/** The starter set and the stickers Yaldidi asked for. */
 const STICKERS: Readonly<Record<string, Sticker>> = {
   star: {
     name: 'Star sticker',
@@ -46,6 +46,32 @@ const STICKERS: Readonly<Record<string, Sticker>> = {
   'hard-hat': {
     name: 'Hard hat sticker',
     draw: `<path d="${HAT_DOME} M3 20 H29 V25 H3 Z" ${EDGE}/><path d="${HAT_DOME}" fill="#f6c431" stroke="#d99c12" stroke-width="1.1"/><rect x="14" y="7.6" width="4" height="13.4" fill="#e0a91c"/><rect x="3" y="20" width="26" height="5" rx="1.6" fill="#e0a91c" stroke="#c88d10" stroke-width="1"/><path d="M9.5 16 C 9.8 13.4 11 11.4 12.6 10.4" stroke="#fff1bd" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+  },
+  bagel: {
+    name: 'Bacon, egg and cheese bagel sticker',
+    draw: `<g stroke-linejoin="round" stroke-linecap="round">
+      <path fill="white" stroke="white" stroke-width="3.5" d="M2.4 21.5Q2.4 20 4 19l-.8-4.3 2.3-.5C3.5 3.5 12 3.6 16 3.6s12.4.6 10.5 10.1l2.4.3-.6 5q1.3 1 1.3 2.5c0 4-5 6.7-13.6 6.7S2.4 25.5 2.4 21.5Z"/>
+      <path fill="#c3d7dc" stroke="#51606a" stroke-width=".75" d="M2.4 21.5a13.6 5.5 0 0 1 27.2 0c0 4-5 6.7-13.6 6.7S2.4 25.5 2.4 21.5Z"/>
+      <ellipse cx="16" cy="21.25" rx="13.55" ry="5.55" fill="white" stroke="#51606a" stroke-width=".7"/>
+      <ellipse cx="16" cy="21.55" rx="10.8" ry="3.8" fill="#d5e2e4"/>
+      <path fill="#c06726" stroke="#693119" stroke-width=".85" d="M5.4 17.7h21.2v2.6c0 5.4-20.1 5.5-21.2.5Z"/>
+      <path fill="#f5a341" d="M6 19h19.6c.2 4.3-17 5.2-19.6 1.3Z"/>
+      <path fill="#ffd339" stroke="#9a4b12" stroke-width=".7" d="m4.2 17.8 12-4.5 11.3 4.2-4.3 2.7-3.2-.1-6 2.9-4.8-3.1Z"/>
+      <g transform="translate(16 16.5) rotate(-5)">
+        <path fill="#c73627" stroke="#752217" stroke-width=".7" d="M-12.8-1.65q2.2 1.4 4.5.1t4.5.05Q-1-.15 1-1.5t4.5.05q1.8 1.2 3.35.1t4 .1L12 1.8q-1.9-1.15-3.65 0t-4.1 0Q2 .55.2 1.8t-4.4 0q-1.8-1.3-4.2-.1t-4.7-.15Z"/>
+        <path fill="none" stroke="#ffab87" stroke-width=".78" d="M-12.55-.1q2.05 1.3 4.3.1t4.25.05q2.6 1.4 4.75.1t4.1.05q2.1 1.2 3.8 0t3.5-.05"/>
+      </g>
+      <path fill="#fffdf0" stroke="#813517" stroke-width=".72" d="M5.6 12.2C3.2 14 4.3 16 7.2 16.3c2.3.2 2.5 1.9 5.5 1.4 2.8-.5 3.8 2.4 8.1 1.1s2.5-2.4 5-3.1q3.4-1.5.1-4Z"/>
+      <path fill="#ffad04" stroke="#da6e0c" stroke-width=".45" d="M14.6 15.3c.7 3.4 7.3 3.7 8-.9l-3.2-1.7Z"/>
+      <g transform="translate(15.6 9.55) rotate(3)">
+        <path fill="#d46b24" stroke="#682f1c" stroke-width=".8" d="M-10.7 1.5C-10.7-2.9-6-5.4-.7-5.4 5.4-5.7 10.7-3.1 10.7 1.2 10.7 4.6 5.1 6 0 6-5.4 6-10.7 4.4-10.7 1.5Z"/>
+        <path fill="#f5a53c" d="M-10.15.65C-9.7-3.35-4.6-5.1.2-5 5.1-5 9.45-3 9.85-.1 10 2.5 5.3 4.4-.1 4.4-5.7 4.4-10 2.75-10.15.65Z"/>
+        <path d="M-9.4-.85Q-7.4-4.65-.15-4.65 4-4.65 6.3-3.1 2-4.15-.2-3.45-6.4-3.2-9.4-.85" fill="#ffcc64"/>
+        <path d="M-3-.35C-2.6-2.25 2.25-2.7 3.2-.65 3.45.5 1.3.9-.1.9-1.6.9-3.15.45-3-.35" fill="#823716"/>
+        <path d="M-2.8.2Q-.2-1.2 2.95.1 2.3.9 0 .95T-2.8.2" fill="#ffdda0"/>
+        <path d="M-7-.8l1-.7m1.7-1 .95.2m4.2-1.2 1 .25m3 1.6 .8.6m-7.3 3.8 1-.15m-5.55-.6 .9.35m8.9-.5 .75-.55m2.6-.75 .45-.4" fill="none" stroke="#fff1bb" stroke-width=".77"/>
+      </g>
+    </g>`,
   },
 };
 
