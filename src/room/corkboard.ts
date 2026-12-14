@@ -136,12 +136,20 @@ function buildNote(pin: YaldidiPin, key: string, lifted: boolean): NoteParts {
   return { note, paper, text: textEl, name, reply, replyBody };
 }
 
-/** True when a cap cuts a part of the note. */
-function isCut(parts: NoteParts): boolean {
-  const over = (e: HTMLElement | null, axis: 'h' | 'w' = 'h'): boolean =>
-    e !== null &&
-    (axis === 'h' ? e.scrollHeight > e.clientHeight + 1 : e.scrollWidth > e.clientWidth + 1);
-  return over(parts.text) || over(parts.paper) || over(parts.replyBody) || over(parts.name, 'w');
+/** Handwriting can extend past its line box even when every line fits. Only a cap can hide lines. */
+function heightIsCut(element: HTMLElement): boolean {
+  if (element.scrollHeight <= element.clientHeight + 1) return false;
+  // clientHeight is an integer, but the cap can be a fraction of a pixel.
+  return element.clientHeight >= Math.floor(parseFloat(getComputedStyle(element).maxHeight));
+}
+
+function isCut({ text, paper, replyBody, name }: NoteParts): boolean {
+  return (
+    heightIsCut(text) ||
+    heightIsCut(paper) ||
+    (replyBody !== null && heightIsCut(replyBody)) ||
+    name.scrollWidth > name.clientWidth + 1
+  );
 }
 
 /** Builds the board in `host`, closed. `onClose` hears each close. */
