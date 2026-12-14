@@ -3,10 +3,11 @@ import { NOTE_PAPERS, noteLook } from './note-look';
 import { knownSticker, sticker } from './stickers';
 
 describe('sticker', () => {
-  it('draws the four starter stickers, each with its own drawing', () => {
-    const ids = ['star', 'heart', 'feather', 'hard-hat'];
+  it('gives each known sticker its own drawing', () => {
+    const ids = ['star', 'heart', 'feather', 'hard-hat', 'bagel'];
     const svgs = new Set(ids.map((id) => sticker(id).svg));
-    expect(svgs.size).toBe(4);
+    expect(svgs.size).toBe(ids.length);
+    expect(svgs.has(sticker('unknown').svg)).toBe(false);
     for (const id of ids) {
       expect(knownSticker(id), id).toBe(true);
       expect(sticker(id).svg.startsWith('<svg ')).toBe(true);
@@ -20,7 +21,6 @@ describe('sticker', () => {
       expect(knownSticker(id), id).toBe(false);
       expect(sticker(id)).toEqual(fallback);
     }
-    expect(fallback.svg).not.toBe(sticker('star').svg);
   });
 
   it('puts no part of the ID into the markup', () => {
