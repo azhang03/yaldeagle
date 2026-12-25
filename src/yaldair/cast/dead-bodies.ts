@@ -202,7 +202,7 @@ const bouncer: Build = (k, g) => {
       legL: [0, 0, 20],
       legR: [0, 0, -14],
       armL: [14, 0, 66],
-      armR: [-104, 0, -16],
+      armR: [6, 0, -30],
       head: [14, 0, 8],
     },
   );
@@ -213,7 +213,8 @@ const bouncer: Build = (k, g) => {
   k.plate(0.1, 0.022, [-0.11, 0.275, 0.252], '#ffffff', r.head, [0, 0, 25]);
   k.plate(0.1, 0.022, [0.11, 0.275, 0.252], '#ffffff', r.head, [0, 0, 25]);
   k.box([0.14, 0.03, 0.02], [0, 0.09, 0.215], '#3a2418', r.head);
-  // The stop hand: a big palm with four fingers and a thumb.
+  // A big palm with four fingers and a thumb. The arm lies at his side: a straight arm in the
+  // air looks like a salute.
   k.box([0.21, 0.17, 0.08], [0, -0.09, 0], SKIN, r.handR);
   for (let i = 0; i < 4; i++)
     k.box([0.042, 0.13, 0.06], [-0.081 + i * 0.054, -0.23, 0], SKIN, r.handR);
