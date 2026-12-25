@@ -41,6 +41,8 @@ const STEP = 0.02;
 /** A path that is ready to read. Each point has its place, its turn, and how near the ground is. */
 interface Rail {
   readonly length: number;
+  /** The distance between two of its points. */
+  readonly step: number;
   readonly place: Float32Array;
   /** Quaternions. +z goes ahead, +y is the back of the centipede, x goes out to its legs. */
   readonly turn: Float32Array;
@@ -204,14 +206,14 @@ function rail(draft: Draft, { ground, lift, half, bend, buried = 0 }: Fit): Rail
     if (q.dot(last) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
     last.copy(q).toArray(turn, i * 4);
   }
-  return { length: (n - 1) * STEP, place, turn, near: Float32Array.from(near) };
+  return { length: (n - 1) * STEP, step: STEP, place, turn, near: Float32Array.from(near) };
 }
 
 const spot = new Vector3();
 const face = new Quaternion();
 /** Reads a point of the path into `p` and `q`. Gives how near the ground is. */
 function read(r: Rail, d: number, p: Vector3, q: Quaternion): number {
-  const f = clamp(d, 0, r.length - STEP * 0.01) / STEP;
+  const f = clamp(d, 0, r.length - r.step * 0.01) / r.step;
   const i = Math.floor(f);
   const u = f - i;
   p.fromArray(r.place, i * 3).lerp(spot.fromArray(r.place, i * 3 + 3), u);
@@ -483,6 +485,7 @@ interface Bodies {
    * Draws one centipede on a path. head: how far its head is. clock: the beat of the legs.
    * scale: its size. k: how much of it is there, 1 to 0. It goes from the tail to the head.
    * other, mix: a second path, and how far it is over to that path.
+   * only: the number of its segments. tip: a branch has no head, and gets thin over this distance.
    */
   draw(
     path: Rail,
@@ -492,6 +495,8 @@ interface Bodies {
     k: number,
     other?: Rail,
     mix?: number,
+    only?: number,
+    tip?: number,
   ): void;
   end(): void;
 }
@@ -519,12 +524,12 @@ function bodies(look: Look, count: number, total = 1): Bodies {
     begin() {
       for (const mesh of all) mesh.count = 0;
     },
-    draw(path, head, clock, scale, k, other, mix = 0) {
+    draw(path, head, clock, scale, k, other, mix = 0, only = count, tip = 0) {
       const gap = look.gap * scale;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < only; i++) {
         const d = head - i * gap;
         if (d <= 0 || d >= path.length) continue;
-        const u = i / (count - 1);
+        const u = i / (only - 1);
         const there = clamp01(k * 1.7 - u * 0.7) * Math.min(1, d / 0.16, (path.length - d) / 0.16);
         if (there <= 0) continue;
         const near = read(path, d, place, turn);
@@ -534,11 +539,16 @@ function bodies(look: Look, count: number, total = 1): Bodies {
           turn.slerp(turnB, clamp01(mix));
         }
         // Slim at the neck, full in the front half, thin at the tail.
-        const wide = i === 0 ? 1 : (0.45 + 0.55 * smooth((1 - u) * 1.8)) * (i === 1 ? 0.8 : 1);
+        const wide =
+          tip > 0
+            ? 0.35 + 0.65 * smooth((head - d) / tip)
+            : i === 0
+              ? 1
+              : (0.45 + 0.55 * smooth((1 - u) * 1.8)) * (i === 1 ? 0.8 : 1);
         const s = scale * wide * there;
         size.set(s, s * (1 + (look.press - 1) * near), s);
         base.compose(place, turn, size);
-        if (i === 0) {
+        if (i === 0 && tip === 0) {
           put(heads, base);
           const bite = 0.12 + 0.3 * Math.max(0, Math.sin(clock * 0.37)) ** 2;
           for (const side of SIDES) {
@@ -746,6 +756,193 @@ export const CENTIPEDES: Versions<(c: AuraContext) => Aura> = {
 
 // The wake.
 
+/**
+ * One arm of the ink tendrils. It leaves him in its own direction, in its own flat plane, so its
+ * loops show from the front.
+ */
+interface Arm {
+  /** Its direction in the plane, in radians: 0 is his left hand side, up is positive. */
+  readonly aim: number;
+  /** The way that its end curls: 1 or -1. */
+  readonly curl: number;
+  /** The part of the round when its lash starts. */
+  readonly start: number;
+  /** The plane: across, up, and toward the viewer. */
+  readonly across: Vector3;
+  readonly up: Vector3;
+  readonly front: Vector3;
+}
+function arm(aim: number, curl: number, start: number, turn: number, lean: number): Arm {
+  const across = new Vector3(Math.cos(deg(turn)), 0, Math.sin(deg(turn)));
+  const front = new Vector3(-across.z, 0, across.x);
+  const up = new Vector3(0, Math.cos(deg(lean)), 0).addScaledVector(front, -Math.sin(deg(lean)));
+  front.crossVectors(across, up);
+  return { aim: deg(aim), curl, start, across, up, front };
+}
+/** The four directions. The lashes start one after the other, and change sides. */
+const ARMS: readonly Arm[] = [
+  arm(27, -1, 0, -16, 16),
+  arm(153, 1, 0.5, 16, 16),
+  arm(-20, -1, 0.75, 8, 12),
+  arm(200, 1, 0.25, -8, 12),
+];
+/** The seconds from one lash of an arm to its next lash. */
+const LASH = 4;
+/** The part of the round that the strike takes. The rest is the slow way back. */
+const STRIKE = 0.22;
+/** The length of an arm at rest, and how much longer the strike makes it. */
+const ARM = 2.35;
+const THROW = 0.65;
+
+/** A path that a pose makes new each time, with the heading in the plane at each point. */
+interface Live extends Rail {
+  length: number;
+  readonly heading: Float32Array;
+}
+const NODES = 72;
+function live(): Live {
+  return {
+    length: 0,
+    step: 0.06,
+    place: new Float32Array(NODES * 3),
+    turn: new Float32Array(NODES * 4),
+    near: new Float32Array(NODES),
+    heading: new Float32Array(NODES),
+  };
+}
+
+/** A number from -1 to 1 that belongs to lash n of arm j. */
+function chance(n: number, j: number): number {
+  const x = Math.sin(n * 12.9898 + j * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
+
+/**
+ * The lash of arm j at one moment. All parts of it start and stop slowly, so nothing jumps.
+ * out: 0 (drawn back) to 1 (thrown out). whip: 0 to 1, the end swings past its aim. aim: where it
+ * points, -1 to 1. It turns to its next aim while it draws back.
+ */
+const lash = { out: 0, whip: 0, aim: 0 };
+function lashAt(t: number, start: number, j: number): void {
+  const round = t / LASH + start + 8;
+  const n = Math.floor(round);
+  const x = round - n;
+  lash.out = x < STRIKE ? smooth(x / STRIKE) : 1 - smooth((x - STRIKE) / (1 - STRIKE));
+  lash.whip = x < 0.28 ? smooth((x - 0.1) / 0.18) : 1 - smooth((x - 0.28) / 0.4);
+  lash.aim = chance(n, j) + (chance(n + 1, j) - chance(n, j)) * smooth((x - 0.35) / 0.65);
+}
+
+const stepAhead = new Vector3();
+const stepSide = new Vector3();
+const stepBack = new Vector3();
+const stepPlace = new Vector3();
+const stepTurn = new Quaternion();
+const lastTurn = new Quaternion();
+const stepBasis = new Matrix4();
+/** Writes point i of a live path at `stepPlace`, and moves `stepPlace` one step ahead. */
+function lay(path: Live, i: number, { across, up, front }: Arm, heading: number, deep: number) {
+  stepAhead
+    .copy(across)
+    .multiplyScalar(Math.cos(heading))
+    .addScaledVector(up, Math.sin(heading))
+    .addScaledVector(front, deep)
+    .normalize();
+  stepSide.crossVectors(front, stepAhead).normalize();
+  stepBack.crossVectors(stepAhead, stepSide);
+  stepTurn.setFromRotationMatrix(stepBasis.makeBasis(stepSide, stepBack, stepAhead));
+  if (i > 0 && stepTurn.dot(lastTurn) < 0)
+    stepTurn.set(-stepTurn.x, -stepTurn.y, -stepTurn.z, -stepTurn.w);
+  lastTurn.copy(stepTurn).toArray(path.turn, i * 4);
+  stepPlace.toArray(path.place, i * 3);
+  path.heading[i] = heading;
+  stepPlace.addScaledVector(stepAhead, path.step);
+}
+
+/** How much a path must turn at `stepPlace` to stay over the flowers and under the top. */
+function steer(a: Arm): number {
+  const low = smooth((1.35 - stepPlace.y) / 0.85);
+  const high = smooth((stepPlace.y - 2.4) / 0.6);
+  return (low * 7.5 - high * 3.8) * Math.sign(Math.cos(a.aim));
+}
+/** How near the largest distance from him is: 0 to 1. There, the end of an arm curls up. */
+function far(): number {
+  return smooth((Math.hypot(stepPlace.x, stepPlace.z) - 1.75) / 0.6);
+}
+
+/** Four arms of ink that lash out from him, each with two branches. */
+function lashing(look: Look, [x, y, z]: Vec3): Wake {
+  const scale = 1.35;
+  const count = 17;
+  const gap = look.gap * scale;
+  /** The branches: the segment of the arm where each one starts, its side, scale, and length. */
+  const forks = [
+    { at: 6, side: 1, scale: 0.9, count: 9, long: 1.05 },
+    { at: 10, side: -1, scale: 0.8, count: 8, long: 0.85 },
+  ] as const;
+  const body = bodies(look, count + forks[0].count + forks[1].count, 4);
+  const main = live();
+  const twig = live();
+
+  function pose(k: number, t: number): void {
+    body.begin();
+    ARMS.forEach((a, j) => {
+      lashAt(t, a.start, j);
+      // The two low arms start lower on his back. They are straighter, so they are shorter.
+      const low = Math.sin(a.aim) < 0;
+      const head = (ARM + THROW * lash.out) * (low ? 0.88 : 0.97) * ease(k);
+      main.length = head + 0.2;
+      stepPlace.set(x, low ? y - 0.4 : y, z);
+      let turned = 0;
+      const nodes = Math.min(NODES, Math.ceil(main.length / main.step) + 2);
+      for (let i = 0; i < nodes; i++) {
+        const l = i * main.step;
+        // The lash runs along the arm: a point far from him moves later than a near one.
+        lashAt(t - l * 0.05, a.start, j);
+        const end = smooth((l - (head - 1.55)) / 0.8);
+        turned += (3.1 - 2.4 * lash.out - 2.2 * lash.whip) * end * main.step;
+        turned += (3 * far() + a.curl * steer(a)) * main.step;
+        const wave = Math.sin(l * 2.6 - t * 1.6 + j * 2) * smooth(l / 0.8) * (1 - 0.6 * end);
+        const heading =
+          a.aim +
+          lash.aim * 0.22 +
+          wave * (0.62 - 0.27 * lash.out) +
+          a.curl * (turned - 0.45 * (1 - smooth(l / 1.5)));
+        lay(main, i, a, heading, 0.3 * Math.sin(l * 1.9 - t * 0.9 + j));
+      }
+      body.draw(main, head, t * 5 + j, scale, k > 0 ? 1 : 0, undefined, 0, count);
+
+      for (const fork of forks) {
+        // A branch holds on to one segment of the arm and goes out with it.
+        const root = head - fork.at * gap;
+        const there = smooth((root - 0.1) / 0.6);
+        if (there <= 0) continue;
+        read(main, root, stepPlace, stepTurn);
+        const node = Math.floor(root / main.step);
+        const near = main.heading[node] ?? 0;
+        const from = near + ((main.heading[node + 1] ?? near) - near) * (root / main.step - node);
+        const side = fork.side * a.curl;
+        lashAt(t - 0.25 - fork.at * 0.03, a.start, j);
+        const open = lash.out;
+        const long = fork.long * (0.95 - 0.2 * open);
+        twig.length = long + 0.2;
+        const twigs = Math.min(NODES, Math.ceil(twig.length / twig.step) + 2);
+        let bent = 0.75 - 0.2 * open;
+        for (let i = 0; i < twigs; i++) {
+          const l = i * twig.step;
+          const curl = (3.4 - 2 * open) * smooth(l / 0.9);
+          bent += (0.6 + curl + 2 * far() + side * steer(a)) * twig.step;
+          const wave = 0.25 * Math.sin(l * 2.5 - t * 1.9 + j + fork.at) * smooth(l / 0.6);
+          lay(twig, i, a, from + side * bent + wave, 0.35 * side);
+        }
+        const s = fork.scale * there;
+        body.draw(twig, long, t * 5 + j, s, 1, undefined, 0, fork.count, 0.8);
+      }
+    });
+    body.end();
+  }
+  return { root: body.root, pose };
+}
+
 /** The number of coils that each tendril has. It snaps from one to the next. */
 const COILS = 4;
 /** The seconds of one round of the jerks, and when each jerk of the round starts. */
@@ -925,11 +1122,11 @@ function coiled(knots: readonly Vec3[], bend: number, straight = false): Rail {
 }
 
 export const TENDRILS: Versions<(c: AuraContext) => Wake> = {
-  // The manga. Four long strings of black ovals in wide, uneven bends.
+  // The manga. Four strings of black ovals reach away from him, fork, and curl at their ends. Each
+  // one lashes out fast, swings past its aim, and draws back slowly. The motion is smooth.
   ink(c) {
-    return tendrils(inkLook(5), 34, 1.75, (j, m) =>
-      coiled(course(BENDS, j, m, c.marks.floatChest, 1, 0.32), 0.15),
-    );
+    const [x, y, z] = c.marks.floatChest;
+    return lashing(inkLook(5), [x, y, z - 0.12]);
   },
 
   // The house style. The strings are boxes, and the coils are straight lines with hard corners.
