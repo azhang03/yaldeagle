@@ -17,7 +17,7 @@ export const LEAD_OF: Readonly<Record<PcId, LeadName>> = { sonnet: 'michael', op
 export const PCS: readonly PcId[] = ['sonnet', 'opus'];
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'off';
-export type Speaker = LeadName | 'dragon' | 'camel' | 'clippy';
+export type Speaker = LeadName | 'dragon' | 'camel' | 'peerless';
 
 /** What the director needs from the scene. `still`: take the end state at once. */
 export interface ScenePort {
@@ -49,6 +49,7 @@ export interface ScenePort {
     dials: readonly (number | null)[],
     still: boolean,
   ): void;
+  /** Peerless rises while a PC needs a person. */
   help(on: boolean, still: boolean): void;
   /** The sunglasses of the stone head drop. */
   cool(): void;
@@ -74,7 +75,7 @@ const FULL_PACE = 6;
 const COOL_C = 35;
 const HOT_C = 85;
 /** Above this replay speed the small motions would only pile up. The states still change. */
-const FAST = 10;
+export const FAST = 10;
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
@@ -137,8 +138,11 @@ export interface Director {
   play(events: readonly TimedEvent[], view: ViewState, speed: number): void;
   /** Brings the scene to the state, some times each second. */
   apply(view: ViewState): void;
-  /** There is no news: no signal yet, or the last news is old. `word` goes on the tags. */
-  quiet(word: string, view: ViewState | null): void;
+  /**
+   * There is no news: no signal yet, or the last news is old. `word` goes on the tags. `jumped`:
+   * the scene just took the state of the old news at once, so it also goes quiet at once.
+   */
+  quiet(word: string, view: ViewState | null, jumped?: boolean): void;
   /** The scene is a new one and shows nothing yet. */
   reset(): void;
   /** Camel took n bags from the floor beside this lead. */
@@ -217,11 +221,13 @@ export function createDirector(scene: ScenePort): Director {
       [...pcs.map((p) => p.cpu), maxOf(pcs.map((p) => p.now?.hour?.memory ?? null))],
       still,
     );
-    const stuck = pcs.find((p) => needsPerson(p, view.t));
-    scene.help(stuck !== undefined, still);
+    const stuck = pcs.filter((p) => needsPerson(p, view.t)).map((p) => p.label);
+    scene.help(stuck.length > 0, still);
     scene.say(
-      'clippy',
-      stuck ? `It looks like ${stuck.label} needs a person.` : null,
+      'peerless',
+      stuck.length
+        ? `${stuck.join(' and ')} ${stuck.length > 1 ? 'need' : 'needs'} a person.`
+        : null,
       Number.POSITIVE_INFINITY,
     );
     watch(view);
@@ -286,16 +292,16 @@ export function createDirector(scene: ScenePort): Director {
       if (fitBags(view)) showBags();
       show(view, false);
     },
-    quiet(word, view) {
+    quiet(word, view, jumped = false) {
       // Only the change sets the scene at once. A repeat would stop the idle motion each time.
-      const still = view === null && !isQuiet;
+      const still = !isQuiet && (view === null || jumped);
       if (!isQuiet) {
         isQuiet = true;
         watched = null;
         scene.watch(null);
-        scene.sleep(true, view === null);
-        scene.help(false, view === null);
-        scene.say('clippy', null);
+        scene.sleep(true, still);
+        scene.help(false, still);
+        scene.say('peerless', null);
       }
       for (const id of PCS) {
         const who = LEAD_OF[id];

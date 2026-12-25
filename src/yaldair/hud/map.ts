@@ -26,6 +26,8 @@ export interface FlightMap {
   update(route: RouteFile | null, nowMs: number): void;
   open(): void;
   close(): void;
+  /** The large map shows. */
+  isOpen(): boolean;
 }
 
 /** The labels of the large map. A smaller screen gets the list. */
@@ -423,5 +425,6 @@ export function createMap(host: HTMLElement): FlightMap {
     },
     open,
     close,
+    isOpen: () => !veil.hidden,
   };
 }

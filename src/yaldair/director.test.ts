@@ -162,6 +162,18 @@ describe('the state', () => {
     expect(of('cash').map(([, , still]) => still)).toEqual([true, false]);
   });
 
+  it('goes quiet at once when the page opens on old news of a stop', () => {
+    d.jump(view({ state: 'stopped' }));
+    calls = [];
+    d.quiet('No news', view({ state: 'stopped' }), true);
+    expect(of('help')).toEqual([[false, true]]);
+    // News that gets old while the page is open lets him sit down with his motion.
+    d.apply(view({ state: 'stopped' }));
+    calls = [];
+    d.quiet('No news', view({ state: 'stopped' }));
+    expect(of('help')).toEqual([[false, false]]);
+  });
+
   it('calls for help only while a PC needs a person', () => {
     d.jump(view());
     calls = [];

@@ -1,5 +1,6 @@
-// The words and the numbers on the cards: the pilot licenses, the boarding passes, and the
-// luggage tags. Strings only, no DOM. All values come from the state at the play time.
+// The words and the numbers on the cards: the pilot licenses, the boarding passes, the card of
+// the airport jail, and the luggage tags. Strings only, no DOM. All values come from the state at
+// the play time.
 //
 // Rule: a value that is not known is said in plain words. It is never 0 and never an empty bar.
 import type { EventKind, FeedRow, Pc, PcId, PcState } from '../data/contract';
@@ -18,14 +19,18 @@ import { NO_RECORD, STATE_WORD, big, num, pct } from '../data/text';
 import type { DeadName } from '../scene/layout';
 
 export type LeadId = 'michael' | 'freddy';
-export type PassId = 'dragon' | 'camel' | 'monkeys' | 'jensen' | 'beast' | 'clippy' | 'moai';
-export type Subject = LeadId | PassId | DeadName;
+export type PassId = 'dragon' | 'camel' | 'monkeys' | 'jensen' | 'beast' | 'moai';
+/** The living. Peerless has no boarding pass: they did not let him board. */
+export type AliveId = LeadId | PassId | 'peerless';
+export type Subject = AliveId | DeadName;
 
 /** What a display reads: the state at the play time, the model, and the wall time. */
 export interface HudContext {
   view: ViewState;
   model: Model;
   nowMs: number;
+  /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
+  old: number | null;
 }
 
 export const PC_OF: Readonly<Record<LeadId, PcId>> = { michael: 'sonnet', freddy: 'opus' };
@@ -101,16 +106,6 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
     gate: 'Paid for it',
     joke: 'All of it is play money, and nobody wins any. It comes back once a week.',
   },
-  clippy: {
-    name: 'Bobber',
-    about:
-      'The alarm. He stands up only when the work on a computer has stopped and a person has to look at it.',
-    from: ['SEA', 'The sea'],
-    to: ['RUG', 'A dry carpet'],
-    seat: 'He is one',
-    gate: 'Floats in',
-    joke: 'A life ring in an office. He says you never know.',
-  },
   moai: {
     name: 'Moai',
     about:
@@ -121,6 +116,31 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
     gate: 'Was carried',
     joke: 'He did not brace. He did not notice.',
   },
+};
+
+/** Words in Japanese and in English. The English says all of it. */
+export type Both = readonly [ja: string, en: string];
+/** The prisoner card of Peerless, from the jail of the airport. */
+export const INMATE = {
+  name: 'Peerless',
+  nameJa: '無双',
+  number: '95',
+  about:
+    'The alarm. He sits still while the work runs. He rises only when the work on a computer has stopped and a person has to look at it.',
+  facts: [
+    [['身長', 'Height'], '170 cm. 255 cm when he floats'],
+    [['刑期', 'Sentence'], '99 years. He sleeps through it'],
+    [['押収品', 'Seized'], '1 sword. It floated back to him'],
+  ] as readonly (readonly [Both, string])[],
+  charges: [
+    'Tried to board with a 95 cm sword. Called it hand luggage.',
+    'Told security that it was an umbrella.',
+    'Did not declare 1 centipede, 1 spider, and 1 bee.',
+    'Floated while the seat belt sign was on.',
+    'Cut the line. Then cut the room that it was in.',
+    'Planted lilies in the departures hall. No permit.',
+  ],
+  more: ['他41件', 'and 41 more. The back of this card is full too.'] as Both,
 };
 
 export interface Tag {
@@ -655,36 +675,6 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
       })
     );
   },
-  clippy(ctx) {
-    const { t } = ctx.view;
-    const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
-    const calls = pcs.filter((pc) => needsPerson(pc, t));
-    const quiet = pcs.filter((pc) => pc.state === 'silent' || pc.state === null);
-    const names = (list: PcView[]): string => list.map(label).join(' and ');
-    let main = mainHTML('Who needs a person?', 'Nobody', 'All of it runs by itself.');
-    if (calls.length) {
-      main = mainHTML(
-        'Who needs a person?',
-        names(calls),
-        'The work stopped. A person has to look.',
-      );
-    } else if (quiet.length) {
-      main = mainHTML(
-        'Who needs a person?',
-        'Not known',
-        quiet.some((pc) => pc.state === null)
-          ? `${NO_RECORD} for this time.`
-          : `${names(quiet)} ${quiet.length > 1 ? 'do' : 'does'} not answer.`,
-      );
-    }
-    return (
-      main +
-      both(ctx, (pc) => {
-        const at = past(pc.now?.last_stop_at, t) ?? lastEvent(ctx.model, pc.id, t, ['stop'])?.at;
-        return `<b>${stateWord(pc.state)}</b><small>${at == null ? 'no call on record' : `last call ${ago(at, t)}`}</small>`;
-      })
-    );
-  },
   moai(ctx) {
     const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
     // A batch counts when all its steps are done. The batch that runs does not.
@@ -715,15 +705,58 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
   },
 };
 
+/** The value part of the prisoner card: who needs a person. */
+function callsHTML(ctx: HudContext, calls: readonly PcView[]): string {
+  const { t } = ctx.view;
+  const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
+  const quiet = pcs.filter((pc) => pc.state === 'silent' || pc.state === null);
+  const names = (list: readonly PcView[]): string => list.map(label).join(' and ');
+  let main = mainHTML('Who needs a person?', 'Nobody', 'All of it runs by itself.');
+  if (calls.length) {
+    main = mainHTML('Who needs a person?', names(calls), 'The work stopped. A person has to look.');
+  } else if (quiet.length) {
+    main = mainHTML(
+      'Who needs a person?',
+      'Not known',
+      quiet.some((pc) => pc.state === null)
+        ? `${NO_RECORD} for this time.`
+        : `${names(quiet)} ${quiet.length > 1 ? 'do' : 'does'} not answer.`,
+    );
+  }
+  return (
+    main +
+    both(ctx, (pc) => {
+      const at = past(pc.now?.last_stop_at, t) ?? lastEvent(ctx.model, pc.id, t, ['stop'])?.at;
+      return `<b>${stateWord(pc.state)}</b><small>${at == null ? 'no call on record' : `last call ${ago(at, t)}`}</small>`;
+    })
+  );
+}
+/** The red stamp: he is in his cell, or he is up and out. */
+const stampHTML = (out: boolean): string => {
+  const [ja, en]: Both = out ? ['逃走中', 'On the run'] : ['収容中', 'In custody'];
+  return `<div class="ya-hanko"><b lang="ja" aria-hidden="true">${ja}</b><span>${en}</span></div>`;
+};
+
 export const isLead = (s: Subject): s is LeadId => Object.hasOwn(PC_OF, s);
 export const isPass = (s: Subject): s is PassId => Object.hasOwn(PASSES, s);
 export const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
+/** The name of one of the living. */
+export const nameOf = (s: AliveId): string =>
+  isLead(s) ? LEAD_NAME[s] : isPass(s) ? PASSES[s].name : INMATE.name;
 
 /** The parts of a card that change with the time, as HTML by the name of their place. */
 export function cardParts(subject: Subject, ctx: HudContext | null): Record<string, string> {
   if (isTag(subject)) return {};
   const news = newsText(ctx);
   if (isPass(subject)) return { news, body: ctx ? PASS_BODY[subject](ctx) : '' };
+  if (subject === 'peerless') {
+    if (!ctx) return { news, body: '', stamp: stampHTML(false) };
+    const { pcs, t } = ctx.view;
+    const calls = PC_IDS.map((id) => pcs[id]).filter((pc) => needsPerson(pc, t));
+    // With old news he sleeps, whatever the last report said.
+    const out = calls.length > 0 && ctx.old === null;
+    return { news, body: callsHTML(ctx, calls), stamp: stampHTML(out) };
+  }
   if (!ctx) {
     return {
       news,

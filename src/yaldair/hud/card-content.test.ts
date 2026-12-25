@@ -19,7 +19,7 @@ function context(over: Partial<LiveFile> = {}, t = T, nowMs = NOW): HudContext {
     totals: makeTotals(),
     hourBefore: new Map(),
   });
-  return { view: stateAt(model, ms(t)), model, nowMs };
+  return { view: stateAt(model, ms(t)), model, nowMs, old: null };
 }
 /** Michael's PC in a state, and the other one at normal work. */
 const inState = (state: PcState, pc: Partial<Pc> = {}, events: FeedEvent[] = []): HudContext => {
@@ -164,6 +164,26 @@ describe('the pilot license', () => {
   });
 });
 
+describe('the prisoner card', () => {
+  it('names the PC that needs a person, and never guesses for a silent one', () => {
+    expect(text('peerless', inState('working'))).toContain('Nobody');
+    expect(text('peerless', CASES.stopped?.() ?? null)).toContain('needs a person? Left');
+    expect(text('peerless', CASES.silent?.() ?? null)).toContain('Not known Left does not answer');
+    const both = { needs_person: true, last_stop_at: '2026-06-02T11:30:00Z' };
+    expect(text('peerless', inState('silent', both))).toContain('needs a person? Left');
+  });
+  it('says that he is on the run only while he is up', () => {
+    const stopped = CASES.stopped?.() ?? null;
+    expect(text('peerless', stopped)).toContain('On the run');
+    for (const ctx of [inState('working'), CASES.silent?.() ?? null, null]) {
+      expect(text('peerless', ctx)).toContain('In custody');
+    }
+    // He sleeps when the news is old, also when the last report was a stop.
+    if (!stopped) throw new Error('No case.');
+    expect(text('peerless', { ...stopped, old: stopped.model.end })).toContain('In custody');
+  });
+});
+
 describe('the boarding passes', () => {
   it('Dragon tells what he saw at each PC', () => {
     const ctx = inState('silent', {}, [
@@ -188,13 +208,6 @@ describe('the boarding passes', () => {
   it('the pile of cash shows the PC with less left', () => {
     expect(text('beast', CASES.limit?.() ?? null)).toContain('Empty The weekly limit of Left');
     expect(text('beast', nulls())).not.toContain('%');
-  });
-  it('Bobber names the PC that needs a person, and never guesses for a silent one', () => {
-    expect(text('clippy', inState('working'))).toContain('Nobody');
-    expect(text('clippy', CASES.stopped?.() ?? null)).toContain('needs a person? Left');
-    expect(text('clippy', CASES.silent?.() ?? null)).toContain('Not known Left does not answer');
-    const both = { needs_person: true, last_stop_at: '2026-06-02T11:30:00Z' };
-    expect(text('clippy', inState('silent', both))).toContain('needs a person? Left');
   });
   it('Moai counts a batch only when all its steps are done', () => {
     const batch = (done: number) => ({ batch: { n: 3, of: 4, done, steps: 15 } });

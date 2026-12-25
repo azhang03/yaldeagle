@@ -68,7 +68,7 @@ export function demo(layout: Layout): Demo {
       sinceRead += dt;
       if (sinceRead > 0.25) {
         sinceRead = 0;
-        ctx = model ? { view: stateAt(model, clock.t), model, nowMs: wallNow() } : null;
+        ctx = model ? { view: stateAt(model, clock.t), model, nowMs: wallNow(), old: null } : null;
         page = boardPage(ctx, t);
         card.update(ctx);
         panel.update(ctx);

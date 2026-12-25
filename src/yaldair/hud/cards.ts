@@ -1,9 +1,11 @@
 // The card beside a character after a tap: a pilot license for the two leads, a boarding pass for
-// the other living, and a luggage tag on a toe for the dead. The frames and the pictures are here.
-// The values come from card-content.ts, and update() writes only the parts that changed.
+// the other living, a prisoner card for Peerless, and a luggage tag on a toe for the dead. The
+// frames and the pictures are here. The values come from card-content.ts, and update() writes only
+// the parts that changed.
 import './cards.css';
 import type { Model } from '../data/model';
 import {
+  INMATE,
   LEAD_ABOUT,
   LEAD_NAME,
   PASSES,
@@ -11,6 +13,8 @@ import {
   cardParts,
   isLead,
   isPass,
+  isTag,
+  type Both,
   type HudContext,
   type LeadId,
   type PassId,
@@ -293,25 +297,6 @@ const PICTURE: Readonly<Record<PassId, string>> = {
       [27, 33, 10, 4, '#3d9bd0'],
     ]),
   ),
-  clippy: picture(
-    64,
-    60,
-    boxes([
-      [16, 4, 32, 12, '#e23d30'],
-      [16, 44, 32, 12, '#e23d30'],
-      [4, 16, 13, 28, '#e23d30'],
-      [47, 16, 13, 28, '#e23d30'],
-      [8, 8, 11, 11, '#fff'],
-      [45, 8, 11, 11, '#fff'],
-      [8, 41, 11, 11, '#fff'],
-      [45, 41, 11, 11, '#fff'],
-      [19, 5, 12, 14, '#fff'],
-      [34, 2, 12, 14, '#fff'],
-      [25, 11, 5, 6, DARK],
-      [35, 9, 5, 6, DARK],
-      [26, 48, 12, 3, '#7a1712'],
-    ]),
-  ),
   moai: picture(
     64,
     60,
@@ -328,6 +313,81 @@ const PICTURE: Readonly<Record<PassId, string>> = {
       [45, 20, 5, 18, '#7d8185'],
       [8, 48, 48, 5, '#d9dde1'],
       [28, 46, 9, 9, '#e8b437'],
+    ]),
+  ),
+};
+
+/** The wall of the police photos: a line for each 10 cm. */
+const WALL: readonly Box[] = [
+  [0, 0, 60, 76, '#cdd6d0'],
+  ...[8, 20, 32, 44, 56, 68].map((y, i): Box => [0, y, i % 2 ? 5 : 60, 1, '#9fada4']),
+];
+const NIGHT = '#14131b';
+const PALE = '#eaded6';
+const COAT = '#262330';
+const GOLD = '#d2a43c';
+/** The two police photos: the man with his number, and his hand luggage. */
+const MUGS = {
+  man: picture(
+    60,
+    76,
+    boxes([
+      ...WALL,
+      [17, 11, 26, 8, NIGHT],
+      [15, 15, 30, 25, NIGHT],
+      [14, 21, 3, 20, NIGHT],
+      [43, 21, 3, 18, NIGHT],
+      [13, 14, 2, 2, NIGHT],
+      [45, 16, 2, 2, NIGHT],
+      [20, 20, 20, 18, PALE],
+      [20, 19, 20, 4, NIGHT],
+      [20, 23, 4, 4, NIGHT],
+      [28, 21, 3, 12, NIGHT],
+      [37, 23, 3, 6, NIGHT],
+      [22, 27, 6, 4, '#000'],
+      [32, 27, 6, 4, '#000'],
+      [22, 32, 6, 1, '#b9978f'],
+      [32, 32, 6, 1, '#b9978f'],
+      [27, 35, 6, 1, '#8a5a58'],
+      [26, 38, 8, 4, PALE],
+      [6, 44, 48, 32, COAT],
+      [11, 41, 38, 4, COAT],
+      [25, 41, 10, 20, '#e6e1d4'],
+      [23, 40, 2, 24, '#4a4458'],
+      [35, 40, 2, 24, '#4a4458'],
+      // He holds the plate with his number.
+      [12, 55, 36, 15, '#fbfaf3'],
+      [12, 55, 36, 2, '#5b6660'],
+      [9, 59, 5, 7, PALE],
+      [46, 59, 5, 7, PALE],
+    ]) +
+      `<text x="30" y="68" text-anchor="middle" font-size="11" font-weight="800" fill="${NIGHT}">${INMATE.number}</text>`,
+  ),
+  sword: picture(
+    60,
+    76,
+    boxes([
+      ...WALL,
+      [27, 3, 6, 3, '#8d8468'],
+      [27, 6, 6, 16, NIGHT],
+      [29, 8, 2, 2, GOLD],
+      [29, 12, 2, 2, GOLD],
+      [29, 16, 2, 2, GOLD],
+      [20, 22, 20, 3, GOLD],
+      [17, 23, 26, 1, GOLD],
+      [22, 21, 16, 5, GOLD],
+      [23, 23, 3, 1, '#7d5f1c'],
+      [34, 23, 3, 1, '#7d5f1c'],
+      [27, 26, 6, 38, '#2a1418'],
+      [28, 26, 1, 38, '#5a2c30'],
+      [27, 30, 6, 2, '#4a4458'],
+      [27, 64, 6, 3, '#b88f2e'],
+      // The luggage label.
+      [33, 34, 6, 1, '#6f756f'],
+      [38, 32, 17, 12, '#fbfaf3'],
+      [38, 32, 17, 3, '#1f63c4'],
+      [41, 38, 11, 1, '#5b6660'],
+      [41, 41, 7, 1, '#5b6660'],
     ]),
   ),
 };
@@ -435,6 +495,36 @@ function passHTML(id: PassId): string {
   </article>`;
 }
 
+function inmateHTML(): string {
+  const { name, nameJa, number, about, facts, charges, more } = INMATE;
+  // A reader hears the English. The Japanese says the same.
+  const ja = (text: string): string => `<i lang="ja" aria-hidden="true">${text}</i>`;
+  const words = ([a, b]: Both): string => `${ja(a)} ${b}`;
+  const mug = (art: string, title: Both): string =>
+    `<figure>${art}<figcaption>${words(title)}</figcaption></figure>`;
+  return `<article class="ya-inmate">
+    <div class="ya-inmate-spine" lang="ja" aria-hidden="true">被収容者身分証</div>
+    <div class="ya-inmate-main">
+      <header><b>PRISONER ID</b><span>${words(['空港留置場', 'Airport jail'])}</span></header>
+      <div class="ya-inmate-who">
+        ${mug(MUGS.man, ['本人', 'Him'])}${mug(MUGS.sword, ['手荷物', 'Bag'])}
+        <dl>
+          <div><dt>${words(['氏名', 'Name'])}</dt><dd>${name}${ja(nameJa)}</dd></div>
+          <div><dt>${words(['番号', 'Prisoner no.'])}</dt><dd>${number}</dd></div>
+        </dl>
+        <div class="ya-inmate-stamp" data-slot="stamp"></div>
+      </div>
+      <p class="ya-about">${about}</p>
+      <p class="ya-news" data-slot="news"></p>
+      <div class="ya-pass-body" data-slot="body"></div>
+      <h4>${words(['罪名', 'Charges'])}</h4>
+      <ol>${charges.map((c) => `<li>${c}</li>`).join('')}</ol>
+      <p class="ya-quip">${words(more)}</p>
+      <dl class="ya-inmate-facts">${facts.map(([what, value]) => `<div><dt>${words(what)}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    </div>
+  </article>`;
+}
+
 function tagHTML(id: keyof typeof TAGS): string {
   const g = TAGS[id];
   return `<article class="ya-toetag">${TOE}<div class="ya-tag"><i class="ya-hole" aria-hidden="true"></i>
@@ -459,7 +549,7 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
   let subject: Subject | null = null;
   let places: { el: HTMLElement; name: string; html: string | null }[] = [];
   let ctx: HudContext | null = null;
-  let shown: { model: Model | null; second: number; minute: number } | null = null;
+  let shown: { model: Model | null; second: number; minute: number; old: boolean } | null = null;
   let box: ReturnType<Card['measure']> = null;
   let before: Element | null = null;
 
@@ -484,12 +574,14 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
       model: ctx?.model ?? null,
       second: Math.floor((ctx?.view.t ?? 0) / 1000),
       minute: Math.floor((ctx?.nowMs ?? 0) / 60_000),
+      old: ctx?.old != null,
     };
     if (
       shown &&
       shown.model === next.model &&
       shown.second === next.second &&
-      shown.minute === next.minute
+      shown.minute === next.minute &&
+      shown.old === next.old
     ) {
       return;
     }
@@ -542,22 +634,17 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
       subject = next;
       shown = null;
       root.hidden = false;
-      const kind = isLead(next) ? 'license' : isPass(next) ? 'pass' : 'tag';
-      root.dataset.kind = kind;
-      root.setAttribute(
-        'aria-label',
-        isLead(next)
-          ? `Pilot license of ${LEAD_NAME[next]}`
-          : isPass(next)
-            ? `Boarding pass of ${PASSES[next].name}`
-            : `Luggage tag of ${TAGS[next].name}`,
-      );
-      // New content starts the entry motion again.
-      inner.innerHTML = isLead(next)
-        ? licenseHTML(next)
+      const [kind, label, html] = isLead(next)
+        ? ['license', `Pilot license of ${LEAD_NAME[next]}`, licenseHTML(next)]
         : isPass(next)
-          ? passHTML(next)
-          : tagHTML(next);
+          ? ['pass', `Boarding pass of ${PASSES[next].name}`, passHTML(next)]
+          : isTag(next)
+            ? ['tag', `Luggage tag of ${TAGS[next].name}`, tagHTML(next)]
+            : ['inmate', `Prisoner ID of ${INMATE.name}`, inmateHTML()];
+      root.dataset.kind = kind;
+      root.setAttribute('aria-label', label);
+      // New content starts the entry motion again.
+      inner.innerHTML = html;
       inner.scrollTop = 0;
       places = [...inner.querySelectorAll<HTMLElement>('[data-slot]')].map((el) => ({
         el,

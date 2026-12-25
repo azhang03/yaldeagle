@@ -35,7 +35,7 @@ function context(
     totals,
     hourBefore: new Map(),
   });
-  return { view: stateAt(model, T), model, nowMs: T };
+  return { view: stateAt(model, T), model, nowMs: T, old: null };
 }
 const LINES: TotalItem = { id: 'a', label: 'Lines of code read', value: 1_230_000, unit: 'lines' };
 
