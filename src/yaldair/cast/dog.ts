@@ -27,12 +27,12 @@ export interface Dog extends Model {
   setDials(values: { share: number | null }[]): void;
 }
 
-const CREAM = '#fbeccb';
-const FUR = '#d9843b';
-const FUR_DARK = '#b5652a';
+const FUR = '#f08a35';
+const FUR_DARK = '#c9641c';
+const MUZZLE = '#fff4dc';
 const RACK = '#39414f';
 /** The middle of the pool. */
-const POOL: Vec3 = [0.2, 0, 0.3];
+const POOL: Vec3 = [0.3, 0, 0.3];
 /** The middle of each dial in the space of its board. */
 const DIALS: readonly (readonly [number, number])[] = [
   [-0.24, 0.24],
@@ -68,8 +68,8 @@ export function buildDog(): Dog {
   // The racks lean away from each other and frame the dog.
   const racks: Group[] = [];
   for (const s of [-1, 1]) {
-    const r = k.sub([0.1 + s * 0.42, 0, -0.55]);
-    r.rotation.set(-0.05, s * -0.12, s * -0.11);
+    const r = k.sub([0.24 + s * 0.46, 0, -0.62]);
+    r.rotation.set(-0.04, s * -0.08, s * -0.045);
     k.box([0.62, 1.75, 0.5], [0, 0.875, 0], RACK, null, r);
     k.box([0.5, 1.6, 0.02], [0, 0.88, 0.255], '#1a1f29', null, r);
     for (let i = 0; i < LED_ROWS; i++)
@@ -80,55 +80,56 @@ export function buildDog(): Dog {
   // The pool: a ring of fat blocks with water in it.
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    const p: Vec3 = [POOL[0] + Math.sin(a) * 0.6, 0.12, POOL[2] + Math.cos(a) * 0.6];
+    const p: Vec3 = [POOL[0] + Math.sin(a) * 0.53, 0.1, POOL[2] + Math.cos(a) * 0.53];
     // Every second block is a little smaller, so no two faces lie in one plane.
-    if (i % 2) k.box([0.34, 0.24, 0.15], p, '#ff6fae', [0, a, 0]);
-    else k.box([0.33, 0.225, 0.13], p, '#ffffff', [0, a, 0]);
+    if (i % 2) k.box([0.31, 0.2, 0.14], p, '#ff6fae', [0, a, 0]);
+    else k.box([0.3, 0.185, 0.12], p, '#ffffff', [0, a, 0]);
   }
-  k.cyl(0.58, 0.16, [POOL[0], 0.08, POOL[2]], '#49c9f2');
+  k.cyl(0.51, 0.14, [POOL[0], 0.07, POOL[2]], '#49c9f2');
 
   // The dog sits in the water with his feet over the edge.
   const [px, , pz] = POOL;
-  k.box([0.56, 0.6, 0.46], [px, 0.42, pz - 0.08], FUR);
-  k.box([0.4, 0.46, 0.1], [px, 0.42, pz + 0.16], CREAM);
+  k.box([0.54, 0.5, 0.42], [px, 0.36, pz - 0.1], FUR);
   for (const s of [-1, 1]) {
-    k.box([0.18, 0.18, 0.5], [px + s * 0.2, 0.24, pz + 0.42], CREAM);
-    k.box([0.22, 0.26, 0.1], [px + s * 0.2, 0.28, pz + 0.7], CREAM);
-    k.box([0.1, 0.09, 0.02], [px + s * 0.2, 0.26, pz + 0.756], '#ff9db0');
+    k.box([0.17, 0.17, 0.44], [px + s * 0.2, 0.22, pz + 0.36], FUR);
+    k.box([0.23, 0.25, 0.1], [px + s * 0.2, 0.25, pz + 0.6], MUZZLE);
+    k.box([0.11, 0.1, 0.02], [px + s * 0.2, 0.23, pz + 0.656], '#ff9db0');
   }
-  k.box([0.16, 0.36, 0.18], [px - 0.34, 0.48, pz + 0.06], FUR_DARK, [0.2, 0, -0.25]);
 
-  // The head. The hair hangs over the eyes.
-  const head = k.sub([px, 0.74, pz + 0.02]);
-  k.box([0.7, 0.16, 0.52], [0, 0.02, 0], '#7d4fd0', null, head);
-  k.box([0.62, 0.5, 0.48], [0, 0.32, 0], CREAM, null, head);
+  // The head is the biggest part of him, with half-shut eyes and a wide smile.
+  const head = k.sub([px, 0.6, pz + 0.04]);
+  k.box([0.98, 0.66, 0.54], [0, 0.35, 0], FUR, null, head);
   for (const s of [-1, 1]) {
-    k.box([0.15, 0.5, 0.26], [s * 0.37, 0.27, 0], FUR_DARK, [0, 0, s * 0.14], head);
-    k.box([0.17, 0.26, 0.08], [s * 0.2, 0.4, 0.27], CREAM, [0, 0, s * 0.12], head);
+    k.box([0.15, 0.56, 0.3], [s * 0.56, 0.32, -0.02], FUR_DARK, [0, 0, s * 0.16], head);
+    k.box([0.32, 0.3, 0.04], [s * 0.24, 0.47, 0.275], '#ffffff', null, head);
+    k.box([0.15, 0.17, 0.02], [s * 0.21, 0.42, 0.3], '#1c1a1e', null, head);
+    k.box([0.05, 0.05, 0.02], [s * 0.21 + 0.03, 0.46, 0.312], '#ffffff', null, head);
+    k.box([0.35, 0.11, 0.07], [s * 0.24, 0.585, 0.285], FUR_DARK, null, head);
+    // The ends of the smile go up.
+    k.box([0.05, 0.12, 0.02], [s * 0.3, 0.18, 0.4], '#6b1f2a', [0, 0, s * -0.35], head);
   }
-  k.box([0.17, 0.32, 0.1], [0, 0.42, 0.28], '#fff8e6', null, head);
-  k.box([0.38, 0.2, 0.2], [0, 0.19, 0.31], '#fff8e6', null, head);
-  k.box([0.18, 0.13, 0.1], [0, 0.29, 0.42], '#22201f', null, head);
-  k.box([0.26, 0.05, 0.02], [0, 0.12, 0.415], '#5b2430', null, head);
-  // The ice bag.
-  k.cyl(0.22, 0.12, [0.03, 0.62, 0], '#4f9df0', [0, 0, -0.1], head);
-  k.cyl(0.15, 0.09, [0.04, 0.71, 0], '#7cbcff', [0, 0, -0.1], head);
-  k.cyl(0.08, 0.07, [0.05, 0.78, 0], '#ffffff', [0, 0, -0.1], head);
+  k.box([0.76, 0.27, 0.14], [0, 0.155, 0.325], MUZZLE, null, head);
+  k.box([0.58, 0.055, 0.02], [0, 0.125, 0.4], '#6b1f2a', null, head);
+  k.box([0.22, 0.12, 0.12], [0, 0.29, 0.38], '#22201f', null, head);
+  // The ice bag, far back on his head.
+  k.cyl(0.25, 0.11, [0.05, 0.72, -0.08], '#4f9df0', [0, 0, -0.1], head);
+  k.cyl(0.16, 0.08, [0.06, 0.8, -0.08], '#9fd2ff', [0, 0, -0.1], head);
+  k.cyl(0.08, 0.06, [0.07, 0.86, -0.08], '#ffffff', [0, 0, -0.1], head);
 
-  const tongue = d.sub([0, 0.13, 0.44], head);
+  const tongue = d.sub([0.12, 0.12, 0.41], head);
   d.box([0.17, 0.2, 0.05], [0, -0.1, 0], '#ff5f86', null, tongue);
   d.box([0.03, 0.18, 0.02], [0, -0.09, 0.03], '#d93f68', null, tongue);
 
   // The right arm of the picture holds the coconut.
-  const arm = k.sub([px + 0.3, 0.62, pz + 0.04]);
-  k.box([0.16, 0.16, 0.38], [0.02, -0.04, 0.18], FUR, null, arm);
+  const arm = k.sub([px + 0.46, 0.42, pz + 0.04]);
+  k.box([0.16, 0.16, 0.5], [0.02, -0.04, 0.12], FUR, null, arm);
   k.cyl(0.15, 0.22, [0, 0.03, 0.42], '#7a4a2a', null, arm);
   k.cyl(0.13, 0.03, [0, 0.145, 0.42], '#ffffff', null, arm);
   k.beam([0, 0.1, 0.42], [-0.05, 0.36, 0.38], 0.035, '#ff4d4d', arm);
   k.box([0.16, 0.02, 0.16], [0.09, 0.25, 0.42], '#ffd23f', [0, 0, -0.35], arm);
 
   // The dials on their broken stand.
-  const stand = k.sub([-0.92, 0, 0.35]);
+  const stand = k.sub([-0.86, 0, 0.42]);
   k.beam([0.1, 0, -0.1], [0, 0.5, -0.04], 0.07, '#8b8f98', stand);
   k.beam([-0.28, 0, -0.2], [0, 0.42, -0.06], 0.05, '#6f737c', stand);
   k.box([0.34, 0.05, 0.26], [0.1, 0.025, -0.08], '#6f737c', [0, 0.3, 0], stand);
@@ -242,9 +243,10 @@ export function buildDog(): Dog {
     const drink = smooth((sip - 8) / 0.9) * (1 - smooth((sip - 11) / 0.9));
     head.rotation.x = 0.02 * pant + drink * 0.1;
     head.rotation.z = Math.sin(t * 0.5) * 0.04;
-    tongue.scale.y = (0.7 + heat * 1.9 + pant * 0.05) * (1 - drink * 0.75);
-    arm.rotation.set(-0.55 * drink, -0.62 * drink, 0);
-    arm.position.y = 0.62 + drink * 0.1;
+    tongue.scale.y = (0.7 + heat * 1.3 + pant * 0.05) * (1 - drink * 0.75);
+    // The coconut goes around the head, to the front of the mouth.
+    arm.rotation.set(-0.1 * drink, -0.6 * drink, 0);
+    arm.position.z = POOL[2] + 0.04 + drink * 0.34;
 
     const sweat = clamp01((heat - 0.35) / 0.5);
     drops.visible = sweat > 0;
@@ -254,9 +256,9 @@ export function buildDog(): Dog {
         const side = i % 2 ? 1 : -1;
         const size = sweat * Math.sin(Math.PI * f) ** 0.5;
         place.position.set(
-          side * (0.29 + (i % 3) * 0.07),
-          0.56 - f * f * 0.62,
-          0.33 - (i % 3) * 0.05,
+          side * (0.44 + (i % 3) * 0.08),
+          0.66 - f * f * 0.62,
+          0.34 - (i % 3) * 0.04,
         );
         place.scale.set(0.05 * size + 1e-4, 0.12 * size + 1e-4, 0.05 * size + 1e-4);
         place.updateMatrix();
