@@ -1,9 +1,8 @@
 // The upload check of the public store. The Worker (feed/) and the dev route in vite.config.ts
 // run it on every file. A file that breaks a rule does not go public.
 
+import { findKey, isPlainObject, type CheckResult } from '../../lib/upload-check';
 import { FEED_PATH } from './feed-paths';
-
-export type CheckResult = { ok: true } | { ok: false; rule: string };
 
 /** Keys of Kalshi market data. No public file may hold them. */
 export const KALSHI_KEYS = [
@@ -39,33 +38,6 @@ export const SEALED_KEYS = [
 
 const KALSHI = new Set<string>(KALSHI_KEYS);
 const SEALED = new Set<string>(SEALED_KEYS);
-
-/** True for an object from a JSON object literal (not an array, not a class instance). */
-export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
-
-/** Visits every object key at any depth. The visitor returns a rule to stop the walk. */
-export function findKey(
-  v: unknown,
-  visit: (key: string, value: unknown) => string | null,
-): string | null {
-  if (Array.isArray(v)) {
-    for (const item of v) {
-      const found = findKey(item, visit);
-      if (found) return found;
-    }
-    return null;
-  }
-  if (typeof v !== 'object' || v === null) return null;
-  for (const [key, value] of Object.entries(v)) {
-    const rule = visit(key, value) ?? findKey(value, visit);
-    if (rule) return rule;
-  }
-  return null;
-}
 
 const fail = (rule: string): CheckResult => ({ ok: false, rule });
 

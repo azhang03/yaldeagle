@@ -2,7 +2,8 @@
 // times, upload token, and stale rule. The store's Worker (feed/) uses this one copy. No DOM, no
 // Three.js, and no Cloudflare types, so Vitest can test it.
 
-import { checkUpload, type CheckResult } from './yaldaq/data/check';
+import type { CheckResult } from './lib/upload-check';
+import { checkUpload } from './yaldaq/data/check';
 import { FEED_PATH, cacheSeconds } from './yaldaq/data/feed-paths';
 import { checkYaldawnUpload } from './yaldawn/data/check';
 import { YALDAWN_PATH, yaldawnCacheSeconds } from './yaldawn/data/feed-paths';

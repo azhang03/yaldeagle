@@ -23,8 +23,8 @@ import {
 } from 'three';
 import { mergeParts, type Part } from '../../lib/fuse';
 import type { Actor } from '../data/contract';
-import { AZ, type Kit, type Paint, type Vec3, kit, painter, texture } from './kit';
-import type { Rect } from './stage';
+import { AZ, type Kit, type Paint, type Vec3, kit, painter, texture } from '../../lib/box-kit';
+import type { Rect } from '../../lib/box-stage';
 
 /** The glide height of an envelope on the tracks. */
 export const GLIDE = 0.34;

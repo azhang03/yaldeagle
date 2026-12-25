@@ -2,7 +2,7 @@
 // and the store's Worker (feed/) use this one copy. YALDAWN shares the store with YALDAQ and
 // keeps all its files under one prefix.
 
-import { DEV_FEED_URL, FEED_URL } from '../../yaldaq/data/feed-paths';
+import { DEV_FEED_URL, FEED_URL } from '../../lib/store-url';
 
 /** The folder of the YALDAWN files in the store. */
 export const YALDAWN_PREFIX = 'yaldawn/';

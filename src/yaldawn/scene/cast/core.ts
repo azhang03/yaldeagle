@@ -18,7 +18,7 @@ import {
 } from 'three';
 import { bump, easeOutBack, easeOutCubic, ramp, smoothstep } from '../../../lib/ease';
 import { fuseSiblings } from '../../../lib/fuse';
-import { kit, painter, unitBox, type Kit } from '../../../yaldaq/scene/kit';
+import { kit, painter, unitBox, type Kit } from '../../../lib/box-kit';
 import { CREAM, ROOT, type ModelSpec } from './spec';
 import type { Figure, FigureId } from './index';
 

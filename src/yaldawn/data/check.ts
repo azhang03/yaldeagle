@@ -2,7 +2,7 @@
 // route in vite.config.ts run it on every file under yaldawn/. A file that breaks a rule does
 // not go public. The YALDAWN host can read the lists below to check a file before it uploads.
 
-import { findKey, isPlainObject, type CheckResult } from '../../yaldaq/data/check';
+import { findKey, isPlainObject, type CheckResult } from '../../lib/upload-check';
 import { YALDAWN_PATH, YALDAWN_PREFIX } from './feed-paths';
 import { YALDAWN_REFUSED_TEXT, builtAtMs } from './text-rules';
 

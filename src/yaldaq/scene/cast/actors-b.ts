@@ -11,7 +11,7 @@ import {
 } from 'three';
 import type { Group } from 'three';
 import type { Actor } from '../../data/contract';
-import { clamp01, smooth, texture } from '../kit';
+import { clamp01, smooth, texture } from '../../../lib/box-kit';
 import {
   ORIGIN,
   S,

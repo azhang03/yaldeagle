@@ -19,8 +19,8 @@ import {
 } from 'three';
 import type { Material, Object3D } from 'three';
 import type { Actor } from '../../data/contract';
-import { clamp, clamp01, ease, kit, lerpAngle, painter, rand, texture } from '../kit';
-import type { Kit, Vec3 } from '../kit';
+import { clamp, clamp01, ease, kit, lerpAngle, painter, rand, texture } from '../../../lib/box-kit';
+import type { Kit, Vec3 } from '../../../lib/box-kit';
 import { bump, env, ramp } from '../../../lib/ease';
 
 export interface CastInfo {

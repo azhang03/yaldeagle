@@ -9,7 +9,7 @@ import { Color, Vector3, type Object3D } from 'three';
 import { createClock, type Clock } from './data/clock';
 import type { Actor } from './data/contract';
 import { createFeed } from './data/feed';
-import { DEV_FEED_URL, FEED_URL } from './data/feed-paths';
+import { DEV_FEED_URL, FEED_URL } from '../lib/store-url';
 import { eventsBetween, stateAt, type Model, type State, type TimedEvent } from './data/model';
 import { boardAt } from './data/scores';
 import { esc, eventText, jobStatus, mergeRuns } from './data/text';
@@ -18,7 +18,7 @@ import { createHud } from './hud/hud';
 import { createTags } from './hud/tags';
 import { CAST, buildCharacter, playEvent, type Character } from './scene/cast';
 import { createEnvelopes, type CastActor } from './scene/envelopes';
-import { FACE_VIEWER, at, ease, smooth } from './scene/kit';
+import { FACE_VIEWER, at, ease, smooth } from '../lib/box-kit';
 import {
   buildBlastDoor,
   buildBoard,
@@ -28,7 +28,7 @@ import {
   type BoardValues,
 } from './scene/props';
 import { LAYOUTS, PAL, buildSet, type FirmSet, type Spot } from './scene/set';
-import { createFirmStage } from './scene/stage';
+import { createBoxStage } from '../lib/box-stage';
 import { createUnseal } from './scene/unseal';
 import { createVisit } from './visit';
 
@@ -121,7 +121,7 @@ export function mountFirm(
   // tall one.
   const layoutFor = (): 'wide' | 'tall' => (innerWidth >= innerHeight ? 'wide' : 'tall');
   let layoutName = layoutFor();
-  const stage = createFirmStage(el.stage, { rect: LAYOUTS[layoutName].rect, panZoom: true });
+  const stage = createBoxStage(el.stage, { rect: LAYOUTS[layoutName].rect, panZoom: true });
   stage.setRunning(false);
   const { scene } = stage;
   // The night: a navy backdrop, warm lamp light, and the floors take the shadows.

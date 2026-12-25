@@ -16,7 +16,7 @@ import {
 import { easeInOutCubic } from '../../lib/ease';
 import { createPacer } from '../../lib/pace';
 import { renderProfile } from '../../lib/profile';
-import { clamp, clamp01, lerpAngle } from '../../yaldaq/scene/kit';
+import { clamp, clamp01, lerpAngle } from '../../lib/box-kit';
 import { type Area, type Room, type Shot, placeShot, shotBox, smallestFit } from './fit';
 
 /** A camera view: it looks at `target` from the turn `az`, the pitch `el`, and the distance `dist`. */

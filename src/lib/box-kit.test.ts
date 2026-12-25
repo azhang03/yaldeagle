@@ -1,7 +1,7 @@
 import { Mesh, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import { sameSoup, soup } from '../../lib/test-soup';
-import { kit, painter } from './kit';
+import { sameSoup, soup } from './test-soup';
+import { kit, painter } from './box-kit';
 
 function meshCount(root: Object3D): number {
   let n = 0;

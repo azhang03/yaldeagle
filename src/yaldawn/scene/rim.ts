@@ -10,7 +10,7 @@ import {
   Vector3,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import type { Paint } from '../../yaldaq/scene/kit';
+import type { Paint } from '../../lib/box-kit';
 import type { Look } from './light';
 
 const uniforms = {

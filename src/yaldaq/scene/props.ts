@@ -14,7 +14,7 @@ import {
 } from 'three';
 import { fmtWhen } from '../data/format';
 import { skillPct, skillScore } from '../data/scores';
-import { type Vec3, kit, texture } from './kit';
+import { type Vec3, kit, texture } from '../../lib/box-kit';
 import { PAL, ctx2d, desk, monitor, paint, poolMesh } from './set';
 
 export type CubbyLight = 'off' | 'sealed' | 'open';

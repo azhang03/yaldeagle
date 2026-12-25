@@ -9,7 +9,7 @@ import type { Feed, FeedStatus } from '../data/feed';
 import { dayOf, fmtClock, fmtCountdown, fmtDay } from '../data/format';
 import { LIVE_DELAY_MS, STALE_FEED_MS, recent, type Model, type State } from '../data/model';
 import { esc } from '../data/text';
-import type { FirmStage } from '../scene/stage';
+import type { BoxStage } from '../../lib/box-stage';
 import { setHTML } from './dom';
 import { recentHTML } from './html';
 import { createReplayBar, type ReplayBar } from './replay';
@@ -45,7 +45,7 @@ const short = (series: string): string => series.split(',')[0] ?? '';
 const QUIET_TAG =
   '<span class="yq-tag yq-quiet" title="No work in the last 20 minutes. The cast reads or naps until the next event.">Quiet</span>';
 
-export function createHud(host: HTMLElement, opts: { stage: FirmStage; feed: Feed }): Hud {
+export function createHud(host: HTMLElement, opts: { stage: BoxStage; feed: Feed }): Hud {
   const $ = (id: string): HTMLElement => {
     const el = host.querySelector<HTMLElement>(`#${id}`);
     if (!el) throw new Error(`The firm has no #${id}.`);
