@@ -1,11 +1,15 @@
-// The room after the malediction: flat rubble with a garden on it.
+// The room after the malediction: flat rubble with a garden on it. One black stroke goes across the
+// view, a white flash follows, and the room is down at once. The world is now a page of ink: pale
+// paper, pen strokes, and a long black mark of the blade through the plane and the floor. The
+// flowers bring the color.
 //
 // The build reads the room as it stands: the height, the floor color, and the colors of the things
-// over each cell of the floor. The rubble takes its colors and its places from that, so it still
-// says what stood where. The hull, the engine, the slide, and the walls come from the floor plan.
+// over each cell of the floor. The rubble takes its places, its shapes, and its tones from that, so
+// it still says what stood where. The hull, the engine, the slide, and the walls come from the
+// floor plan.
 //
-// All rubble is one mesh, and its motion is in morph targets. So one number for each ring around
-// him moves hundreds of pieces, and a frame allocates nothing.
+// The rubble is one mesh and its outlines are a second one. Their motion is in morph targets. So
+// one number for each ring around him moves hundreds of pieces, and a frame allocates nothing.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -32,13 +36,16 @@ import type { FloorPoint, Layout } from '../scene/layout';
 import { sheet } from '../scene/wreck-kit';
 import { engineSpot } from '../scene/wreck-room';
 import { buildGarden } from './peerless-garden';
-import { INK, type Bed, type Ruin, type RuinContext, type Versions } from './peerless-kit';
+import { INK, type Bed, type Ruin, type RuinContext } from './peerless-kit';
 
 /** The circle around him that stays free, and the height that no piece passes. */
 const CLEAR = 1.08;
 const TOP = 0.5;
 /** The seconds that the director gives to the whole of k. */
 const SECONDS = 8;
+/** The second when the room is gone and the rubble shows, and when all of the rubble lies still. */
+const GONE = 0.26;
+const STILL = 0.96;
 
 // Small helpers.
 
@@ -47,7 +54,7 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const ramp = (x: number, a: number, b: number): number => smooth((x - a) / (b - a));
 
 /** Soft noise over the floor, from 0 to 1, in patches of about one unit. */
-function noise(u: number, v: number, seed = 0): number {
+function noise(u: number, v: number, seed: number): number {
   const iu = Math.floor(u);
   const iv = Math.floor(v);
   const fu = smooth(u - iu);
@@ -58,6 +65,30 @@ function noise(u: number, v: number, seed = 0): number {
     return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
   };
   return mix(mix(h(iu, iv), h(iu + 1, iv), fu), mix(h(iu, iv + 1), h(iu + 1, iv + 1), fu), fv);
+}
+
+// The cut. The stroke on the screen and the mark on the floor are the same line through him.
+
+/** The angle of the stroke on the screen. */
+const STROKE = deg(-17);
+/** The direction of the mark on the floor. */
+const CUT = ((): FloorPoint => {
+  const dv = -Math.sin(STROKE) / Math.sin(EL);
+  const long = Math.hypot(Math.cos(STROKE), dv);
+  return [Math.cos(STROKE) / long, dv / long];
+})();
+/** Half the width of the mark near him, and how far the two sides slide apart. */
+const GAP = 0.2;
+const SLIDE = 0.16;
+/** The place of a floor point across the cut: 0 on the line, and below 0 on the far side. */
+const across = (origin: FloorPoint, u: number, v: number): number =>
+  (v - origin[1]) * CUT[0] - (u - origin[0]) * CUT[1];
+
+/** A floor point in the space of the plane: from the nose to the tail, and toward the viewer. */
+function onPlane({ plane: { nose, yaw } }: Layout, u: number, v: number): FloorPoint {
+  const du = u - nose[0];
+  const dv = v - nose[1];
+  return [du * Math.cos(yaw) - dv * Math.sin(yaw), du * Math.sin(yaw) + dv * Math.cos(yaw)];
 }
 
 // A grid over the floor.
@@ -137,8 +168,8 @@ interface Survey {
 }
 
 /** Reads the room from the meshes that stand in it. The names of the things do not matter. */
-function surveyOf(c: RuinContext, random: Random): Survey {
-  const g = gridOf(c.layout, 0.25, 1);
+function surveyOf(L: Layout, live: RuinContext['live'], random: Random): Survey {
+  const g = gridOf(L, 0.25, 1);
   const n = g.nu * g.nv;
   const high = new Float32Array(n);
   const weight = new Float32Array(n);
@@ -154,7 +185,7 @@ function surveyOf(c: RuinContext, random: Random): Survey {
     Vector3,
     Vector3,
   ];
-  for (const part of c.live) {
+  for (const part of live) {
     if (!part.visible) continue;
     part.updateWorldMatrix(true, true);
     toRoom.identity();
@@ -176,8 +207,9 @@ function surveyOf(c: RuinContext, random: Random): Survey {
         a.fromBufferAttribute(P, i0).applyMatrix4(world);
         b.fromBufferAttribute(P, index ? index.getX(i + 1) : i + 1).applyMatrix4(world);
         d.fromBufferAttribute(P, index ? index.getX(i + 2) : i + 2).applyMatrix4(world);
-        if (!last || (C && (last.r !== C.getX(i0) || last.g !== C.getY(i0))))
-          last = C ? new Color(C.getX(i0), C.getY(i0), C.getZ(i0)) : material.color;
+        if (!C) last = material.color;
+        else if (last?.r !== C.getX(i0) || last.g !== C.getY(i0) || last.b !== C.getZ(i0))
+          last = new Color(C.getX(i0), C.getY(i0), C.getZ(i0));
         const color = last;
         const top = Math.max(a.y, b.y, d.y);
         if (top < 0.06) {
@@ -247,17 +279,15 @@ const CELL = {
   vault: [1400, 496, 400, 60],
 } as const satisfies Record<string, Cell>;
 
-interface Inks {
-  white: string;
-  navy: string;
-  coral: string;
-  belly: string;
-  glass: string;
-  /** Pen strokes: across the hull and on the sides of the pieces. */
-  pen: boolean;
-}
+// The colors of the page. The rubble itself takes its tones from `toPage`.
+const PAGE = '#fffdf6';
+const DARK = '#17151d';
+const LIGHT = '#f4f0e4';
+const NIGHT = '#1b1a26';
+const RED = '#c9553f';
 
-function prints(inks: Inks, tail: number): Texture {
+/** Draws that picture. `tail` is the length of the plane. */
+function prints(tail: number): Texture {
   const [cv, x] = sheet(PRINT.w, PRINT.h);
   const r = createRandom(77);
   x.fillStyle = '#ffffff';
@@ -266,13 +296,13 @@ function prints(inks: Inks, tail: number): Texture {
   // The side of the body. The top edge is the crown, and the bottom edge is the belly.
   const s = PRINT.w / tail;
   const H = CELL.hull[3];
-  x.fillStyle = inks.white;
+  x.fillStyle = PAGE;
   x.fillRect(0, 0, PRINT.w, H);
-  x.fillStyle = inks.belly;
+  x.fillStyle = '#b9b4a8';
   x.fillRect(0, H * 0.93, PRINT.w, H * 0.07);
-  x.fillStyle = inks.navy;
+  x.fillStyle = NIGHT;
   x.fillRect(0, H * 0.79, PRINT.w, H * 0.1);
-  x.fillStyle = inks.coral;
+  x.fillStyle = RED;
   x.fillRect(0, H * 0.89, PRINT.w, H * 0.04);
   x.fillStyle = 'rgba(40,45,60,0.22)';
   for (let px = 0.4; px < tail; px += 0.72) x.fillRect(px * s, 0, 3, H);
@@ -281,14 +311,14 @@ function prints(inks: Inks, tail: number): Texture {
     x.beginPath();
     x.arc(px * s, H * 0.695, 0.125 * s, 0, 7);
     x.fill();
-    x.fillStyle = r() < 0.35 && !inks.pen ? '#ffdf94' : inks.glass;
+    x.fillStyle = '#14131c';
     x.beginPath();
     x.arc(px * s, H * 0.695, 0.09 * s, 0, 7);
     x.fill();
   }
   x.fillStyle = '#8d93a3';
   x.fillRect(2.16 * s, H * 0.12, 0.94 * s, H * 0.74);
-  x.fillStyle = inks.pen ? '#14131c' : '#4a3526';
+  x.fillStyle = '#14131c';
   x.fillRect(2.22 * s, H * 0.16, 0.82 * s, H * 0.7);
   x.textBaseline = 'alphabetic';
   let px = H * 0.5;
@@ -298,60 +328,57 @@ function prints(inks: Inks, tail: number): Texture {
   const full = x.measureText('YaldAir').width;
   px *= Math.min(1.2, room / full);
   x.font = font();
-  x.fillStyle = inks.navy;
+  x.fillStyle = NIGHT;
   x.fillText('Yald', 3.4 * s, H * 0.575);
   const half = x.measureText('Yald').width;
-  x.fillStyle = inks.coral;
+  x.fillStyle = RED;
   x.fillText('Air', 3.4 * s + half, H * 0.575);
-  if (inks.pen) {
-    x.strokeStyle = 'rgba(16,14,22,0.75)';
-    x.lineWidth = 2;
-    for (let i = 0; i < 46; i++) {
-      const u = r() * PRINT.w;
-      const v = r() < 0.6 ? H * (0.86 - r() * 0.1) : r() * 40;
-      for (let j = 0; j < 9; j++) {
-        x.beginPath();
-        x.moveTo(u + j * 8, v);
-        x.lineTo(u + j * 8 - 22, v + 26 + r() * 20);
-        x.stroke();
-      }
-    }
-  }
-
-  const [, hy, , hh] = CELL.hatch;
-  if (inks.pen) {
-    x.save();
-    x.beginPath();
-    x.rect(0, hy, PRINT.w, hh);
-    x.clip();
-    x.strokeStyle = '#14121a';
-    for (let u = -hh; u < PRINT.w + hh; u += 11) {
-      x.lineWidth = 3 + r() * 3.4;
+  // Pen strokes on the belly and on the crown.
+  x.strokeStyle = 'rgba(16,14,22,0.75)';
+  x.lineWidth = 2;
+  for (let i = 0; i < 46; i++) {
+    const u = r() * PRINT.w;
+    const v = r() < 0.6 ? H * (0.86 - r() * 0.1) : r() * 40;
+    for (let j = 0; j < 9; j++) {
       x.beginPath();
-      x.moveTo(u + r() * 4, hy + hh);
-      x.lineTo(u + hh * 0.5 + r() * 4, hy);
+      x.moveTo(u + j * 8, v);
+      x.lineTo(u + j * 8 - 22, v + 26 + r() * 20);
       x.stroke();
     }
-    x.restore();
   }
 
-  const ink = inks.pen ? '#17151d' : null;
+  // The strokes for the sides of the pieces.
+  const [, hy, , hh] = CELL.hatch;
+  x.save();
+  x.beginPath();
+  x.rect(0, hy, PRINT.w, hh);
+  x.clip();
+  x.strokeStyle = '#14121a';
+  for (let u = -hh; u < PRINT.w + hh; u += 11) {
+    x.lineWidth = 3 + r() * 3.4;
+    x.beginPath();
+    x.moveTo(u + r() * 4, hy + hh);
+    x.lineTo(u + hh * 0.5 + r() * 4, hy);
+    x.stroke();
+  }
+  x.restore();
+
   const fill = (c: Cell, color: string): void => {
     x.fillStyle = color;
     x.fillRect(...c);
   };
   const [bx, by] = CELL.board;
-  fill(CELL.board, ink ?? '#141a26');
+  fill(CELL.board, DARK);
   for (let row = 0; row < 6; row++)
     for (let i = 0; i < 20; i++) {
       if (r() < 0.24 || i === 6 || i === 14) continue;
-      x.fillStyle = i > 14 ? inks.coral : ink ? '#f4f0e4' : '#ffc861';
+      x.fillStyle = i > 14 ? RED : LIGHT;
       x.fillRect(bx + 14 + i * 15, by + 12 + row * 20, 11, 12);
     }
   const [cx, cy] = CELL.chart;
-  fill(CELL.chart, ink ?? '#0f1830');
+  fill(CELL.chart, DARK);
   x.lineWidth = 7;
-  x.strokeStyle = ink ? inks.coral : '#ff5a4d';
+  x.strokeStyle = RED;
   x.beginPath();
   x.moveTo(cx + 8, cy + 58);
   for (const [u, v] of [
@@ -364,7 +391,7 @@ function prints(inks: Inks, tail: number): Texture {
   ] as const)
     x.lineTo(cx + u, cy + v);
   x.stroke();
-  fill(CELL.oops, ink ?? '#1d6f74');
+  fill(CELL.oops, DARK);
   x.fillStyle = '#ffffff';
   x.font = '800 62px system-ui, sans-serif';
   x.fillText('OOPS', CELL.oops[0] + 14, CELL.oops[1] + 92);
@@ -377,8 +404,8 @@ function prints(inks: Inks, tail: number): Texture {
     [CELL.fill, 'FILL DESK'],
     [CELL.vault, 'DATA VAULT'],
   ] as const) {
-    fill(cell, ink ?? '#2a2f3a');
-    x.fillStyle = ink ? '#f4f0e4' : '#f2d7a6';
+    fill(cell, DARK);
+    x.fillStyle = LIGHT;
     x.font = '800 44px system-ui, sans-serif';
     x.fillText(text, cell[0] + 20, cell[1] + 46);
   }
@@ -387,30 +414,16 @@ function prints(inks: Inks, tail: number): Texture {
 
 // The heap: all pieces of the rubble in one shape.
 
-/** The stroke of the blade over the floor: it goes through a point along [du, dv]. */
-interface Cut {
-  at: FloorPoint;
-  dir: FloorPoint;
-  /** Half the width of the gap near him, and how far the two sides slide apart. */
-  gap: number;
-  slide: number;
-}
-
-/** Where a piece is before it comes to rest, from its place at rest. */
-interface Air {
-  move: Vector3;
-  turn: number;
-}
-
-interface HeapOptions {
-  origin: FloorPoint;
-  random: Random;
-  /** Changes the color of a thing to the colors of this version. */
-  look(c: Color): void;
-  pen: boolean;
-  cut: Cut | null;
-  /** Sets `out` for a piece at (u, v). `side`: the side of the cut. */
-  air(out: Air, u: number, v: number, paper: boolean, side: number): void;
+/**
+ * Changes the color of a thing to its tone on the page: dark things are black, and all others are
+ * nearly white. Only a strong color leaves a trace.
+ */
+function toPage(color: Color): void {
+  color.getHSL(hsl, SRGBColorSpace);
+  if (hsl.l < 0.17) color.setHSL(0.7, 0.14, 0.09, SRGBColorSpace);
+  else if (hsl.s > 0.45 && hsl.l > 0.3)
+    color.setHSL(hsl.h, 0.3, 0.76 + hsl.l * 0.24, SRGBColorSpace);
+  else color.setHSL(0.11, 0.1, 0.76 + hsl.l * 0.24, SRGBColorSpace);
 }
 
 /** The rings around him that move one after the other, and a last one for the paper. */
@@ -439,9 +452,10 @@ interface Heap {
   tri(a: Vec3, b: Vec3, c: Vec3, color: string | Color): void;
   box(size: Vec3, at: Vec3, color: string | Color, o?: BoxOptions): void;
   beam(a: Vec3, b: Vec3, t: number, color: string | Color): void;
-  /** Calls `each` with the triangles that came since the last call. */
-  fresh(each: (a: Vector3, b: Vector3, c: Vector3) => void): void;
-  build(): { solid: BufferGeometry; pen: BufferGeometry | null };
+  /** Calls `visit` with each triangle of the pieces so far. */
+  each(visit: (a: Vector3, b: Vector3, c: Vector3) => void): void;
+  /** The faces of all pieces, and their outlines. */
+  build(): { solid: BufferGeometry; outlines: BufferGeometry };
 }
 
 const euler = new Quaternion();
@@ -455,11 +469,14 @@ function frameAt(u: number, y: number, v: number, turn = 0, rx = 0, rz = 0): Mat
   return new Matrix4().compose(new Vector3(u, y, v), q, new Vector3(1, 1, 1));
 }
 
+/** The direction to the camera of the room, in room space. That camera never turns. */
+const TO_CAMERA = new Vector3(0, Math.sin(EL), Math.cos(EL));
+
 /** The numbers of one corner: x, y, z, r, g, b, and its place in the picture. */
 const STRIDE = 8;
 
-function heapOf(o: HeapOptions): Heap {
-  const { origin, random, cut, pen } = o;
+/** Makes an empty heap. It cuts each piece at the stroke, and it keeps his circle free. */
+function heapOf(origin: FloorPoint, random: Random): Heap {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
@@ -470,13 +487,13 @@ function heapOf(o: HeapOptions): Heap {
   const linePos: number[] = [];
   const lineOff: number[] = [];
   const lineRing: number[] = [];
-  let read = 0;
 
   let frame = new Matrix4();
   let faces: number[] = [];
   let edges: number[] = [];
   const v = new Vector3();
   const w = new Vector3();
+  const [A, B, C] = [new Vector3(), new Vector3(), new Vector3()];
   const tone = new Color();
   const colors = new Map<string, Color>();
   const white = new Color('#ffffff');
@@ -486,13 +503,13 @@ function heapOf(o: HeapOptions): Heap {
       let known = colors.get(c);
       if (!known) {
         known = new Color(c);
-        o.look(known);
+        toPage(known);
         colors.set(c, known);
       }
       return known;
     }
     tone.copy(c);
-    o.look(tone);
+    toPage(tone);
     return tone;
   }
   function corner(p: Vec3, c: Color, s: number, t: number): void {
@@ -500,13 +517,21 @@ function heapOf(o: HeapOptions): Heap {
     faces.push(v.x, v.y, v.z, c.r, c.g, c.b, s / PRINT.w, 1 - t / PRINT.h);
   }
   function edge(a: Vec3, b: Vec3): void {
-    if (!pen) return;
     for (const p of [a, b]) {
       v.set(...p).applyMatrix4(frame);
       edges.push(v.x, v.y, v.z);
     }
   }
-  function quad([a, b, c, d]: Points, color: string | Color, cell: Cell = CELL.plain): void {
+  /** The camera never sees a face that looks away from it, so the heap leaves it out. */
+  function hidden([a, b, c]: Points): boolean {
+    A.set(...a);
+    B.set(...b);
+    C.set(...c).sub(B);
+    return B.sub(A).cross(C).transformDirection(frame).dot(TO_CAMERA) < -0.1;
+  }
+  function quad(p: Points, color: string | Color, cell: Cell = CELL.plain): void {
+    if (hidden(p)) return;
+    const [a, b, c, d] = p;
     const k = colorOf(color, cell);
     const [x, y, wide, high] = cell;
     corner(a, k, x, y + high);
@@ -516,15 +541,15 @@ function heapOf(o: HeapOptions): Heap {
     corner(c, k, x + wide, y);
     corner(d, k, x, y);
   }
-  /** A side face. With the pen it has strokes that keep their size on each piece. */
+  /** A side face of a box. Its pen strokes have the same size on each piece. */
   function side(p: Points, color: string | Color): void {
-    if (!pen) return quad(p, color);
     const wide = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]) * 150;
     const high = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1], p[2][2] - p[1][2]) * 150;
     const w1 = Math.min(wide, 1200);
     const [x, y, all, hh] = CELL.hatch;
     const k = colorOf(color);
     const s = x + random() * (all - w1);
+    if (hidden(p)) return;
     const t = y + 3;
     const h1 = clamp(high, 6, hh - 6);
     corner(p[0], k, s, t + h1);
@@ -552,33 +577,22 @@ function heapOf(o: HeapOptions): Heap {
     side([g, h, d, c], color);
     side([h, i, e, d], color);
     side([i, f, a, e], color);
-    if (pen) {
-      for (const [q, r] of [
-        [a, c],
-        [c, d],
-        [d, e],
-        [e, a],
-        [f, a],
-        [g, c],
-        [f, g],
-      ] as const)
-        edge(q, r);
-    }
+    for (const [q, r] of [
+      [a, c],
+      [c, d],
+      [d, e],
+      [e, a],
+      [f, a],
+      [g, c],
+      [f, g],
+    ] as const)
+      edge(q, r);
     frame = outer;
   }
 
-  /** The place of a point across the cut, and half the gap there. */
-  const across = (x: number, z: number): number =>
-    cut ? (z - cut.at[1]) * cut.dir[0] - (x - cut.at[0]) * cut.dir[1] : 0;
+  /** Half the width of the mark at a point: it gets thin far from him. */
   const gapAt = (x: number, z: number): number =>
-    cut
-      ? cut.gap *
-        clamp(
-          1.15 - Math.abs((x - cut.at[0]) * cut.dir[0] + (z - cut.at[1]) * cut.dir[1]) / 13,
-          0,
-          1,
-        )
-      : 0;
+    GAP * clamp(1.15 - Math.abs((x - origin[0]) * CUT[0] + (z - origin[1]) * CUT[1]) / 13, 0, 1);
 
   /** Keeps the part of the polygons of `per` corners on one side of the cut. */
   function clip(from: number[], stride: number, per: number, s: number): number[] {
@@ -589,8 +603,8 @@ function heapOf(o: HeapOptions): Heap {
       for (let j = 0; j < per; j++) {
         const p = from.slice(i + j * stride, i + (j + 1) * stride);
         const q = from.slice(i + ((j + 1) % per) * stride, i + (((j + 1) % per) + 1) * stride);
-        const fp = across(p[0] ?? 0, p[2] ?? 0) * s - gapAt(p[0] ?? 0, p[2] ?? 0);
-        const fq = across(q[0] ?? 0, q[2] ?? 0) * s - gapAt(q[0] ?? 0, q[2] ?? 0);
+        const fp = across(origin, p[0] ?? 0, p[2] ?? 0) * s - gapAt(p[0] ?? 0, p[2] ?? 0);
+        const fq = across(origin, q[0] ?? 0, q[2] ?? 0) * s - gapAt(q[0] ?? 0, q[2] ?? 0);
         if (fp >= 0) poly.push(p);
         if (fp >= 0 !== fq >= 0 && (per > 2 || j === 0)) {
           const t = fp / (fp - fq);
@@ -619,23 +633,23 @@ function heapOf(o: HeapOptions): Heap {
     }
     // At the cut the pieces are low, so they do not hide the mark behind them.
     const [x, z] = [from[i] ?? 0, from[i + 2] ?? 0];
-    const bank = cut ? 0.03 + Math.max(0, Math.abs(across(x, z)) - gapAt(x, z)) * 0.9 : TOP;
+    const bank = 0.03 + Math.max(0, Math.abs(across(origin, x, z)) - gapAt(x, z)) * 0.9;
     from[i + 1] = Math.min(TOP - 0.01, bank, from[i + 1] ?? 0);
   }
 
-  const air: Air = { move: new Vector3(), turn: 0 };
+  // The toss of the pieces has its own numbers, so it does not change where they lie.
+  const toss = createRandom(3);
+  const thrown = new Vector3();
   const axis = new Vector3();
   const spin = new Quaternion();
   const mid = new Vector3();
-  const [A, B, C] = [new Vector3(), new Vector3(), new Vector3()];
-  function add(f: number[], l: number[], paper: boolean, s: number, mark = false): void {
+  /** Adds the part of a piece on the side `s` of the cut. 0: a mark, which does not move. */
+  function add(f: number[], l: number[], paper: boolean, s: number): void {
     if (!f.length) return;
     mid.set(0, 0, 0);
     for (let i = 0; i < f.length; i += STRIDE) {
-      if (cut && s) {
-        f[i] = (f[i] ?? 0) + cut.dir[0] * cut.slide * s;
-        f[i + 2] = (f[i + 2] ?? 0) + cut.dir[1] * cut.slide * s;
-      }
+      f[i] = (f[i] ?? 0) + CUT[0] * SLIDE * s;
+      f[i + 2] = (f[i + 2] ?? 0) + CUT[1] * SLIDE * s;
       mid.x += f[i] ?? 0;
       mid.y += f[i + 1] ?? 0;
       mid.z += f[i + 2] ?? 0;
@@ -643,13 +657,19 @@ function heapOf(o: HeapOptions): Heap {
     mid.multiplyScalar(STRIDE / f.length);
     const d = Math.hypot(mid.x - origin[0], mid.z - origin[1]);
     if (d < CLEAR * 0.92) return;
-    o.air(air, mid.x, mid.z, paper, s);
+    // The piece starts in the air, away from the other side of the cut.
+    thrown.set(
+      CUT[0] * s * 1.1 + (toss() - 0.5) * 0.6,
+      (paper ? 1.6 : 0.7) + toss() * 1.9,
+      CUT[1] * s * 1.1 + (toss() - 0.5) * 0.6,
+    );
+    const turn = (toss() - 0.5) * (paper ? 5 : 2.2);
     axis.set(random() - 0.5, (random() - 0.5) * 0.8, random() - 0.5).normalize();
-    spin.setFromAxisAngle(axis, air.turn);
+    spin.setFromAxisAngle(axis, turn);
     const g = paper ? RINGS : ringOf(d);
     const away = (x: number, y: number, z: number, out: number[]): void => {
-      w.set(x, y, z).sub(mid).applyQuaternion(spin).add(mid).add(air.move);
-      if (mark) w.set(x, y, z);
+      w.set(x, y, z).sub(mid).applyQuaternion(spin).add(mid).add(thrown);
+      if (!s) w.set(x, y, z);
       out.push(w.x - x, w.y - y, w.z - z);
     };
     for (let i = 0; i < f.length; i += STRIDE) settle(f, i);
@@ -671,10 +691,8 @@ function heapOf(o: HeapOptions): Heap {
       }
     }
     for (let i = 0; i < l.length; i += 3) {
-      if (cut && s) {
-        l[i] = (l[i] ?? 0) + cut.dir[0] * cut.slide * s;
-        l[i + 2] = (l[i + 2] ?? 0) + cut.dir[1] * cut.slide * s;
-      }
+      l[i] = (l[i] ?? 0) + CUT[0] * SLIDE * s;
+      l[i + 2] = (l[i + 2] ?? 0) + CUT[1] * SLIDE * s;
       settle(l, i);
       const [x = 0, y = 0, z = 0] = l.slice(i, i + 3);
       linePos.push(x, y + 0.004, z);
@@ -702,7 +720,7 @@ function heapOf(o: HeapOptions): Heap {
       faces = [];
       edges = [];
       make();
-      if (!cut || mark) return add(faces, edges, paper, 0, mark);
+      if (mark) return add(faces, edges, paper, 0);
       for (const s of [-1, 1]) add(clip(faces, STRIDE, 3, s), clip(edges, 3, 2, s), paper, s);
     },
     quad(p, color, cell) {
@@ -732,12 +750,12 @@ function heapOf(o: HeapOptions): Heap {
       box([long, t, t], [0, 0, 0], color);
       frame = outer;
     },
-    fresh(each) {
-      for (; read < pos.length; read += 9) {
-        A.fromArray(pos, read);
-        B.fromArray(pos, read + 3);
-        C.fromArray(pos, read + 6);
-        each(A, B, C);
+    each(visit) {
+      for (let i = 0; i < pos.length; i += 9) {
+        A.fromArray(pos, i);
+        B.fromArray(pos, i + 3);
+        C.fromArray(pos, i + 6);
+        visit(A, B, C);
       }
     },
     build() {
@@ -747,29 +765,15 @@ function heapOf(o: HeapOptions): Heap {
       solid.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
       solid.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
       targets(solid, off, ring);
-      if (!pen) return { solid, pen: null };
-      const lines = new BufferGeometry();
-      lines.setAttribute('position', new BufferAttribute(new Float32Array(linePos), 3));
-      targets(lines, lineOff, lineRing);
-      return { solid, pen: lines };
+      const outlines = new BufferGeometry();
+      outlines.setAttribute('position', new BufferAttribute(new Float32Array(linePos), 3));
+      targets(outlines, lineOff, lineRing);
+      return { solid, outlines };
     },
   };
 }
 
 // The ground.
-
-interface Soil {
-  /** The colors of the open ground in flower, two that change in patches, and of the bare earth. */
-  green: readonly [string, string];
-  bare: readonly [string, string];
-  /** The color of the ground far out, and where it starts and ends, from the edge of the room. */
-  far: string;
-  fade: readonly [number, number];
-  /** How much of the ground under the piles stays bare. */
-  stony: number;
-  /** The height of the tide that swallows the room. 0: the tide makes the ground a flat plane. */
-  tide: number;
-}
 
 /** The share of a ring at the distance r from him. The three shares add up to 1. */
 function share(g: number, r: number): number {
@@ -779,23 +783,23 @@ function share(g: number, r: number): number {
 }
 
 /**
- * The ground to the end of the view: small facets in the room and large ones far out. Its targets
- * are the tide of each ring, and then the bare earth of each ring.
+ * The ground to the end of the view: small facets in the room and large ones far out. It has one
+ * target for each ring: the darker tone before the garden comes.
  */
 function groundMesh(
   L: Layout,
   origin: FloorPoint,
   height: (u: number, v: number) => number,
   mass: (u: number, v: number) => number,
-  soil: Soil,
   random: Random,
 ): BufferGeometry {
   const B = L.bounds;
   function lines(a: number, b: number): number[] {
-    const n = Math.round((b - a + 4) / 0.68);
+    const n = Math.round((b - a + 4) / 0.74);
     const mid = Array.from({ length: n + 1 }, (_, i) => a - 2 + ((b - a + 4) * i) / n);
+    // No view reaches more than 25 units past the room.
     const out: number[] = [];
-    for (let step = 1, x = 0; x < 46; step *= 1.42) out.push((x += step));
+    for (let step = 1, x = 0; x < 25; step *= 1.6) out.push((x += step));
     return [...out.map((x) => a - 2 - x).reverse(), ...mid, ...out.map((x) => b + 2 + x)];
   }
   const us = lines(B.u0, B.u1);
@@ -809,11 +813,11 @@ function groundMesh(
   );
   const pos: number[] = [];
   const col: number[] = [];
-  const tide = [[], [], []] as [number[], number[], number[]];
   const dry = [[], [], []] as [number[], number[], number[]];
-  const grown = soil.green.map((c) => new Color(c)) as [Color, Color];
-  const bare = soil.bare.map((c) => new Color(c)) as [Color, Color];
-  const far = new Color(soil.far);
+  // Two tones that change in patches: in flower, and bare. And one tone far out.
+  const grown = [new Color('#e9e7df'), new Color('#f6f4ec')] as const;
+  const bare = [new Color('#dedbd0'), new Color('#efece2')] as const;
+  const far = new Color('#ecebe4');
   const [full, start] = [new Color(), new Color()];
   function face(a: Vector3, b: Vector3, c: Vector3): void {
     const u = (a.x + b.x + c.x) / 3;
@@ -821,21 +825,18 @@ function groundMesh(
     const n = clamp01(noise(u * 0.7, v * 0.7, 3) * 0.75 + random() * 0.32);
     full.lerpColors(grown[0], grown[1], n);
     start.lerpColors(bare[0], bare[1], n);
-    const stony = clamp01(mass(u, v) * 1.7 * soil.stony + (n - 0.55) * 0.5 * soil.stony);
+    // The ground under the piles stays bare.
+    const stony = clamp01(mass(u, v) * 1.36 + (n - 0.55) * 0.4);
     full.lerp(start, stony);
     for (const p of [a, b, c]) {
-      // The fade goes by the corner, so the dark has a soft edge.
-      const away = ramp(Math.max(B.u0 - p.x, p.x - B.u1, B.v0 - p.z, p.z - B.v1, 0), ...soil.fade);
+      const away = ramp(Math.max(B.u0 - p.x, p.x - B.u1, B.v0 - p.z, p.z - B.v1, 0), 2, 9);
       const green = full.clone().lerp(far, away);
       const earth = start.clone().lerp(far, away);
       pos.push(p.x, p.y, p.z);
       col.push(green.r, green.g, green.b);
       const r = Math.hypot(p.x - origin[0], p.z - origin[1]);
-      const lift =
-        soil.tide * ramp(r, CLEAR + 0.05, 2.4) * (0.82 + 0.36 * noise(p.x * 0.8, p.z * 0.8, 9));
       for (let g = 0; g < RINGS; g++) {
         const s = share(g, r);
-        tide[g as 0].push(0, (soil.tide ? Math.max(0, lift - p.y) : -0.03 - p.y) * s, 0);
         dry[g as 0].push((earth.r - green.r) * s, (earth.g - green.g) * s, (earth.b - green.b) * s);
       }
     }
@@ -872,8 +873,9 @@ function groundMesh(
   g.computeVertexNormals();
   const none = attribute(new Array<number>(pos.length).fill(0));
   g.morphTargetsRelative = true;
-  g.morphAttributes.position = [...tide.map(attribute), none, none, none];
-  g.morphAttributes.color = [none, none, none, ...dry.map(attribute)];
+  // Three.js needs a target of the position for each target of the color.
+  g.morphAttributes.position = [none, none, none];
+  g.morphAttributes.color = dry.map(attribute);
   return g;
 }
 
@@ -919,7 +921,6 @@ interface Leaf {
 function grassMesh(
   tufts: readonly { p: Vec3; size: number }[],
   leaves: readonly Leaf[],
-  colors: readonly [string, string, string],
   origin: FloorPoint,
   random: Random,
 ): BufferGeometry {
@@ -927,7 +928,7 @@ function grassMesh(
   const col: number[] = [];
   const nor: number[] = [];
   const lay = [[], [], []] as [number[], number[], number[]];
-  const list = colors.map((c) => new Color(c));
+  const list = ['#1a1822', '#3c5a3a', '#6d8f52'].map((c) => new Color(c));
   /** One corner. It comes out of the soil at `from`. */
   function corner([x, y, z]: Vec3, from: Vec3, g: number, c: Color, light: number): void {
     pos.push(x, y, z);
@@ -982,43 +983,16 @@ function grassMesh(
 
 // The things of the room, broken.
 
-interface Style {
-  seed: number;
-  inks: Inks;
-  look(c: Color): void;
-  soil: Soil;
-  grass: {
-    colors: readonly [string, string, string];
-    count: number;
-    size: number;
-    /** The number of creepers that crawl over the rubble. */
-    vines: number;
-  };
-  light: readonly [sky: string, ground: string, strength: number];
-  /** The part of the floor tiles that stay. */
-  tiles: number;
-  /** The loose pieces, and the sheets of paper. */
-  chunks: number;
-  papers: number;
-  /** How far the large parts sink into the soil, and how much moss lies on them (0 to 1). */
-  sink: number;
-  moss: number;
-  /** How far the torn edges of the hull are out of line. */
-  torn: number;
-  air: HeapOptions['air'];
-}
-
 interface Yard {
   heap: Heap;
   L: Layout;
-  style: Style;
+  origin: FloorPoint;
   survey: Survey;
   random: Random;
-  /** The height of the ground, and of all that lies on it by now. */
+  between(a: number, b: number): number;
+  /** The height of the ground, and the height with the pieces on it. */
   ground(u: number, v: number): number;
   top(u: number, v: number): number;
-  /** Adds the pieces since the last call to `top`. */
-  stack(): void;
 }
 
 const WHITE = '#f1efe9';
@@ -1027,7 +1001,7 @@ const CORAL = '#ee5f3b';
 const METAL = '#a9adb5';
 
 /** The body of the plane: it lies open and flat, with its two sides next to each other. */
-function layHull({ heap, L, style, random, ground }: Yard): void {
+function layHull({ heap, L, between, ground }: Yard): void {
   const { nose, yaw, tail } = L.plane;
   const R = 1.25;
   const cos = Math.cos(yaw);
@@ -1037,14 +1011,16 @@ function layHull({ heap, L, style, random, ground }: Yard): void {
     nose[1] - x * sin + z * cos,
   ];
   const FACETS = 5;
-  const between = (a: number, b: number): number => mix(a, b, random());
 
-  /** One sheet of the skin from x0 to x1. It arches over its middle line at z. */
-  function skin(x0: number, x1: number, z: number, arc: number, print: boolean, up: number): void {
+  /**
+   * One sheet of the skin from x0 to x1. It arches over its middle line at z. `print`: it is a part
+   * of the side with the name.
+   */
+  function skin(x0: number, x1: number, z: number, arc: number, print: boolean): void {
     const xm = (x0 + x1) / 2;
     const [u, v] = on(xm, z);
     const long = (x1 - x0) / 2;
-    const y = Math.max(0, ground(u, v) - style.sink) + up;
+    const y = Math.max(0, ground(u, v)) + (print ? 0.08 : 0);
     const frame = frameAt(
       u,
       y,
@@ -1053,8 +1029,7 @@ function layHull({ heap, L, style, random, ground }: Yard): void {
       (print ? 0.12 : 0) + between(-0.04, 0.04),
       between(-0.05, 0.05),
     );
-    const edge = (): number[] =>
-      Array.from({ length: FACETS + 1 }, () => between(-1, 1) * style.torn);
+    const edge = (): number[] => Array.from({ length: FACETS + 1 }, () => between(-1, 1) * 0.03);
     const e0 = edge();
     const e1 = edge();
     const at = (j: number, end: 0 | 1, y1?: number): Vec3 => {
@@ -1116,14 +1091,7 @@ function layHull({ heap, L, style, random, ground }: Yard): void {
     while (x < tail - 0.5) {
       let next = x + between(1.35, 2.1);
       if (tail - next < 0.8) next = tail;
-      skin(
-        x + 0.07,
-        next - 0.07,
-        row.z + between(-0.1, 0.1),
-        row.arc,
-        row.print,
-        row.print ? 0.08 : 0,
-      );
+      skin(x + 0.07, next - 0.07, row.z + between(-0.1, 0.1), row.arc, row.print);
       x = next + between(0, 0.1);
     }
   }
@@ -1143,7 +1111,7 @@ function layHull({ heap, L, style, random, ground }: Yard): void {
       Array.from({ length: SIDES + 1 }, (_, k): Vec3 => {
         const a = mix(Math.PI, 0, k / SIDES);
         const dent = i > 0 ? between(0.92, 1.06) : 1;
-        return [x + between(-0.04, 0.04), r * Math.sin(a) * 0.33 * dent, -r * Math.cos(a) * -1];
+        return [x + between(-0.04, 0.04), r * Math.sin(a) * 0.33 * dent, r * Math.cos(a)];
       }),
     );
     for (let i = 0; i + 1 < rings.length; i++)
@@ -1218,46 +1186,41 @@ function layHull({ heap, L, style, random, ground }: Yard): void {
 
   // The engine on its back, with its fan.
   const [eu, , ev] = engineSpot(L);
-  heap.piece(
-    frameAt(eu, Math.max(0, ground(eu, ev) * 0.4 - style.sink), ev, 0.3, 0.1, -0.06),
-    () => {
-      const N = 12;
-      const p = (i: number, r: number, y: number): Vec3 => {
-        const a = (-i / N) * Math.PI * 2;
-        return [Math.cos(a) * r, y, Math.sin(a) * r];
-      };
-      for (let i = 0; i < N; i++) {
-        const [y, r0] = [i % 5 === 3 ? 0.24 : 0.34, 0.78];
+  heap.piece(frameAt(eu, Math.max(0, ground(eu, ev) * 0.4), ev, 0.3, 0.1, -0.06), () => {
+    const N = 12;
+    const p = (i: number, r: number, y: number): Vec3 => {
+      const a = (-i / N) * Math.PI * 2;
+      return [Math.cos(a) * r, y, Math.sin(a) * r];
+    };
+    for (let i = 0; i < N; i++) {
+      const [y, r0] = [i % 5 === 3 ? 0.24 : 0.34, 0.78];
+      heap.quad(
+        [p(i, 0.95, 0), p(i + 1, 0.95, 0), p(i + 1, 0.9, y - 0.13), p(i, 0.9, y - 0.13)],
+        WHITE,
+      );
+      heap.quad(
+        [p(i, 0.9, y - 0.13), p(i + 1, 0.9, y - 0.13), p(i + 1, 0.87, y), p(i, 0.87, y)],
+        NAVY,
+      );
+      heap.quad([p(i, 0.87, y), p(i + 1, 0.87, y), p(i + 1, r0, y), p(i, r0, y)], '#dfe2e6');
+      heap.quad([p(i + 1, r0, 0.02), p(i, r0, 0.02), p(i, r0, y), p(i + 1, r0, y)], '#6d7380');
+      heap.tri([0, 0.06, 0], p(i, r0, 0.06), p(i + 1, r0, 0.06), '#23262e');
+      if (i !== 4 && i !== 9)
         heap.quad(
-          [p(i, 0.95, 0), p(i + 1, 0.95, 0), p(i + 1, 0.9, y - 0.13), p(i, 0.9, y - 0.13)],
-          WHITE,
+          [p(i, 0.16, 0.14), p(i, r0, 0.12), p(i + 0.62, r0, 0.2), p(i + 0.7, 0.16, 0.18)],
+          METAL,
         );
-        heap.quad(
-          [p(i, 0.9, y - 0.13), p(i + 1, 0.9, y - 0.13), p(i + 1, 0.87, y), p(i, 0.87, y)],
-          NAVY,
-        );
-        heap.quad([p(i, 0.87, y), p(i + 1, 0.87, y), p(i + 1, r0, y), p(i, r0, y)], '#dfe2e6');
-        heap.quad([p(i + 1, r0, 0.02), p(i, r0, 0.02), p(i, r0, y), p(i + 1, r0, y)], '#6d7380');
-        heap.tri([0, 0.06, 0], p(i, r0, 0.06), p(i + 1, r0, 0.06), '#23262e');
-        if (i !== 4 && i !== 9)
-          heap.quad(
-            [p(i, 0.16, 0.14), p(i, r0, 0.12), p(i + 0.62, r0, 0.2), p(i + 0.7, 0.16, 0.18)],
-            METAL,
-          );
-        heap.tri([0, 0.3, 0], p(i, 0.2, 0.14), p(i + 1, 0.2, 0.14), i % 3 ? '#f1efe9' : CORAL);
-      }
-    },
-  );
+      heap.tri([0, 0.3, 0], p(i, 0.2, 0.14), p(i + 1, 0.2, 0.14), i % 3 ? '#f1efe9' : CORAL);
+    }
+  });
 }
 
 /** The walls: their stumps stay in the ground, and the rest lies flat. */
-function layWalls({ heap, L, random, ground, style }: Yard): void {
+function layWalls({ heap, L, random, between, ground }: Yard): void {
   const B = L.bounds;
-  const between = (a: number, b: number): number => mix(a, b, random());
   const glassEnd = B.u1 * 0.3;
-  const low = 1 - style.sink * 1.5;
   const stump = (u: number, v: number, along: boolean, color: string): void => {
-    const h = between(0.1, 0.42) * low;
+    const h = between(0.1, 0.42);
     const size: Vec3 = along ? [0.54, h, 0.16] : [0.16, h, 0.54];
     heap.piece(frameAt(u, h / 2 - 0.02, v), () =>
       heap.box(size, [0, 0, 0], color, { rough: 0.16 }),
@@ -1325,13 +1288,13 @@ function layWalls({ heap, L, random, ground, style }: Yard): void {
     );
   const { u, w, h } = L.board;
   const v = B.v0 + 0.5;
-  const cut = 0.62;
+  const crack = 0.62;
   const [x, y, cw, ch] = CELL.board;
   for (const [s, part, cell] of [
-    [-1, cut, [x, y, cw * cut, ch]],
-    [1, 1 - cut, [x + cw * cut, y, cw * (1 - cut), ch]],
+    [-1, crack, [x, y, cw * crack, ch]],
+    [1, 1 - crack, [x + cw * crack, y, cw * (1 - crack), ch]],
   ] as const) {
-    const mid = u + (s < 0 ? -(w * (1 - cut)) / 2 : (w * cut) / 2) + s * 0.06;
+    const mid = u + (s < 0 ? -(w * (1 - crack)) / 2 : (w * crack) / 2) + s * 0.06;
     heap.piece(
       frameAt(mid, ground(u, v) + 0.16, v + s * 0.07, -0.05 + s * 0.05, 0.16, s * 0.045),
       () => {
@@ -1343,14 +1306,13 @@ function layWalls({ heap, L, random, ground, style }: Yard): void {
 }
 
 /** The floor: plates in the color of the room that they come from. Between them the soil shows. */
-function layFloor({ heap, L, random, ground, survey, style }: Yard): void {
+function layFloor({ heap, L, random, between, ground, survey }: Yard): void {
   const B = L.bounds;
-  const between = (a: number, b: number): number => mix(a, b, random());
   const S = 0.62;
   for (let v = B.v0 + S / 2; v < B.v1; v += S)
     for (let u = B.u0 + S / 2; u < B.u1; u += S) {
       const color = survey.floor(u, v);
-      const keep = style.tiles + (noise(u * 0.55, v * 0.55, style.seed) - 0.5) * 1.1;
+      const keep = 0.4 + (noise(u * 0.55, v * 0.55, 41) - 0.5) * 1.1;
       if (!color || random() > keep) continue;
       const e = S * 0.8;
       const y = ground(u, v);
@@ -1383,8 +1345,12 @@ function layFloor({ heap, L, random, ground, survey, style }: Yard): void {
 }
 
 /** The desks and the screens: their places come from the wood and the dark things of the room. */
-function layDesks({ heap, random, ground, survey }: Yard, away: (u: number, v: number) => boolean) {
-  const between = (a: number, b: number): number => mix(a, b, random());
+function layDesks({ heap, L, between, ground, survey }: Yard): void {
+  /** Not on the hull. */
+  const away = (u: number, v: number): boolean => {
+    const [x, z] = onPlane(L, u, v);
+    return x < -0.4 || x > L.plane.tail + 0.4 || z < -1.8 || z > 1.7;
+  };
   for (const [u, v] of survey.spots('wood', 1.7, 7)) {
     if (!away(u, v)) continue;
     const y = ground(u, v) + 0.1;
@@ -1421,12 +1387,10 @@ function layDesks({ heap, random, ground, survey }: Yard, away: (u: number, v: n
 }
 
 /** Loose pieces of all that stood here. The color says what the piece is. */
-function layChunks(yard: Yard, count: number): void {
-  const { heap, L, random, ground, survey, style } = yard;
+function layChunks({ heap, L, random, between, ground, survey }: Yard): void {
   const B = L.bounds;
-  const between = (a: number, b: number): number => mix(a, b, random());
-  let left = count;
-  for (let tries = 0; tries < count * 14 && left > 0; tries++) {
+  let left = 200;
+  for (let tries = 0; tries < 2800 && left > 0; tries++) {
     const u = between(B.u0 - 0.2, B.u1 + 0.2);
     const v = between(B.v0 - 0.2, B.v1 + 0.2);
     const color = survey.thing(u, v);
@@ -1463,10 +1427,6 @@ function layChunks(yard: Yard, count: number): void {
           break;
         default:
           heap.box([0.27 * big, 0.17 * big, 0.23 * big], [0, 0.05, 0], color, { rough: 0.32 });
-          if (random() < style.moss)
-            heap.box([0.22 * big, 0.03, 0.18 * big], [0, 0.05 + 0.09 * big, 0], '#5c8a3f', {
-              rough: 0.35,
-            });
       }
     });
   }
@@ -1484,9 +1444,9 @@ function layChunks(yard: Yard, count: number): void {
 }
 
 /** Paper on top of all, and some of it out in the grass. */
-function layPaper({ heap, L, random, top }: Yard, count: number): void {
+function layPaper({ heap, L, random, top }: Yard): void {
   const B = L.bounds;
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < 150; i++) {
     const a = random() * Math.PI * 2;
     const r = Math.sqrt(random()) * 1.16;
     const u = mix(B.u0, B.u1, 0.5 + (Math.cos(a) * r) / 2);
@@ -1513,28 +1473,21 @@ function layPaper({ heap, L, random, top }: Yard, count: number): void {
 }
 
 /** The places for the garden: thick near him and along the piles, thin far out. */
-function bedsOf(yard: Yard, origin: FloorPoint, cut: Cut | null): Bed[] {
-  const { L, random, top, survey } = yard;
+function bedsOf({ L, origin, random, between, top, survey }: Yard): Bed[] {
   const B = L.bounds;
-  const { nose, yaw } = L.plane;
-  const between = (a: number, b: number): number => mix(a, b, random());
   const beds: Bed[] = [];
   const reach = Math.max(
     Math.hypot(B.u0 - origin[0], B.v1 - origin[1]),
     Math.hypot(B.u1 - origin[0], B.v1 - origin[1]),
   );
-  function put(u: number, v: number, r: number): boolean {
+  function put(u: number, v: number, r: number): void {
     const d = Math.hypot(u - origin[0], v - origin[1]);
-    if (d < CLEAR + r * 0.9) return false;
+    if (d < CLEAR + r * 0.9) return;
     // Not in the cut, and not on the name of the plane.
-    if (cut) {
-      const s = (v - cut.at[1]) * cut.dir[0] - (u - cut.at[0]) * cut.dir[1];
-      if (Math.abs(s) < 0.12 + r * 0.6) return false;
-    }
-    const x = (u - nose[0]) * Math.cos(yaw) - (v - nose[1]) * Math.sin(yaw);
-    const z = (u - nose[0]) * Math.sin(yaw) + (v - nose[1]) * Math.cos(yaw);
-    if (x > 3.2 && x < L.plane.tail && z > -0.15 && z < 0.95 && random() < 0.93) return false;
-    for (const b of beds) if (Math.hypot(u - b.p[0], v - b.p[2]) < (r + b.r) * 0.62) return false;
+    if (Math.abs(across(origin, u, v)) < 0.12 + r * 0.6) return;
+    const [x, z] = onPlane(L, u, v);
+    if (x > 3.2 && x < L.plane.tail && z > -0.15 && z < 0.95 && random() < 0.93) return;
+    for (const b of beds) if (Math.hypot(u - b.p[0], v - b.p[2]) < (r + b.r) * 0.62) return;
     // A patch lies on one surface, so it gets small where the rubble is steep.
     const y = top(u, v);
     let steep = 0;
@@ -1544,7 +1497,6 @@ function bedsOf(yard: Yard, origin: FloorPoint, cut: Cut | null): Bed[] {
     }
     const size = steep > 0.14 ? Math.max(0.14, r * 0.6) : r;
     beds.push({ p: [u, y, v], r: size, at: 0.7 * clamp01((d - 1) / reach) ** 0.85 });
-    return true;
   }
   const fill = (n: number, spot: () => void): void => {
     const end = beds.length + n;
@@ -1562,7 +1514,7 @@ function bedsOf(yard: Yard, origin: FloorPoint, cut: Cut | null): Bed[] {
     const v = between(B.v0, B.v1);
     if (survey.mass(u, v) > 0.16) put(u, v, between(0.18, 0.4));
   });
-  fill(42, () => void put(between(B.u0, B.u1), between(B.v0, B.v1), between(0.22, 0.44)));
+  fill(42, () => put(between(B.u0, B.u1), between(B.v0, B.v1), between(0.22, 0.44)));
   fill(34, () => {
     const u = between(B.u0 - 3, B.u1 + 3);
     const v = between(B.v0 - 4, B.v1 + 3);
@@ -1571,123 +1523,22 @@ function bedsOf(yard: Yard, origin: FloorPoint, cut: Cut | null): Bed[] {
   return beds;
 }
 
-// The whole.
-
-interface Parts {
-  /** All that shows. It is hidden while the room stands. */
-  body: Group;
-  ground: Mesh;
-  soil: MeshLambertMaterial;
-  rubble: Group;
-  /** Sets how far each ring of the rubble is from its rest: 0 (it lies) to 1 (in the air). */
-  fling(ring: number, k: number): void;
-  /** Sets the tide of a ring. */
-  tide(ring: number, k: number): void;
-}
-
-/** The motion of a version. s: the seconds since the malediction began. */
-interface Motion {
-  /** The second when the room is gone and the rubble shows, and when all of it lies still. */
-  gone: number;
-  still: number;
-  /** The size of the room before it is gone: across the floor, and in height. */
-  room(s: number, out: { wide: number; high: number }): void;
-  /** Moves the ground and the rubble. */
-  play(s: number, parts: Parts): void;
-}
-
-function build(
-  c: RuinContext,
-  style: Style,
-  cut: Cut | null,
-  motion: (root: Group) => Motion,
-): Ruin {
-  const L = c.layout;
-  const { origin } = c;
-  const random = createRandom(style.seed + (L.name === 'wide' ? 0 : 100));
-  const survey = surveyOf(c, random);
+/** The grass and the creepers, on all that lies there. */
+function plant({ L, origin, random, ground, top }: Yard): BufferGeometry {
   const B = L.bounds;
-
-  /** The shape of the ground: low piles where things stood, and small bumps in the open. */
-  function rise(u: number, v: number): number {
-    const d = Math.hypot(u - origin[0], v - origin[1]);
-    const out = Math.max(B.u0 - u, u - B.u1, B.v0 - v, v - B.v1, 0);
-    let y =
-      survey.mass(u, v) * 0.24 + noise(u * 0.9, v * 0.9, 5) * mix(0.04, 0.22, ramp(out, 0.5, 4));
-    if (cut) {
-      const s = (v - cut.at[1]) * cut.dir[0] - (u - cut.at[0]) * cut.dir[1];
-      y *= ramp(Math.abs(s), 0.35, 1.1);
-    }
-    return y * ramp(d, CLEAR + 0.35, CLEAR + 1.2) - 0.012;
-  }
-  const land = groundMesh(L, origin, rise, survey.mass, style.soil, random);
-
-  // The heights that the pieces and the beds stand on.
-  const grid = gridOf(L, 0.125, 4.5);
-  const base = new Float32Array(grid.nu * grid.nv);
-  const P = land.getAttribute('position');
-  const [a, b, d] = [new Vector3(), new Vector3(), new Vector3()];
-  for (let i = 0; i < P.count; i += 3)
-    raster(
-      grid,
-      a.fromBufferAttribute(P, i),
-      b.fromBufferAttribute(P, i + 1),
-      d.fromBufferAttribute(P, i + 2),
-      (cell, y) => (base[cell] = y),
-    );
-  const high = base.slice();
-  const heap = heapOf({
-    origin,
-    random,
-    look: style.look,
-    pen: style.inks.pen,
-    cut,
-    air: style.air,
-  });
-  const yard: Yard = {
-    heap,
-    L,
-    style,
-    survey,
-    random,
-    ground: (u, v) => base[cellOf(grid, u, v)] ?? 0,
-    top: (u, v) => high[cellOf(grid, u, v)] ?? 0,
-    stack: () =>
-      heap.fresh((x, y, z) =>
-        raster(grid, x, y, z, (cell, h) => (high[cell] = Math.max(high[cell] ?? 0, h))),
-      ),
-  };
-  const { nose, yaw, tail } = L.plane;
-  /** Not on the hull. */
-  const away = (u: number, v: number): boolean => {
-    const x = (u - nose[0]) * Math.cos(yaw) - (v - nose[1]) * Math.sin(yaw);
-    const z = (u - nose[0]) * Math.sin(yaw) + (v - nose[1]) * Math.cos(yaw);
-    return x < -0.4 || x > tail + 0.4 || z < -1.8 || z > 1.7;
-  };
-  layFloor(yard);
-  layWalls(yard);
-  layHull(yard);
-  layDesks(yard, away);
-  layChunks(yard, style.chunks);
-  yard.stack();
-  layPaper(yard, style.papers);
-  if (cut) layScar(heap, cut, origin);
-  const beds = bedsOf(yard, origin, cut);
-
   const tufts: { p: Vec3; size: number }[] = [];
-  for (let tries = 0; tries < style.grass.count * 6 && tufts.length < style.grass.count; tries++) {
+  for (let tries = 0; tries < 3360 && tufts.length < 560; tries++) {
     const u = mix(B.u0 - 3.5, B.u1 + 3.5, random());
     const v = mix(B.v0 - 4.3, B.v1 + 4, random());
     if (Math.hypot(u - origin[0], v - origin[1]) < CLEAR) continue;
-    const y = yard.top(u, v);
+    const y = top(u, v);
     // Most grass grows in the open soil, and some of it on the rubble.
-    if (y > yard.ground(u, v) + 0.03 && random() < 0.8) continue;
+    if (y > ground(u, v) + 0.03 && random() < 0.8) continue;
     if (noise(u * 0.8, v * 0.8, 21) < random() * 0.8) continue;
-    tufts.push({ p: [u, y, v], size: style.grass.size * (0.6 + random() * 0.8) });
+    tufts.push({ p: [u, y, v], size: 0.25 * (0.6 + random() * 0.8) });
   }
-
   const leaves: Leaf[] = [];
-  for (let i = 0; i < style.grass.vines; i++) {
+  for (let i = 0; i < 26; i++) {
     let u = mix(B.u0 - 0.5, B.u1 + 0.5, random());
     let v = mix(B.v0 - 1.5, B.v1 + 0.3, random());
     let turn = random() * 6.3;
@@ -1697,383 +1548,38 @@ function build(
       v += Math.cos(turn) * 0.1;
       if (Math.hypot(u - origin[0], v - origin[1]) < CLEAR + 0.2) break;
       leaves.push({
-        p: [u, yard.top(u, v) + 0.012, v],
+        p: [u, top(u, v) + 0.012, v],
         turn: turn + (n % 2 ? 0.95 : -0.95) + (random() - 0.5) * 0.4,
         size: 0.045 + random() ** 2 * 0.075,
       });
     }
   }
-
-  // The meshes.
-  const root = new Group();
-  const body = new Group();
-  const soil = new MeshLambertMaterial({
-    vertexColors: true,
-    map: style.inks.pen ? strokes() : null,
-  });
-  const ground = new Mesh(land, soil);
-  ground.receiveShadow = true;
-  ground.frustumCulled = false;
-  const { solid, pen } = heap.build();
-  const rubble = new Group();
-  const pieces = new Mesh(
-    solid,
-    new MeshLambertMaterial({
-      vertexColors: true,
-      map: prints(style.inks, L.plane.tail),
-      side: DoubleSide,
-    }),
-  );
-  pieces.castShadow = pieces.receiveShadow = true;
-  pieces.frustumCulled = false;
-  rubble.add(pieces);
-  const moving: (Mesh | LineSegments)[] = [pieces];
-  if (pen) {
-    const lines = new LineSegments(pen, new LineBasicMaterial({ color: INK }));
-    lines.frustumCulled = false;
-    rubble.add(lines);
-    moving.push(lines);
-  }
-  const blades = new Mesh(
-    grassMesh(tufts, leaves, style.grass.colors, origin, random),
-    new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
-  );
-  blades.receiveShadow = true;
-  blades.frustumCulled = false;
-  const garden = buildGarden(beds);
-  body.add(ground, rubble, blades, garden.root);
-  body.visible = false;
-  // The light stays in the scene with no strength while the room stands. So the count of the lights
-  // never changes, and no shader compiles again.
-  const light = new HemisphereLight(style.light[0], style.light[1], 0);
-  root.add(body, light);
-
-  const parts: Parts = {
-    body,
-    ground,
-    soil,
-    rubble,
-    fling(ring, k) {
-      for (const m of moving) if (m.morphTargetInfluences) m.morphTargetInfluences[ring] = k;
-    },
-    tide(ring, k) {
-      if (ground.morphTargetInfluences) ground.morphTargetInfluences[ring] = k;
-    },
-  };
-  const move = motion(root);
-  const first = c.live.map((part) => ({ visible: part.visible, scale: part.scale.clone() }));
-  const size = { wide: 1, high: 1 };
-  let touched = false;
-
-  return {
-    root,
-    pose(k, t) {
-      if (k <= 0) {
-        if (!touched) return;
-        touched = false;
-        c.live.forEach((part, i) => {
-          const was = first[i];
-          if (!was) return;
-          part.visible = was.visible;
-          part.scale.copy(was.scale);
-        });
-        body.visible = false;
-        light.intensity = 0;
-        move.play(0, parts);
-        return;
-      }
-      touched = true;
-      const s = k * SECONDS;
-      const gone = s >= move.gone;
-      move.room(s, size);
-      for (let i = 0; i < c.live.length; i++) {
-        const part = c.live[i];
-        const was = first[i];
-        if (!part || !was) continue;
-        part.visible = was.visible && !gone;
-        part.scale.set(was.scale.x * size.wide, was.scale.y * size.high, was.scale.z * size.wide);
-      }
-      body.visible = true;
-      rubble.visible = gone;
-      move.play(s, parts);
-      // The green goes out from him, and the flowers follow it.
-      const from = move.still / SECONDS;
-      const grown = clamp01((k - from) / (1 - from));
-      for (let g = 0; g < RINGS; g++) {
-        const green = smooth((grown - g * 0.16) / 0.42);
-        if (ground.morphTargetInfluences) ground.morphTargetInfluences[RINGS + g] = 1 - green;
-        if (blades.morphTargetInfluences)
-          blades.morphTargetInfluences[g] = 1 - smooth((grown - 0.04 - g * 0.17) / 0.4);
-      }
-      blades.visible = garden.root.visible = grown > 0;
-      if (grown > 0) garden.pose(grown, t);
-      light.intensity =
-        style.light[2] *
-        (0.45 * ramp(s, move.gone * 0.6, move.gone + 0.2) + 0.55 * smooth(grown * 1.6));
-    },
-  };
+  return grassMesh(tufts, leaves, origin, random);
 }
 
+// The stroke.
+
 /** The mark of the stroke in the ground: two long black points that start at his circle. */
-function layScar(heap: Heap, cut: Cut, origin: FloorPoint): void {
-  const [du, dv] = cut.dir;
+function layScar({ heap, origin }: Yard): void {
+  const [du, dv] = CUT;
   const steps = 14;
   for (const s of [-1, 1])
     for (let i = 0; i < steps; i++) {
       const at = (j: number, side: number): Vec3 => {
         const r = CLEAR + 0.02 + (j / steps) * 13;
-        const w = cut.gap * clamp01(1.15 - r / 14) * (j === 0 ? 0.3 : 1) * side;
+        const w = GAP * clamp01(1.15 - r / 14) * (j === 0 ? 0.3 : 1) * side;
         return [origin[0] + du * r * s - dv * w, 0.012, origin[1] + dv * r * s + du * w];
       };
       heap.piece(
         frameAt(0, 0, 0),
-        () => heap.quad([at(i, 1), at(i + 1, 1), at(i + 1, -1), at(i, -1)], INK),
+        () => heap.quad([at(i, s), at(i + 1, s), at(i + 1, -s), at(i, -s)], INK),
         { mark: true },
       );
     }
 }
 
-const mossy = new Color('#3f5a34');
-
-/** The version that Andrew chose. */
-export function buildRuin(c: RuinContext): Ruin {
-  return RUINS.cut!(c);
-}
-
-export const RUINS: Versions<(c: RuinContext) => Ruin> = {
-  /**
-   * The cut. One black stroke goes across the view, a white flash follows, and the room is down at
-   * once. The world is now a page of ink: pale paper, pen strokes, a long black mark of the blade
-   * through the plane and the floor. The flowers bring the color.
-   */
-  cut(c) {
-    const angle = deg(-17);
-    // The stroke on the screen and the mark on the floor are the same line.
-    const dv = -Math.sin(angle) / Math.sin(EL);
-    const long = Math.hypot(Math.cos(angle), dv);
-    const cut: Cut = {
-      at: c.origin,
-      dir: [Math.cos(angle) / long, dv / long],
-      gap: 0.2,
-      slide: 0.16,
-    };
-    const random = createRandom(3);
-    const style: Style = {
-      seed: 41,
-      inks: {
-        white: '#fffdf6',
-        navy: '#1b1a26',
-        coral: '#c9553f',
-        belly: '#b9b4a8',
-        glass: '#14131c',
-        pen: true,
-      },
-      look(color) {
-        color.getHSL(hsl, SRGBColorSpace);
-        if (hsl.l < 0.17) return void color.setHSL(0.7, 0.14, 0.09, SRGBColorSpace);
-        const l = 0.76 + hsl.l * 0.24;
-        const s = hsl.s > 0.45 && hsl.l > 0.3 ? 0.3 : 0.1;
-        color.setHSL(s > 0.2 ? hsl.h : 0.11, s, l, SRGBColorSpace);
-      },
-      soil: {
-        green: ['#e9e7df', '#f6f4ec'],
-        bare: ['#dedbd0', '#efece2'],
-        far: '#ecebe4',
-        fade: [2, 9],
-        stony: 0.8,
-        tide: 0,
-      },
-      grass: { colors: ['#1a1822', '#3c5a3a', '#6d8f52'], count: 560, size: 0.25, vines: 26 },
-      light: ['#e6efff', '#d5d8de', 1.35],
-      tiles: 0.4,
-      chunks: 200,
-      papers: 150,
-      sink: 0,
-      moss: 0,
-      torn: 0.03,
-      air(out, _u, _v, paper, side) {
-        out.move.set(
-          cut.dir[0] * side * 1.1 + (random() - 0.5) * 0.6,
-          (paper ? 1.6 : 0.7) + random() * 1.9,
-          cut.dir[1] * side * 1.1 + (random() - 0.5) * 0.6,
-        );
-        out.turn = (random() - 0.5) * (paper ? 5 : 2.2);
-      },
-    };
-    return build(c, style, cut, (root) => {
-      const flash = slash(c.origin, angle);
-      root.add(flash.root);
-      return {
-        gone: 0.26,
-        still: 0.96,
-        room(_s, out) {
-          out.wide = out.high = 1;
-        },
-        play(s, { body, fling }) {
-          flash.play(s);
-          // Before the cut is complete, only the stroke shows.
-          if (s < 0.26) body.visible = false;
-          for (let g = 0; g < RINGS; g++) {
-            const x = clamp01((s - 0.34) / (0.4 + g * 0.1));
-            fling(g, 1 - x * x);
-          }
-          fling(RINGS, 1 - ease((s - 0.34) / 2.6));
-        },
-      };
-    });
-  },
-
-  /**
-   * The squash. The room is pressed flat like a pancake, stays so for a moment, and then breaks: all
-   * plates jump and come to rest. The ruin keeps the colors of the toys and the plan of the rooms,
-   * in a warm morning on a meadow.
-   */
-  squash(c) {
-    const random = createRandom(4);
-    const style: Style = {
-      seed: 52,
-      inks: {
-        white: WHITE,
-        navy: NAVY,
-        coral: CORAL,
-        belly: '#b9bcc2',
-        glass: '#17203a',
-        pen: false,
-      },
-      look(color) {
-        color.getHSL(hsl, SRGBColorSpace);
-        color.setHSL(hsl.h, Math.min(1, hsl.s * 1.15), hsl.l * 0.96 + 0.04, SRGBColorSpace);
-      },
-      soil: {
-        green: ['#5f9440', '#8bb552'],
-        bare: ['#7d6148', '#9a7b5a'],
-        far: '#3f7040',
-        fade: [2, 14],
-        stony: 0.75,
-        tide: 0,
-      },
-      grass: { colors: ['#6da643', '#8fc455', '#4c8a3c'], count: 760, size: 0.21, vines: 24 },
-      light: ['#ffeecb', '#8ea56a', 0.75],
-      tiles: 0.78,
-      chunks: 330,
-      papers: 150,
-      sink: 0,
-      moss: 0.12,
-      torn: 0.13,
-      air(out, u, v, paper) {
-        const du = u - c.origin[0];
-        const dv = v - c.origin[1];
-        const d = Math.max(1, Math.hypot(du, dv));
-        out.move.set(
-          (du / d) * -0.25,
-          (paper ? 1.1 : 0.35) + random() * (paper ? 1.5 : 0.75),
-          (dv / d) * -0.25,
-        );
-        out.turn = (random() - 0.5) * (paper ? 5 : 1.1);
-      },
-    };
-    return build(c, style, null, () => {
-      const SLAM = 0.3;
-      const BREAK = 0.56;
-      const room = (s: number, out: { wide: number; high: number }): void => {
-        const x = clamp01(s / SLAM);
-        const back = s > SLAM ? Math.sin(clamp01((s - SLAM) / 0.2) * Math.PI) * 0.05 : 0;
-        out.high = 1 - 0.965 * x * x + back;
-        out.wide = 1 + 0.045 * x * x;
-      };
-      const size = { wide: 1, high: 1 };
-      return {
-        gone: BREAK,
-        still: 1.02,
-        room,
-        play(s, { ground, soil, fling, tide }) {
-          // The ground comes out of the dark under the floor, and the floor goes down onto it.
-          room(s, size);
-          ground.position.y = s >= BREAK ? 0 : -0.62 * size.high - 0.015;
-          soil.color.setScalar(smooth(s / 0.4));
-          for (let g = 0; g < RINGS; g++) {
-            const x = clamp01((s - BREAK - g * 0.03) / 0.4);
-            fling(g, 4 * x * (1 - x));
-            // The ground has no hills while the flat room lies on it.
-            tide(g, 1 - ramp(s, BREAK, BREAK + 0.25));
-          }
-          const up = clamp01((s - BREAK) / 0.35);
-          const down = clamp01((s - BREAK - 0.35) / 1.7);
-          fling(RINGS, ease(up) * (1 - smooth(down)));
-        },
-      };
-    });
-  },
-
-  /**
-   * The sink. The earth rises around him like a tide and swallows the room. When it falls again, the
-   * room is an old ruin: half in the soil, with moss on it, in a green dusk.
-   */
-  sink(c) {
-    const random = createRandom(6);
-    const style: Style = {
-      seed: 63,
-      inks: {
-        white: '#c9cdbd',
-        navy: '#2b4164',
-        coral: '#b8603f',
-        belly: '#878d80',
-        glass: '#16211f',
-        pen: false,
-      },
-      look(color) {
-        color.getHSL(hsl, SRGBColorSpace);
-        color.setHSL(hsl.h, hsl.s * 0.75, hsl.l * 0.84, SRGBColorSpace);
-        color.lerp(mossy, 0.2);
-      },
-      soil: {
-        green: ['#2f5233', '#4d7638'],
-        bare: ['#33271f', '#4c3a2b'],
-        far: '#0c1a22',
-        fade: [1, 8],
-        stony: 0.3,
-        tide: 1.05,
-      },
-      grass: { colors: ['#4f8240', '#76a34a', '#2f6440'], count: 860, size: 0.29, vines: 64 },
-      light: ['#c4f0dc', '#2f5648', 0.6],
-      tiles: 0.36,
-      chunks: 210,
-      papers: 60,
-      sink: 0.07,
-      moss: 0.75,
-      torn: 0.2,
-      air(out, _u, _v, paper) {
-        out.move.set(0, paper ? 0.9 + random() * 0.4 : -0.5 - random() * 0.3, 0);
-        out.turn = (random() - 0.5) * 0.9;
-      },
-    };
-    return build(c, style, null, () => {
-      const GONE = 0.86;
-      return {
-        gone: GONE,
-        still: 1.3,
-        room(s, out) {
-          out.wide = 1;
-          out.high = 1 - 0.82 * smooth(s / GONE);
-        },
-        play(s, { ground, soil, fling, tide }) {
-          ground.position.y = -0.62 * (1 - smooth(s / 0.22));
-          soil.color.setScalar(smooth(s / 0.25));
-          for (let g = 0; g < RINGS; g++) {
-            const up = ramp(s, g * 0.1, 0.5 + g * 0.14);
-            const down = ramp(s, GONE + g * 0.03, GONE + 0.36 + g * 0.05);
-            tide(g, up * (1 - down));
-            fling(g, 1 - ramp(s, GONE, GONE + 0.36 + g * 0.05));
-          }
-          fling(RINGS, 1 - ramp(s, GONE + 0.1, GONE + 1.6));
-        },
-      };
-    });
-  },
-};
-
 /** The stroke of the blade across the whole view, and the white flash that follows it. */
-function slash(origin: FloorPoint, angle: number): { root: Group; play(s: number): void } {
+function slash(origin: FloorPoint): { root: Group; play(s: number): void } {
   const HALF = 34;
   const lens = (thick: number, color: string): Mesh => {
     const g = new BufferGeometry();
@@ -2099,7 +1605,7 @@ function slash(origin: FloorPoint, angle: number): { root: Group; play(s: number
   const root = new Group();
   root.position.set(origin[0], 0.55, origin[1]);
   root.rotation.set(-EL, 0, 0);
-  const page = new Mesh(new BufferGeometry(), over('#fffdf6'));
+  const page = new Mesh(new BufferGeometry(), over(PAGE));
   page.geometry.setAttribute(
     'position',
     new BufferAttribute(
@@ -2113,10 +1619,11 @@ function slash(origin: FloorPoint, angle: number): { root: Group; play(s: number
     m.renderOrder = 40 + i;
     m.frustumCulled = false;
     root.add(m);
-    if (i) m.rotation.z = angle;
+    if (i) m.rotation.z = STROKE;
   });
   // The line starts at its far left end.
-  for (const m of [rim, line]) m.position.set(-HALF * Math.cos(angle), -HALF * Math.sin(angle), 0);
+  for (const m of [rim, line])
+    m.position.set(-HALF * Math.cos(STROKE), -HALF * Math.sin(STROKE), 0);
   root.visible = false;
   return {
     root,
@@ -2130,6 +1637,130 @@ function slash(origin: FloorPoint, angle: number): { root: Group; play(s: number
       line.scale.set(2 * HALF * drawn, thick * out, 1);
       page.visible = s >= 0.24;
       page.material.opacity = 1 - ramp(s, 0.3, 0.48);
+    },
+  };
+}
+
+// The whole.
+
+/**
+ * Builds the ruin of a room. All of `live` must stand at its place, because the build reads it.
+ * The numbers have a fixed seed, so the ruin is the same on each load.
+ */
+export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
+  // With these numbers most of the name on the plane stays clear of the cut and the pieces.
+  const random = createRandom(L.name === 'wide' ? 52 : 149);
+  const survey = surveyOf(L, live, random);
+  const B = L.bounds;
+
+  /** The shape of the ground: low piles where things stood, and small bumps in the open. */
+  function rise(u: number, v: number): number {
+    const d = Math.hypot(u - origin[0], v - origin[1]);
+    const out = Math.max(B.u0 - u, u - B.u1, B.v0 - v, v - B.v1, 0);
+    const y =
+      survey.mass(u, v) * 0.24 + noise(u * 0.9, v * 0.9, 5) * mix(0.04, 0.22, ramp(out, 0.5, 4));
+    // It is flat along the cut and around him.
+    const flat = ramp(Math.abs(across(origin, u, v)), 0.35, 1.1);
+    return y * flat * ramp(d, CLEAR + 0.35, CLEAR + 1.2) - 0.012;
+  }
+  const land = groundMesh(L, origin, rise, survey.mass, random);
+
+  // The heights that the pieces and the beds stand on.
+  const grid = gridOf(L, 0.125, 4.5);
+  const base = new Float32Array(grid.nu * grid.nv);
+  const P = land.getAttribute('position');
+  const [a, b, d] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < P.count; i += 3)
+    raster(
+      grid,
+      a.fromBufferAttribute(P, i),
+      b.fromBufferAttribute(P, i + 1),
+      d.fromBufferAttribute(P, i + 2),
+      (cell, y) => (base[cell] = y),
+    );
+  const high = base.slice();
+  const heap = heapOf(origin, random);
+  const yard: Yard = {
+    heap,
+    L,
+    origin,
+    survey,
+    random,
+    between: (from, to) => mix(from, to, random()),
+    ground: (u, v) => base[cellOf(grid, u, v)] ?? 0,
+    top: (u, v) => high[cellOf(grid, u, v)] ?? 0,
+  };
+  layFloor(yard);
+  layWalls(yard);
+  layHull(yard);
+  layDesks(yard);
+  layChunks(yard);
+  // The paper and the plants lie on top of the pieces.
+  heap.each((x, y, z) =>
+    raster(grid, x, y, z, (cell, h) => (high[cell] = Math.max(high[cell] ?? 0, h))),
+  );
+  layPaper(yard);
+  layScar(yard);
+  const beds = bedsOf(yard);
+
+  // The meshes.
+  const root = new Group();
+  const body = new Group();
+  const ground = new Mesh(land, new MeshLambertMaterial({ vertexColors: true, map: strokes() }));
+  const { solid, outlines } = heap.build();
+  const pieces = new Mesh(
+    solid,
+    new MeshLambertMaterial({ vertexColors: true, map: prints(L.plane.tail), side: DoubleSide }),
+  );
+  pieces.castShadow = true;
+  const lines = new LineSegments(outlines, new LineBasicMaterial({ color: INK }));
+  const grass = new Mesh(
+    plant(yard),
+    new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
+  );
+  ground.receiveShadow = pieces.receiveShadow = grass.receiveShadow = true;
+  for (const mesh of [ground, pieces, lines, grass]) mesh.frustumCulled = false;
+  const garden = buildGarden(beds);
+  body.add(ground, pieces, lines, grass, garden.root);
+  body.visible = false;
+  const stroke = slash(origin);
+  // The light stays in the scene with no strength while the room stands. So the count of the lights
+  // never changes, and no shader compiles again.
+  const light = new HemisphereLight('#e6efff', '#d5d8de', 0);
+  root.add(body, light, stroke.root);
+
+  const bare = ground.morphTargetInfluences ?? [];
+  const low = grass.morphTargetInfluences ?? [];
+  const faces = pieces.morphTargetInfluences ?? [];
+  const edges = lines.morphTargetInfluences ?? [];
+  const shown = live.map((part) => part.visible);
+
+  return {
+    root,
+    pose(k, t) {
+      const s = k * SECONDS;
+      const gone = s >= GONE;
+      for (let i = 0; i < live.length; i++) {
+        const part = live[i];
+        if (part) part.visible = !gone && shown[i] === true;
+      }
+      body.visible = gone;
+      stroke.play(s);
+      const grown = clamp01((s - STILL) / (SECONDS - STILL));
+      light.intensity =
+        1.35 * (0.45 * ramp(s, GONE * 0.6, GONE + 0.2) + 0.55 * smooth(grown * 1.6));
+      if (!gone) return;
+      // The pieces fall, the nearest first. The paper needs more time.
+      faces[RINGS] = edges[RINGS] = 1 - ease((s - 0.34) / 2.6);
+      for (let g = 0; g < RINGS; g++) {
+        const x = clamp01((s - 0.34) / (0.4 + g * 0.1));
+        faces[g] = edges[g] = 1 - x * x;
+        // The growth goes out from him, and the flowers follow it.
+        bare[g] = 1 - smooth((grown - g * 0.16) / 0.42);
+        low[g] = 1 - smooth((grown - 0.04 - g * 0.17) / 0.4);
+      }
+      grass.visible = garden.root.visible = grown > 0;
+      if (grown > 0) garden.pose(grown, t);
     },
   };
 }
