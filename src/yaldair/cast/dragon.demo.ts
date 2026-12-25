@@ -14,7 +14,12 @@ export function demo(layout: Layout): Demo {
       for (let i = 0; i < Math.round(seconds * fps); i++) dragon.update(1 / fps, (t += 1 / fps));
     },
   });
-  const spots = [layout.still.michael, layout.still.freddy, layout.still.dog, layout.still.koolaid];
+  const spots = [
+    layout.still.michael,
+    layout.still.freddy,
+    layout.still.jensen,
+    layout.still.beast,
+  ];
   let next = 0;
   const { u0, u1, v0, v1 } = layout.rect;
   return {

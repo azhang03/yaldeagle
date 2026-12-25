@@ -399,7 +399,6 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
     put(-1.85, -3.85, { yaw: -0.5, rz: 1.4 }, (k) => chair(k));
     pot(-6.05, -5.0, 1.25, 2.6);
     pot(-3.6, -1.95, 0.95, 0.5);
-    put(-7.45, -1.25, {}, (k) => plant(k, 0.9));
     put(-6.2, -3.75, { yaw: 0.4, rx: 1.5 }, (k) => armchair(k));
 
     // The fill desk with the coffee corner.
@@ -418,11 +417,6 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
     put(7.35, -5.2, { rz: 0.09, yaw: -0.1 }, (k) => archive(k, 0.95));
 
     // Operations: only its left part is left. The glass wall behind it leans back.
-    put(-7.4, -0.98, { rx: -0.16 }, (k) => {
-      k.box([1.1, 1.0, 0.02], [0, 0.52, 0], PAL.glass);
-      for (const x of [-0.56, 0.56]) k.box([0.05, 1.05, 0.06], [x, 0.52, 0], PAL.frame);
-      for (const y of [0.03, 1.03]) k.box([1.16, 0.05, 0.055], [0, y, 0], PAL.frame);
-    });
     pot(-7.6, 4.0, 1.0, 0.4);
 
     // The ring around the clearing. The glass walls lie flat.

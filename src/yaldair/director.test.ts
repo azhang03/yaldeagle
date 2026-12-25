@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PcId, PcState } from './data/contract';
 import type { PcView, TimedEvent, ViewState } from './data/model';
-import { createDirector, detailOf, jugLeft, type Director, type ScenePort } from './director';
+import { createDirector, detailOf, limitLeft, type Director, type ScenePort } from './director';
 
 type Call = [name: string, ...args: unknown[]];
 let calls: Call[];
@@ -17,7 +17,7 @@ const names = [
   'setBags',
   'dropBag',
   'unload',
-  'jug',
+  'cash',
   'heat',
   'help',
   'cool',
@@ -149,6 +149,19 @@ describe('the state', () => {
     expect(d.bags()).toEqual({ back: 5, floor: { michael: 0, freddy: 0 } });
   });
 
+  it('takes a new level with no motion when another PC becomes the known one', () => {
+    d.jump(view({ weekUsed: 0.9 }, { weekUsed: 0.2 }));
+    d.apply(view({ weekUsed: null }, { weekUsed: 0.2 }));
+    d.apply(view({ weekUsed: null }, { weekUsed: 0.1 }));
+    expect(of('cash').map(([, , still]) => still)).toEqual([true, true, false]);
+  });
+
+  it('sets the scene at once only at the first call with no feed', () => {
+    d.quiet('No signal yet', null);
+    d.quiet('No signal yet', null);
+    expect(of('cash').map(([, , still]) => still)).toEqual([true, false]);
+  });
+
   it('calls for help only while a PC needs a person', () => {
     d.jump(view());
     calls = [];
@@ -174,7 +187,7 @@ describe('no news', () => {
     d.quiet('No signal yet', null);
     expect(of('sleep')).toEqual([[true, true]]);
     expect(of('tag').map((a) => a[1])).toEqual(['No signal yet', 'No signal yet']);
-    expect(of('jug')).toEqual([[null, false, true]]);
+    expect(of('cash')).toEqual([[null, false, true]]);
     calls = [];
     d.quiet('No signal yet', null);
     expect(of('sleep')).toEqual([]);
@@ -191,8 +204,8 @@ describe('no news', () => {
 
 describe('the values', () => {
   it('take the PC that has less left', () => {
-    expect(jugLeft(view({ weekUsed: 0.3 }, { weekUsed: 0.7 }))).toBeCloseTo(0.3);
-    expect(jugLeft(view({ weekUsed: null }, { weekUsed: null }))).toBeNull();
+    expect(limitLeft(view({ weekUsed: 0.3 }, { weekUsed: 0.7 }))).toBeCloseTo(0.3);
+    expect(limitLeft(view({ weekUsed: null }, { weekUsed: null }))).toBeNull();
   });
   it('say the task, with or without the length of the list', () => {
     expect(detailOf(pc('opus'))).toBe('Task 4 of 20');

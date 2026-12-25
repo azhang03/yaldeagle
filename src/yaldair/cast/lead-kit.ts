@@ -85,7 +85,8 @@ export interface Shop {
     shine?: Shine,
   ): void;
   /** Makes the meshes. Call it once, after the last part. */
-  finish(draw: (x: CanvasRenderingContext2D) => void): Skin;
+  /** `draw` paints the picture sheet. A model with no pictures leaves it out. */
+  finish(draw?: (x: CanvasRenderingContext2D) => void): Skin;
 }
 
 /** The parts of the look that change while it runs. */
@@ -211,12 +212,13 @@ export function shop(): Shop {
       add(small, plane, on, [w, h, 1], p, '#ffffff', r, shine, area),
     finish(draw) {
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = SHEET;
+      const side = draw ? SHEET : 8;
+      canvas.width = canvas.height = side;
       const x = canvas.getContext('2d');
       if (x) {
         x.fillStyle = '#ffffff';
-        x.fillRect(0, 0, SHEET, SHEET);
-        draw(x);
+        x.fillRect(0, 0, side, side);
+        draw?.(x);
         x.fillStyle = '#ffffff';
         x.fillRect(0, 0, 8, 8);
       }
