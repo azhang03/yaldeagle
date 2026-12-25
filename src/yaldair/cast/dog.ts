@@ -62,7 +62,7 @@ function glowTexture(): CanvasTexture {
 
 export function buildDog(): Dog {
   const k = kit();
-  // The small details cast no shadow.
+  // Small moving parts that cast no shadow.
   const d = kit(k.paint, false);
 
   // The racks lean away from each other and frame the dog.
@@ -71,9 +71,9 @@ export function buildDog(): Dog {
     const r = k.sub([0.1 + s * 0.42, 0, -0.55]);
     r.rotation.set(-0.05, s * -0.12, s * -0.11);
     k.box([0.62, 1.75, 0.5], [0, 0.875, 0], RACK, null, r);
-    d.box([0.5, 1.6, 0.02], [0, 0.88, 0.255], '#1a1f29', null, r);
+    k.box([0.5, 1.6, 0.02], [0, 0.88, 0.255], '#1a1f29', null, r);
     for (let i = 0; i < LED_ROWS; i++)
-      d.box([0.46, 0.17, 0.02], [0, 0.42 + i * 0.215, 0.27], '#2b3240', null, r);
+      k.box([0.46, 0.17, 0.02], [0, 0.42 + i * 0.215, 0.27], '#2b3240', null, r);
     racks.push(r);
   }
 
@@ -94,7 +94,7 @@ export function buildDog(): Dog {
   for (const s of [-1, 1]) {
     k.box([0.18, 0.18, 0.5], [px + s * 0.2, 0.24, pz + 0.42], CREAM);
     k.box([0.22, 0.26, 0.1], [px + s * 0.2, 0.28, pz + 0.7], CREAM);
-    d.box([0.1, 0.09, 0.02], [px + s * 0.2, 0.26, pz + 0.756], '#ff9db0');
+    k.box([0.1, 0.09, 0.02], [px + s * 0.2, 0.26, pz + 0.756], '#ff9db0');
   }
   k.box([0.16, 0.36, 0.18], [px - 0.34, 0.48, pz + 0.06], FUR_DARK, [0.2, 0, -0.25]);
 
@@ -104,12 +104,12 @@ export function buildDog(): Dog {
   k.box([0.62, 0.5, 0.48], [0, 0.32, 0], CREAM, null, head);
   for (const s of [-1, 1]) {
     k.box([0.15, 0.5, 0.26], [s * 0.37, 0.27, 0], FUR_DARK, [0, 0, s * 0.14], head);
-    d.box([0.17, 0.26, 0.08], [s * 0.2, 0.4, 0.27], CREAM, [0, 0, s * 0.12], head);
+    k.box([0.17, 0.26, 0.08], [s * 0.2, 0.4, 0.27], CREAM, [0, 0, s * 0.12], head);
   }
   k.box([0.17, 0.32, 0.1], [0, 0.42, 0.28], '#fff8e6', null, head);
   k.box([0.38, 0.2, 0.2], [0, 0.19, 0.31], '#fff8e6', null, head);
   k.box([0.18, 0.13, 0.1], [0, 0.29, 0.42], '#22201f', null, head);
-  d.box([0.26, 0.05, 0.02], [0, 0.12, 0.415], '#5b2430', null, head);
+  k.box([0.26, 0.05, 0.02], [0, 0.12, 0.415], '#5b2430', null, head);
   // The ice bag.
   k.cyl(0.22, 0.12, [0.03, 0.62, 0], '#4f9df0', [0, 0, -0.1], head);
   k.cyl(0.15, 0.09, [0.04, 0.71, 0], '#7cbcff', [0, 0, -0.1], head);
@@ -138,15 +138,15 @@ export function buildDog(): Dog {
   k.box([0.5, 0.42, 0.07], [0, 0.66, -0.05], '#59606e', null, board);
   for (const [x, y] of DIALS) {
     k.cyl(0.215, 0.06, [x, y, 0], '#e9edf2', [Math.PI / 2, 0, 0], board);
-    d.cyl(0.18, 0.02, [x, y, 0.03], '#12161f', [Math.PI / 2, 0, 0], board);
+    k.cyl(0.18, 0.02, [x, y, 0.03], '#12161f', [Math.PI / 2, 0, 0], board);
     for (let i = 0; i <= 6; i++) {
       const a = dialAngle(i / 6);
       const c = i > 4 ? '#ff4538' : i > 3 ? '#ffb52e' : '#5fe08a';
       const at: Vec3 = [x - Math.sin(a) * 0.145, y + Math.cos(a) * 0.145, 0.044];
-      d.box([0.035, 0.055, 0.01], at, c, [0, 0, a], board);
+      k.box([0.035, 0.055, 0.01], at, c, [0, 0, a], board);
     }
     // The grey rest pin.
-    d.box([0.045, 0.045, 0.02], [x, y - 0.14, 0.045], '#8a8f99', null, board);
+    k.box([0.045, 0.045, 0.02], [x, y - 0.14, 0.045], '#8a8f99', null, board);
   }
 
   if (racks[0]) k.box([0.07, 0.3, 0.07], [0, 1.86, 0], '#6f7a8c', null, racks[0]);
