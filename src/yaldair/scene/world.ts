@@ -175,11 +175,14 @@ export function buildWorld(
         tub.setEmpty(empty, at);
       },
       heat(card, load, dials) {
-        dog.setHeat(card ?? 0);
-        dog.setLoad(load ?? 0);
+        dog.setHeat(card);
+        dog.setLoad(load);
         dog.setDials(dials.map((share) => ({ share })));
       },
-      help: (on, at) => ring.setUp(on, at),
+      help(on, at) {
+        ring.setUp(on, at);
+        wreck.setAlarm(on ? 1 : 0);
+      },
       cool: () => moai.cool(),
     },
     anchor(key) {

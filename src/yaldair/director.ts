@@ -7,7 +7,7 @@
 // - The bags on the floor and on Didicamel together are always the finished steps that no good
 //   copy took yet.
 import type { PcId, PcState } from './data/contract';
-import type { PcView, TimedEvent, ViewState } from './data/model';
+import { needsPerson, type PcView, type TimedEvent, type ViewState } from './data/model';
 import { EVENT_WORD, NO_RECORD, STATE_WORD, num } from './data/text';
 import type { LeadAct } from './scene/types';
 
@@ -71,7 +71,7 @@ const FAST = 10;
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
 /** The card's heat now: live while the PC builds, else the mean of the last full hour. */
-export function cardHeat(p: PcView): number | null {
+function cardHeat(p: PcView): number | null {
   const c = p.now?.build?.card?.temp_c ?? p.now?.hour?.card_temp_c ?? null;
   return c === null ? null : clamp01((c - COOL_C) / (HOT_C - COOL_C));
 }
@@ -131,6 +131,8 @@ export interface Director {
   apply(view: ViewState): void;
   /** There is no news: no signal yet, or the last news is old. `word` goes on the tags. */
   quiet(word: string, view: ViewState | null): void;
+  /** The scene is a new one and shows nothing yet. */
+  reset(): void;
   /** Didicamel took n bags from the floor beside this lead. */
   pickedUp(who: LeadName, n: number): void;
   /** The bags that the scene must show now. */
@@ -152,7 +154,10 @@ export function createDirector(scene: ScenePort): Director {
     let changed = false;
     for (const id of PCS) {
       const who = LEAD_OF[id];
-      const off = view.pcs[id].bags - back[id] - floor[who];
+      const { bags } = view.pcs[id];
+      // Nobody knows the number: the scene keeps the bags that it saw.
+      if (bags === null) continue;
+      const off = bags - back[id] - floor[who];
       if (off === 0) continue;
       changed = true;
       if (off > 0) floor[who] += off;
@@ -197,7 +202,7 @@ export function createDirector(scene: ScenePort): Director {
       ...pcs.map((p) => p.cpu),
       maxOf(pcs.map((p) => p.now?.hour?.memory ?? null)),
     ]);
-    const stuck = pcs.find((p) => p.state === 'stopped');
+    const stuck = pcs.find((p) => needsPerson(p, view.t));
     scene.help(stuck !== undefined, still);
     scene.say(
       'clippy',
@@ -215,7 +220,7 @@ export function createDirector(scene: ScenePort): Director {
       scene.sleep(false, true);
       scene.clearBubbles();
       for (const id of PCS) {
-        back[id] = view.pcs[id].bags;
+        back[id] = view.pcs[id].bags ?? 0;
         floor[LEAD_OF[id]] = 0;
       }
       showBags();
@@ -281,14 +286,17 @@ export function createDirector(scene: ScenePort): Director {
         scene.leadPace(who, 0);
         scene.tag(who, word, null, 'off');
       }
+      scene.jug(null, false, view === null);
+      scene.heat(null, null, [null, null, null]);
       if (view) return;
       for (const id of PCS) {
         back[id] = 0;
         floor[LEAD_OF[id]] = 0;
       }
       showBags();
-      scene.jug(null, false, true);
-      scene.heat(null, null, [null, null, null]);
+    },
+    reset() {
+      isQuiet = false;
     },
     pickedUp(who, n) {
       const id = PCS.find((x) => LEAD_OF[x] === who);

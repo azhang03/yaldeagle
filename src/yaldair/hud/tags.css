@@ -164,8 +164,7 @@
   }
   /* A visit needs the screen for the character and its card. */
   &.ya-visiting .ya-mm {
-    opacity: 0;
-    pointer-events: none;
+    visibility: hidden;
   }
   @media (max-aspect-ratio: 1/1) {
     &.ya-visiting .ya-pill {

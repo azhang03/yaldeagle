@@ -48,7 +48,7 @@ export function createBoardPanel(host: HTMLElement, opts: { onClose(): void }): 
   };
 
   let ctx: HudContext | null = null;
-  let shown: { model: Model | null; second: number } | null = null;
+  let shown: { model: Model | null; second: number; minute: number } | null = null;
   let before: Element | null = null;
   const last = new Map<HTMLElement, string>();
   const cells = new Map<string, HTMLElement>();
@@ -63,8 +63,20 @@ export function createBoardPanel(host: HTMLElement, opts: { onClose(): void }): 
   }
 
   function write(): void {
-    const next = { model: ctx?.model ?? null, second: Math.floor((ctx?.view.t ?? 0) / 1000) };
-    if (shown && shown.model === next.model && shown.second === next.second) return;
+    // The age of old news grows while the play time stands still.
+    const next = {
+      model: ctx?.model ?? null,
+      second: Math.floor((ctx?.view.t ?? 0) / 1000),
+      minute: Math.floor((ctx?.nowMs ?? 0) / 60_000),
+    };
+    if (
+      shown &&
+      shown.model === next.model &&
+      shown.second === next.second &&
+      shown.minute === next.minute
+    ) {
+      return;
+    }
     shown = next;
     set(el.time, ctx ? clockTime(ctx.view.t) : '');
     set(el.news, ctx ? newsText(ctx) : '');

@@ -32,8 +32,6 @@ export interface LeadModel extends Lead {
   readonly root: Group;
   /** A floor point in room coordinates. The root of the lead must lie directly in the scene root. */
   lookAt(u: number, v: number): void;
-  /** An invisible box around the figure and its workplace, for taps. */
-  readonly hit: Mesh;
 }
 
 /** The length of each act, and the moment (in seconds) when the bag pops out or the hit lands. */
@@ -458,8 +456,31 @@ export class Pose {
     this.n.set(b.n);
     return this;
   }
-  private put(at: number, ...v: number[]): this {
-    this.n.set(v, at);
+  /** Up to 10 numbers from `at` on. It makes no array: each lead calls it many times a frame. */
+  private put(
+    at: number,
+    a: number,
+    b: number,
+    c: number,
+    d?: number,
+    e?: number,
+    f?: number,
+    g?: number,
+    h?: number,
+    i?: number,
+    j?: number,
+  ): this {
+    const { n } = this;
+    n[at] = a;
+    n[at + 1] = b;
+    n[at + 2] = c;
+    if (d !== undefined) n[at + 3] = d;
+    if (e !== undefined) n[at + 4] = e;
+    if (f !== undefined) n[at + 5] = f;
+    if (g !== undefined) n[at + 6] = g;
+    if (h !== undefined) n[at + 7] = h;
+    if (i !== undefined) n[at + 8] = i;
+    if (j !== undefined) n[at + 9] = j;
     return this;
   }
 }
@@ -773,7 +794,6 @@ export function createLead(L: LeadParts): LeadModel {
   return {
     root,
     height: L.height,
-    hit,
     update(dt) {
       grey = clamp01(grey + (state === 'silent' ? dt : -dt));
       if (state !== 'silent') {

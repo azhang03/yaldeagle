@@ -13,7 +13,6 @@ import {
   type Object3D,
   PlaneGeometry,
   SpotLight,
-  type Vector3,
 } from 'three';
 import { at, clamp01, deg, kit, smooth } from '../../lib/box-kit';
 import type { BoxStage } from '../../lib/box-stage';
@@ -30,10 +29,6 @@ export interface Wreck {
   board: { root: Object3D; plane: Mesh<PlaneGeometry, MeshBasicMaterial>; w: number; h: number };
   /** A place on the cockpit window. +z points out of the glass. */
   windshield: Group;
-  /** The middle of the cargo hatch, in the space of the root. */
-  hatch: Vector3;
-  /** The middle of the door sill, in the space of the root. */
-  door: Vector3;
   /** The red light of an alarm: 0 (off) to 1. */
   setAlarm(k: number): void;
 }
@@ -241,8 +236,6 @@ export function buildWreck(L: Layout): Wreck {
     root,
     board,
     windshield: plane.windshield,
-    hatch: plane.hatch,
-    door: plane.door,
     setAlarm(k) {
       alarm = clamp01(k);
       alarmPools.visible = alarm > 0;

@@ -5,7 +5,9 @@
 import type { EventKind, FeedRow, Pc, PcId, PcState } from '../data/contract';
 import { PC_IDS } from '../data/contract';
 import {
+  meanHour,
   ms,
+  needsPerson,
   staleSince,
   type Model,
   type PcView,
@@ -542,12 +544,20 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
   didicamel(ctx) {
     const { view, model } = ctx;
     const pcs = PC_IDS.map((id) => view.pcs[id]);
-    const bags = pcs.reduce((n, pc) => n + pc.bags, 0);
-    const main = `${num(bags)} ${bags === 1 ? 'bag' : 'bags'}`;
+    const words = (n: number | null): string =>
+      n === null ? UNKNOWN : `${num(n)} ${n === 1 ? 'bag' : 'bags'}`;
+    const bags = pcs.reduce<number | null>(
+      (n, pc) => (n === null || pc.bags === null ? null : n + pc.bags),
+      0,
+    );
     return (
-      mainHTML('Waits for him', main, 'One bag is one finished step that has no safe copy yet.') +
+      mainHTML(
+        'No safe copy yet',
+        words(bags),
+        'One bag is one finished step. He brings them to the plane at each copy.',
+      ) +
       both(ctx, (pc) => {
-        const bagsText = `${num(pc.bags)} ${pc.bags === 1 ? 'bag' : 'bags'}`;
+        const bagsText = words(pc.bags);
         const good = pc.now?.copy?.ok ? past(pc.now.copy.last_at, view.t) : null;
         const at = lastEvent(model, pc.id, view.t, ['copy_ok'])?.at ?? good;
         const last =
@@ -567,16 +577,14 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
     const cell = (value: string): string => `<td>${value}</td>`;
     const row = (name: string, fn: (pc: PcView) => string): string =>
       `<tr><th scope="row">${name}</th>${pcs.map((pc) => cell(fn(pc))).join('')}</tr>`;
-    const hour = pcs.map((pc) => pc.now?.hour?.from).find(Boolean);
+    const hour = meanHour(view.t);
     const live = (pc: PcView) => (pc.state === 'building' ? (pc.now?.build?.card ?? null) : null);
     const mark = (pc: PcView, text: string): string =>
       live(pc) ? `${text} <small>now</small>` : text;
     const degrees = (n: number | null | undefined): string => (n == null ? '–' : `${num(n)} °C`);
     const watts = (n: number | null | undefined): string => (n == null ? '–' : `${num(n)} W`);
     const heads = pcs.map((pc) => `<th scope="col">${label(pc)}</th>`).join('');
-    const span = hour
-      ? `<small>${clockTime(ms(hour))} to ${clockTime(ms(hour) + 3600_000)}</small>`
-      : '';
+    const span = `<small>${clockTime(hour)} to ${clockTime(hour + 3600_000)}</small>`;
     const last = pcs.some((pc) => pc.now)
       ? `${row('Memory used', (pc) => pct(pc.now?.hour?.memory))}
         ${row('Graphics card', (pc) => mark(pc, degrees(live(pc) ? live(pc)?.temp_c : pc.now?.hour?.card_temp_c)))}
@@ -613,12 +621,7 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
   clippy(ctx) {
     const { t } = ctx.view;
     const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
-    // A stopped PC can go silent. It still needs a person.
-    const calls = pcs.filter(
-      (pc) =>
-        pc.state === 'stopped' ||
-        (pc.state === 'silent' && pc.now?.needs_person && past(pc.now.last_stop_at, t) !== null),
-    );
+    const calls = pcs.filter((pc) => needsPerson(pc, t));
     const quiet = pcs.filter((pc) => pc.state === 'silent' || pc.state === null);
     const names = (list: PcView[]): string => list.map(label).join(' and ');
     let main = mainHTML('Who needs a person?', 'Nobody', 'All of it runs by itself.');
@@ -677,7 +680,7 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
 
 export const isLead = (s: Subject): s is LeadId => Object.hasOwn(PC_OF, s);
 export const isPass = (s: Subject): s is PassId => Object.hasOwn(PASSES, s);
-export const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
+const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
 
 /** The parts of a card that change with the time, as HTML by the name of their place. */
 export function cardParts(subject: Subject, ctx: HudContext | null): Record<string, string> {

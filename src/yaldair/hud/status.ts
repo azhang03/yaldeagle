@@ -53,7 +53,11 @@ export function statusWords(s: Status, now: number): { big: string; small: strin
     case 'offline':
       return { big: 'No connection', small: 'Trying again each minute' };
     case 'live':
-      return { big: t, small: `Live, ${LIVE_DELAY_MS / 60e3} minutes behind` };
+      // When no new file comes, the play time stands still and falls back further.
+      return {
+        big: t,
+        small: `Live, ${Math.round(Math.max(LIVE_DELAY_MS, now - (s.t ?? now)) / 60e3)} minutes behind`,
+      };
     case 'stale':
       return s.since === null
         ? { big: 'No news', small: 'Not known since when' }

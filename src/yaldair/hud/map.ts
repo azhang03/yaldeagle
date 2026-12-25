@@ -26,7 +26,6 @@ export interface FlightMap {
   update(route: RouteFile | null, nowMs: number): void;
   open(): void;
   close(): void;
-  isOpen(): boolean;
 }
 
 /** The labels of the large map. A smaller screen gets the list. */
@@ -93,9 +92,14 @@ function bar(kind: 'time' | 'work', p: Progress): HTMLElement {
   const row = el('span', `ya-bar ya-bar-${kind}`);
   const words = el('span', 'ya-bar-w', kind === 'time' ? 'Time ' : 'Work ');
   words.append(el('b', '', pct(share)));
+  // An empty bar would say that nothing is done.
+  if (share === null) {
+    row.append(words);
+    return row;
+  }
   const track = el('span', 'ya-bar-t');
   const fill = el('i', 'ya-bar-f');
-  fill.style.width = `${((share ?? 0) * 100).toFixed(2)}%`;
+  fill.style.width = `${(share * 100).toFixed(2)}%`;
   track.append(fill);
   if (kind === 'work' && p.work !== null && p.time > p.work) {
     const gap = el('i', 'ya-bar-gap', p.time - p.work > 0.2 ? 'Mind the gap' : '');
@@ -139,7 +143,6 @@ export function createMap(host: HTMLElement): FlightMap {
 
   let shown: { route: RouteFile; places: Place[]; p: Progress } | null = null;
   let key: string | null = null;
-  let last: RouteFile | null = null;
 
   function drawSmall(): void {
     const screen = el('span', 'ya-mm-screen');
@@ -408,9 +411,8 @@ export function createMap(host: HTMLElement): FlightMap {
     root,
     screen: small,
     update(file, nowMs) {
-      const next = file ? new Date(nowMs).toDateString() : '';
-      if (file === last && next === key) return;
-      last = file;
+      const next = file ? `${file.built_at} ${new Date(nowMs).toDateString()}` : '';
+      if (next === key) return;
       key = next;
       shown = file
         ? { route: file, places: placeStops(file, nowMs), p: progress(file, nowMs) }
@@ -421,6 +423,5 @@ export function createMap(host: HTMLElement): FlightMap {
     },
     open,
     close,
-    isOpen: () => !veil.hidden,
   };
 }

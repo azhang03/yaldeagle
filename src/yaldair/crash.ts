@@ -191,6 +191,7 @@ export function mountCrash(
       stage.resetView();
       hangBoard();
       if (view) director.jump(view);
+      else director.reset();
     }
     updateInsets();
     visit.resized();
@@ -210,11 +211,16 @@ export function mountCrash(
       model = null;
       view = null;
       if (replay) replay.root.hidden = true;
+      map.update(null, wallNow());
       return;
     }
     model = buildModel(files);
-    const bounds = (): { start: number; end: number } =>
-      model ? { start: model.start, end: model.end } : { start: 0, end: 0 };
+    // The files can run ahead of the live page. A replay must not show what comes next.
+    const bounds = (): { start: number; end: number } => {
+      if (!model) return { start: 0, end: 0 };
+      const { start, end } = model;
+      return { start, end: Math.max(start, Math.min(end, wallNow() - LIVE_DELAY_MS)) };
+    };
     clock ??= createClock(bounds, clockOptions(), () => wallNow() - LIVE_DELAY_MS);
     if (!replay) {
       const c = clock;
@@ -243,7 +249,8 @@ export function mountCrash(
     const now = wallNow();
     if (model && clock) view = stateAt(model, clock.t);
     const ctx = context();
-    page = boardPage(ctx, performance.now() / 1000);
+    const old = model && clock?.live ? staleSince(model, now) : null;
+    page = boardPage(ctx, performance.now() / 1000, old);
     if (visit.subject) card.update(ctx);
     if (panel.isOpen()) panel.update(ctx);
     if (!model || !clock || !view) {
@@ -252,7 +259,6 @@ export function mountCrash(
       status.update({ kind, t: null, since: null, recordingSince: null });
       return;
     }
-    const old = clock.live ? staleSince(model, now) : null;
     if (old === null) director.apply(view);
     else director.quiet(QUIET.stale, view);
     status.update({

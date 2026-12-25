@@ -19,10 +19,10 @@ import type { Model } from '../scene/types';
 
 export interface Dog extends Model {
   readonly update: (dt: number, t: number) => void;
-  /** The heat of the machines, 0 to 1. */
-  setHeat(k: number): void;
-  /** The load of the machines, 0 to 1. */
-  setLoad(k: number): void;
+  /** The heat of the machines, 0 to 1. null: not known, and the lights are grey. */
+  setHeat(k: number | null): void;
+  /** The load of the machines, 0 to 1. null: not known. */
+  setLoad(k: number | null): void;
   /** The needles of the dials, from the left. A share is 0 to 1. Null is no value. */
   setDials(values: { share: number | null }[]): void;
 }
@@ -212,18 +212,21 @@ export function buildDog(): Dog {
   const COOL = new Color('#46e07c');
   const WARM = new Color('#ffa32b');
   const HOT = new Color('#ff3b2a');
+  const DULL = new Color('#6b7484');
   const heatColor = new Color();
   let heat = 0;
   let heatTo = 0;
-  let load = 0.2;
-  let loadTo = 0.2;
+  let known = false;
+  let load = 0;
+  let loadTo = 0;
   // The blink of the lights runs on its own clock, so a new load does not make it jump.
   let blink = 0;
 
   function update(dt: number, t: number): void {
     heat = MathUtils.damp(heat, heatTo, 2.5, dt);
     load = MathUtils.damp(load, loadTo, 2.5, dt);
-    if (heat < 0.5) heatColor.lerpColors(COOL, WARM, heat * 2);
+    if (!known) heatColor.copy(DULL);
+    else if (heat < 0.5) heatColor.lerpColors(COOL, WARM, heat * 2);
     else heatColor.lerpColors(WARM, HOT, heat * 2 - 1);
 
     blink += dt * (0.7 + load * 7);
@@ -235,7 +238,7 @@ export function buildDog(): Dog {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     });
     fan.rotation.z -= dt * (0.8 + load * 16);
-    glowMat.color.copy(heatColor).multiplyScalar(0.12 + heat * 0.6);
+    glowMat.color.copy(heatColor).multiplyScalar(known ? 0.12 + heat * 0.6 : 0.04);
 
     // He pants: slowly when it is cool, quickly when it is hot.
     const pant = Math.sin(t * (2 + Math.round(heatTo * 3) * 2));
@@ -290,10 +293,11 @@ export function buildDog(): Dog {
     height: 2.1,
     update,
     setHeat(v) {
-      heatTo = clamp01(v);
+      known = v !== null;
+      heatTo = clamp01(v ?? 0);
     },
     setLoad(v) {
-      loadTo = clamp01(v);
+      loadTo = clamp01(v ?? 0);
     },
     setDials(values) {
       dials.forEach((n, i) => {

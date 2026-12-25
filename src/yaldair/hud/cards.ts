@@ -464,7 +464,17 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
     subject = null;
     box = null;
     document.removeEventListener('keydown', onKey);
-    if (inside && before instanceof HTMLElement) before.focus({ preventScroll: true });
+    if (inside && before instanceof HTMLElement) {
+      // The name tags are off during a visit. They come back with the next frame.
+      const back = before;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (root.hidden && document.activeElement === document.body) {
+            back.focus({ preventScroll: true });
+          }
+        }),
+      );
+    }
     before = null;
   }
   function dismiss(): void {

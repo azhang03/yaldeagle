@@ -256,8 +256,22 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
     return dayWord(start);
   }
 
+  /** Draws a part again. A focus in it goes to the pressed button, or to the first control. */
+  function redraw(part: HTMLElement, draw: () => void): void {
+    const inside = part.contains(document.activeElement);
+    draw();
+    if (!inside) return;
+    const next = part.querySelector<HTMLElement>('[aria-pressed="true"], button, select');
+    (next ?? play).focus({ preventScroll: true });
+  }
+
+  let daysKey = '';
   function drawDays(): void {
     const all = daysFrom(model.start, model.end);
+    // Each poll brings a new model. The same days stay, so an open list stays open.
+    const key = [day, dayStart(deps.now()), model.files.live.recording_since, ...all].join();
+    if (key === daysKey) return;
+    daysKey = key;
     const recent = all.slice(-DAY_BUTTONS);
     const older = all.slice(0, -DAY_BUTTONS);
     const parts: HTMLElement[] = [];
@@ -291,6 +305,7 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
     days.replaceChildren(...parts, box, since);
   }
 
+  let jumpsKey = '';
   function drawDay(): void {
     // The files run some minutes ahead of the live page. The box must not tell what comes next.
     const until = Math.min(dayEnd, deps.now() - LIVE_DELAY_MS);
@@ -328,13 +343,13 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
       }),
     );
     // The key names only the colors of this day.
-    const key: [Piece['state'], string][] = [
+    const colors: [Piece['state'], string][] = [
       ...(Object.keys(STATE_WORD) as PcState[]).map((s): [PcState, string] => [s, STATE_WORD[s]]),
       ['unloaded', 'Loading'],
       [null, NO_RECORD],
     ];
     legend.replaceChildren(
-      ...key
+      ...colors
         .filter(([s]) => seen.has(s))
         .map(([s, word]) => {
           const e = el('span', '', word);
@@ -343,6 +358,12 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
         }),
       el('em', '', 'Your local time'),
     );
+    const quiet = seen.has('unloaded')
+      ? 'Loading this day'
+      : 'No big moments on this day. Boring flights are good flights.';
+    const key = [day, quiet, ...list.map((e) => `${e.at}${e.pc}${e.kind}`)].join();
+    if (key === jumpsKey) return;
+    jumpsKey = key;
     jumps.replaceChildren(
       ...(list.length
         ? list.map((e) => {
@@ -359,15 +380,7 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
             );
             return b;
           })
-        : [
-            el(
-              'span',
-              'ya-box-quiet',
-              seen.has('unloaded')
-                ? 'Loading this day'
-                : 'No big moments on this day. Boring flights are good flights.',
-            ),
-          ]),
+        : [el('span', 'ya-box-quiet', quiet)]),
     );
   }
 
@@ -403,8 +416,8 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
     if (!open) return;
     if (stale) {
       stale = false;
-      drawDays();
-      drawDay();
+      redraw(days, drawDays);
+      redraw(jumps, drawDay);
       lastPos = '';
       lastSec = NaN;
     }

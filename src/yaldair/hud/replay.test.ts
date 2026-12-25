@@ -53,6 +53,7 @@ describe('pieces', () => {
       days: new Map(days),
       route: null,
       totals: null,
+      hourBefore: new Map(),
     });
   const from = at('2026-06-01T23:50:00Z');
   const to = at('2026-06-02T00:30:00Z');

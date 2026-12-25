@@ -12,7 +12,13 @@ const SUBJECTS: Subject[] = [...STILL, 'dididragon', 'didicamel', ...DEAD];
 function context(over: Partial<LiveFile> = {}, t = T, nowMs = NOW): HudContext {
   const live = makeLive(over);
   const days = new Map([['2026-06-02', makeDay('2026-06-02')]]);
-  const model = buildModel({ live, days, route: makeRoute(), totals: makeTotals() });
+  const model = buildModel({
+    live,
+    days,
+    route: makeRoute(),
+    totals: makeTotals(),
+    hourBefore: new Map(),
+  });
   return { view: stateAt(model, ms(t)), model, nowMs };
 }
 /** Michael's PC in a state, and the other one at normal work. */

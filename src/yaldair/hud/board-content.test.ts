@@ -28,7 +28,13 @@ function context(
     events: [],
   });
   const totals = makeTotals({ items });
-  const model = buildModel({ live, days: new Map(), route: null, totals });
+  const model = buildModel({
+    live,
+    days: new Map(),
+    route: null,
+    totals,
+    hourBefore: new Map(),
+  });
   return { view: stateAt(model, T), model, nowMs: T };
 }
 const LINES: TotalItem = { id: 'a', label: 'Lines of code read', value: 1_230_000, unit: 'lines' };
@@ -105,4 +111,12 @@ it('writes a total for a person', () => {
 it('breaks a text into lines of the board', () => {
   expect(wrap('Real bugs worked on')).toEqual(['Real bugs', 'worked on']);
   expect(wrap('Supercalifragilistic', 8)).toEqual(['Supercal']);
+});
+
+it('shows no flight when the news is old', () => {
+  const page = boardPage(context(), 0, T);
+  fits(page);
+  const words = page.lines.map((l) => l.text).join(' ');
+  expect(words).toContain('NO NEWS');
+  expect(words).not.toContain('WORKING');
 });

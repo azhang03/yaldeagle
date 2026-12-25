@@ -15,7 +15,7 @@ export interface HitBox {
 export interface Dead {
   root: Group;
   /**
-   * One group for each body, with `userData.dead`. Each holds an unseen box, so a ray finds it.
+   * One group for each body, with an unseen box, so a ray finds it.
    * The pricer is not in `root`: put it on the window of the cockpit.
    */
   bodies: Record<DeadName, Group>;
@@ -29,9 +29,8 @@ const unseen = new MeshBasicMaterial();
  * The pricer, spread out on a window. He lies in the xy plane with his face to the glass at
  * z = 0, and +z points away from the glass. He is about 1.3 wide and 1.3 tall around the origin.
  */
-export function buildPricer(): Group {
+function buildPricer(): Group {
   const g = new Group();
-  g.userData.dead = 'pricer' satisfies DeadName;
   const k = deadKit();
   pricerOnGlass(k, g);
   const mesh = k.merge(g);
@@ -55,7 +54,6 @@ export function buildDead(layout: Layout): Dead {
     const [u, v, turn = 0] = layout.dead[name];
     const body = new Group();
     body.name = `dead-${name}`;
-    body.userData.dead = name;
     body.position.set(u, 0, v);
     body.rotation.y = turn;
     root.add(body);

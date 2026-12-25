@@ -137,10 +137,10 @@ export function buildTub(): Tub {
 
   const live = waterMat.color.clone();
   const dull = waterMat.color.clone().set(NO_WATER);
-  let level = 0.8;
-  let levelTo = 0.8;
-  let known = 1;
-  let knownTo = 1;
+  let level = 0;
+  let levelTo = 0;
+  let known = 0;
+  let knownTo = 0;
   // 0 he stands, 1 he lies flat. The time of the last change drives the motion.
   let empty = false;
   let clock = 9;

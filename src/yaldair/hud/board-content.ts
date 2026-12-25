@@ -5,6 +5,7 @@ import { PC_IDS } from '../data/contract';
 import type { PcView } from '../data/model';
 import { big, num } from '../data/text';
 import {
+  clockTime,
   NOT_KEPT,
   NO_SIGNAL,
   STATE_JOKE,
@@ -102,8 +103,15 @@ export function totalText(value: number | null, unit: string | null): string {
   return `$${value >= 1e6 ? big(value) : num(value)}`;
 }
 
-/** The page of the 3D board after `seconds`: the flights, then one total, then the flights. */
-export function boardPage(ctx: HudContext | null, seconds: number): BoardPage {
+/**
+ * The page of the 3D board after `seconds`: the flights, then one total, then the flights. `old`
+ * is the time of the last news when it is old: then the board shows no flight.
+ */
+export function boardPage(
+  ctx: HudContext | null,
+  seconds: number,
+  old: number | null = null,
+): BoardPage {
   if (!ctx) {
     return {
       title: 'DEPARTURES',
@@ -111,6 +119,17 @@ export function boardPage(ctx: HudContext | null, seconds: number): BoardPage {
       lines: fill([
         EMPTY,
         ...wrap(caps(NO_SIGNAL)).map((text) => ({ text, tone: 'off' as const })),
+      ]),
+    };
+  }
+  if (old !== null) {
+    return {
+      title: 'DEPARTURES',
+      side: '',
+      lines: fill([
+        EMPTY,
+        { text: 'NO NEWS', tone: 'warn' },
+        { text: `SINCE ${clockTime(old)}`, tone: 'off' },
       ]),
     };
   }

@@ -36,14 +36,9 @@ export interface Dragon extends Model {
   still(t: number): void;
 }
 
-export interface DragonOptions {
-  /** The middle of his bed on the back of the plane: [u, v, y]. */
-  perch?: AirPoint;
-  /** The radius of the fuselage under the bed. */
-  hull?: number;
-}
-
 // Sizes in room units.
+/** The radius of the plane under his bed. */
+const HULL = 1.25;
 /** The length of the body from the neck to the tip of the tail. */
 const BODY = 5.3;
 const BONES = 34;
@@ -223,7 +218,7 @@ function lights(): {
   };
 }
 
-export function buildDididragon(layout: Layout, options: DragonOptions = {}): Dragon {
+export function buildDididragon(layout: Layout): Dragon {
   const root = new Group();
   const material = boneMaterial();
   const { head, jaw } = skull(material);
@@ -240,8 +235,7 @@ export function buildDididragon(layout: Layout, options: DragonOptions = {}): Dr
   const yaw = layout.plane.yaw;
   const axis = [Math.cos(yaw), -Math.sin(yaw)] as const;
   const [noseU, noseV] = layout.plane.nose;
-  const hull = options.hull ?? 1.25;
-  const perch = options.perch ?? [noseU + axis[0] * 3.4, noseV + axis[1] * 3.4, 2.37];
+  const perch: AirPoint = [noseU + axis[0] * 3.4, noseV + axis[1] * 3.4, 2.37];
 
   /** The lowest height for the middle of his body over the floor point (u, v). */
   function floorAt(u: number, v: number): number {
@@ -285,7 +279,7 @@ export function buildDididragon(layout: Layout, options: DragonOptions = {}): Dr
       const u = Math.cos(a) * r - 0.1;
       const v = Math.sin(a) * r;
       const w = u * axis[1] - v * axis[0];
-      const drop = hull - Math.sqrt(Math.max(0.05, hull * hull - w * w));
+      const drop = HULL - Math.sqrt(Math.max(0.05, HULL * HULL - w * w));
       raw.push(perch[0] + u, perch[2] + 0.18 + 0.62 * smooth(f * 1.05) - drop * 0.8, perch[1] + v);
     }
     return even(raw);

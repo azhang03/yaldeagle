@@ -15,6 +15,9 @@ export interface Tags<K extends string> {
 }
 
 interface Item {
+  /** The place on the screen that the element has now. */
+  x: number;
+  y: number;
   root: HTMLElement;
   line: HTMLElement;
   detail: HTMLElement;
@@ -56,7 +59,7 @@ export function createTags<K extends string>(
     chip.addEventListener('click', () => deps.onTap(key));
     root.append(bubble, chip);
     layer.append(root);
-    items.set(key, { root, line, detail, bubble, left: 0, shown: '' });
+    items.set(key, { x: NaN, y: NaN, root, line, detail, bubble, left: 0, shown: '' });
   }
 
   return {
@@ -98,6 +101,10 @@ export function createTags<K extends string>(
         if (it.root.hidden === on) it.root.hidden = !on;
         if (!s || !on) continue;
         const y = Math.max(s.y, top);
+        // Half a pixel shows no difference, and most of the characters stand still.
+        if (Math.abs(s.x - it.x) < 0.5 && Math.abs(y - it.y) < 0.5) continue;
+        it.x = s.x;
+        it.y = y;
         it.root.style.transform = `translate(${s.x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       }
     },
