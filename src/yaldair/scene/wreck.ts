@@ -19,7 +19,7 @@ import type { BoxStage } from '../../lib/box-stage';
 import type { Layout } from './layout';
 import { beamMaterial, buildEngine, buildPlane, buildSlide, lightBeam } from './plane';
 import { PAL, bake, between, paint, pool, poolMat, resetRandom, screenTex } from './wreck-kit';
-import { buildRoom, engineSpot } from './wreck-room';
+import { buildRoom, engineSpot, type Rearrange } from './wreck-room';
 
 export interface Wreck {
   root: Group;
@@ -68,10 +68,10 @@ function buildBoard(L: Layout): Wreck['board'] {
   return { root: k.g, plane, w, h };
 }
 
-export function buildWreck(L: Layout): Wreck {
+export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
   resetRandom(L.name === 'wide' ? 11 : 23);
   const wide = L.name === 'wide';
-  const root = bake(buildRoom(L));
+  const root = bake(buildRoom(L, rearrange));
   const plane = buildPlane(L);
   root.add(plane.root, buildSlide(plane.door, L.slideFoot));
 
@@ -156,7 +156,8 @@ export function buildWreck(L: Layout): Wreck {
     screen.g.position.set(1.62, 1.12, -4.62);
     screen.g.rotation.set(-0.12, -0.3, -0.2);
   } else {
-    screen.g.position.set(-0.55, 0.4, 6.35);
+    const [su, sv] = rearrange?.([-0.55, 6.35]) ?? [-0.55, 6.35];
+    screen.g.position.set(su, 0.4, sv);
     screen.g.rotation.set(-0.5, 0.4, 0.16);
   }
   root.add(screen.g);
