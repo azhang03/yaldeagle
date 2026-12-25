@@ -1,14 +1,13 @@
 // The bee, an aura of the idle. Five flat black rings lie on an egg that you cannot see, around
-// him and his blade. They move down all the time. A small bee circles him. The rubble is gone,
-// because the bee deleted it: he sits over a black hole.
-//
-// All versions share one clock, one path for the rings, and one path for the bee.
+// him and his blade. The egg stands upright and each ring is level, so they go straight down, all
+// the time. A dry brush paints them. A small bee, a drawing in black and bone white, circles him.
+// It cuts a black hole in one circle on the ground, and the rubble turns down into it as water
+// down a drain. He sits over the hole until the rubble comes back.
 import {
-  BoxGeometry,
   Box3,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
+  type CanvasTexture,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -17,12 +16,9 @@ import {
   Euler,
   Group,
   IcosahedronGeometry,
-  InstancedMesh,
-  type Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   type Object3D,
   Quaternion,
   RepeatWrapping,
@@ -32,36 +28,29 @@ import {
 import { clamp01, ease, smooth, texture, type Vec3 } from '../../lib/box-kit';
 import { mergeParts, type Part } from '../../lib/fuse';
 import { createRandom } from '../../lib/rng';
-import { INK, inkOnGround, type Aura, type AuraContext, type Versions } from './peerless-kit';
+import { SHOW } from './peerless-cycle';
+import { INK, inkOnGround, type Aura, type AuraContext } from './peerless-kit';
 
 const TAU = Math.PI * 2;
-/** The seconds of one show. */
-const LENGTH = 15;
-/** The first ring comes in, and the last ring has its turn. */
-const RINGS_IN = 1.3;
-const RINGS_OUT = 12.3;
-const RINGS = 5;
-/** The part of the egg that a ring goes down in one second. */
-const FLOW = 1 / 6.5;
-/** The radius of the hole. The rubble fits in it. */
-const HOLE = 0.98;
+/** The pale parts of the bee. */
+const BONE = '#f3eee2';
 
 // The rings.
 
-/** The egg that the rings lie on. */
-interface Egg {
-  /** Its half width and its half height. */
-  r: number;
-  h: number;
-  /** The height of its middle. */
-  y: number;
-  /** How far its middle is toward the blade, as a part of the way there: along x and along z. */
-  aside: readonly [number, number];
-  /** Its turn about x and about z. */
-  lean: readonly [number, number];
-  /** Half the width of the tape at the middle of the egg. */
-  tape: number;
-}
+/** The egg that the rings lie on: its half width, its half height, and the height of its middle. */
+const EGG = { r: 0.9, h: 1.2, y: 1.11 } as const;
+/** Half the width of the tape at the middle of the egg. */
+const TAPE = 0.085;
+const RINGS = 5;
+/** The straight pieces of one ring. */
+const PIECES = 80;
+/** The turn of the tape about the long axis, in radians for each second. */
+const SPIN = -0.5;
+/** The seconds of the show when the first ring comes in, and when the last ring has its turn. */
+const RINGS_IN = 1.3;
+const RINGS_OUT = 12.3;
+/** The part of the egg that a ring goes down in one second. */
+const FLOW = 1 / 6.5;
 
 /**
  * How far the flow of the rings is. Ring number i is at the part `flow - i / 5` of its way: 0 is
@@ -83,66 +72,60 @@ function ringAt(slot: number, flow: number): number {
 }
 
 /** Half the angle that the tape covers on the egg. It is less than `polar`, so no ring turns over. */
-function tapeAngle(egg: Egg, polar: number): number {
+function tapeAngle(polar: number): number {
   const sin = Math.sin(polar);
-  const along = Math.hypot(egg.r * Math.cos(polar), egg.h * sin);
-  return (egg.tape * sin * (2 - sin)) / along;
+  const along = Math.hypot(EGG.r * Math.cos(polar), EGG.h * sin);
+  return (TAPE * sin * (2 - sin)) / along;
 }
 
-interface Rings {
-  readonly mesh: Object3D;
-  /** flow: see `flowAt`. spin: the turn of the tape about the long axis. */
-  pose(flow: number, spin: number): void;
-}
-
-/**
- * Rings of smooth tape. The picture `map` goes along the tape once. `thick` gives the width of
- * the tape by the angle along it: 1 is full.
- */
-function smoothRings(
-  egg: Egg,
-  map: CanvasTexture,
-  thick: (angle: number) => number,
-  segments = 80,
-): Rings {
-  const row = segments + 1;
+/** The rings around the middle of the egg. `pose` puts them at a second of the show. */
+function buildRings(): { mesh: Mesh; pose(s: number): void } {
+  const row = PIECES + 1;
   const position = new BufferAttribute(new Float32Array(RINGS * row * 2 * 3), 3);
   position.setUsage(DynamicDrawUsage);
   const uv = new Float32Array(RINGS * row * 2 * 2);
   const index: number[] = [];
   const cos = new Float32Array(row);
   const sin = new Float32Array(row);
+  // The width of the tape: 1 is full. The brush presses a little harder at three places. They are
+  // even around the ring and turn with the tape, so no side of a ring looks heavier.
   const wide = new Float32Array(row);
   for (let i = 0; i < row; i++) {
-    wide[i] = thick((i / segments) * TAU);
-    cos[i] = Math.cos((i / segments) * TAU);
-    sin[i] = Math.sin((i / segments) * TAU);
+    const a = (i / PIECES) * TAU;
+    cos[i] = Math.cos(a);
+    sin[i] = Math.sin(a);
+    wide[i] = 0.88 + 0.12 * Math.cos(a * 3);
   }
   for (let ring = 0; ring < RINGS; ring++) {
     for (let i = 0; i < row; i++) {
       const v = (ring * row + i) * 2;
-      const u = i / segments + ring * 0.37;
+      const u = i / PIECES + ring * 0.37;
       uv.set([u, 1, u, 0], v * 2);
-      if (i < segments) index.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+      if (i < PIECES) index.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
     }
   }
   const shape = new BufferGeometry();
   shape.setAttribute('position', position);
   shape.setAttribute('uv', new BufferAttribute(uv, 2));
   shape.setIndex(index);
-  const mesh = new Mesh(shape, new MeshBasicMaterial({ map, side: DoubleSide, alphaTest: 0.5 }));
+  const mesh = new Mesh(
+    shape,
+    new MeshBasicMaterial({ map: brushPicture(), side: DoubleSide, alphaTest: 0.5 }),
+  );
+  // The points move in each frame, so the bounds of the shape are not correct.
   mesh.frustumCulled = false;
   return {
     mesh,
-    pose(flow, spin) {
-      const cs = Math.cos(spin);
-      const sn = Math.sin(spin);
+    pose(s) {
+      const flow = flowAt(s);
+      const cs = Math.cos(s * SPIN);
+      const sn = Math.sin(s * SPIN);
       let v = 0;
       for (let slot = 0; slot < RINGS; slot++) {
         const part = ringAt(slot, flow);
         // A slot with no ring lies on the top point of the egg and has no area.
         const polar = Math.max(0, part) * Math.PI;
-        const half = part < 0 ? 0 : tapeAngle(egg, polar);
+        const half = part < 0 ? 0 : tapeAngle(polar);
         for (let i = 0; i < row; i++) {
           const c = cos[i] ?? 0;
           const n = sin[i] ?? 0;
@@ -151,8 +134,8 @@ function smoothRings(
           const reach = half * (wide[i] ?? 1);
           for (let side = -1; side <= 1; side += 2) {
             const a = polar + side * reach;
-            const r = egg.r * Math.sin(a);
-            position.setXYZ(v++, x * r, egg.h * Math.cos(a), z * r);
+            const r = EGG.r * Math.sin(a);
+            position.setXYZ(v++, x * r, EGG.h * Math.cos(a), z * r);
           }
         }
       }
@@ -161,68 +144,9 @@ function smoothRings(
   };
 }
 
-/** Rings of straight plates. The faces are black, and the cut edges are a little lighter. */
-function plateRings(egg: Egg, plates = 12, thickness = 0.035): Rings {
-  const shape = new BoxGeometry(1, 1, 1);
-  const color = new Float32Array(24 * 3);
-  // The faces of a box, four corners each: +x, -x, +y, -y, +z, -z.
-  ['#1d1a29', '#1d1a29', '#4a4562', '#34304a', INK, INK].forEach((hex, face) => {
-    const c = new Color(hex);
-    for (let i = 0; i < 4; i++) color.set([c.r, c.g, c.b], (face * 4 + i) * 3);
-  });
-  shape.setAttribute('color', new BufferAttribute(color, 3));
-  const mesh = new InstancedMesh(
-    shape,
-    new MeshBasicMaterial({ vertexColors: true }),
-    RINGS * plates,
-  );
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  const m = new Matrix4();
-  const x = new Vector3();
-  const y = new Vector3();
-  const z = new Vector3();
-  return {
-    mesh,
-    pose(flow, spin) {
-      let n = 0;
-      for (let slot = 0; slot < RINGS; slot++) {
-        const part = ringAt(slot, flow);
-        const polar = Math.max(0, part) * Math.PI;
-        const r = egg.r * Math.sin(polar);
-        const half = part < 0 ? 0 : tapeAngle(egg, polar);
-        const wide = 2 * half * Math.hypot(egg.r * Math.cos(polar), egg.h * Math.sin(polar));
-        for (let i = 0; i < plates; i++) {
-          // Each second ring is half a plate farther and turns the other way.
-          const way = slot % 2 === 0 ? 1 : -1;
-          const a = ((i + (slot % 2) / 2) / plates) * TAU + spin * way;
-          const c = Math.cos(a);
-          const w = Math.sin(a);
-          // The axes of the plate: along the ring, up the egg, and out of the egg.
-          x.set(-w, 0, c);
-          y.set(
-            -egg.r * Math.cos(polar) * c,
-            egg.h * Math.sin(polar),
-            -egg.r * Math.cos(polar) * w,
-          );
-          y.normalize();
-          z.crossVectors(x, y);
-          const thin = part < 0 ? 0 : thickness * Math.min(1, r * 4);
-          x.multiplyScalar(part < 0 ? 0 : 2 * r * Math.tan(Math.PI / plates) * 0.96);
-          y.multiplyScalar(wide);
-          z.multiplyScalar(thin);
-          m.makeBasis(x, y, z).setPosition(c * r, egg.h * Math.cos(polar), w * r);
-          mesh.setMatrixAt(n++, m);
-        }
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-    },
-  };
-}
-
 // The pictures of the tape and of the wings.
 
-function canvas(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void): CanvasTexture {
+function picture(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -231,22 +155,15 @@ function canvas(w: number, h: number, draw: (x: CanvasRenderingContext2D) => voi
   return texture(c);
 }
 
-/** Clean black tape. A thin line on each edge keeps it apart from the hole and from his coat. */
-function cleanTape(): CanvasTexture {
-  return canvas(8, 64, (x) => {
-    x.fillStyle = '#57526f';
-    x.fillRect(0, 0, 8, 64);
-    x.fillStyle = INK;
-    x.fillRect(0, 5, 8, 54);
-  });
-}
-
-/** Tape from a dry brush: ragged edges, and pale scratches along it. It has no seam. */
-function brushTape(): CanvasTexture {
+/**
+ * Tape from a dry brush: ragged edges, and pale scratches along it. It goes along a ring once and
+ * has no seam.
+ */
+function brushPicture(): CanvasTexture {
   const w = 2048;
   const h = 96;
   const random = createRandom(77);
-  const map = canvas(w, h, (x) => {
+  const map = picture(w, h, (x) => {
     x.lineCap = 'round';
     // Each stroke has a second copy one turn away, so it can go over the seam.
     const stroke = (from: number, y: number, long: number, wide: number, color: string): void => {
@@ -271,7 +188,7 @@ function brushTape(): CanvasTexture {
       for (const y of [23, h - 23])
         stroke(from + random() * 60, y, 200 + random() * 60, 3, '#5d5774');
     }
-    // The other scratches come in groups, more of them near the edges.
+    // The other scratches come in groups.
     for (let group = 0; group < 12; group++) {
       const from = random() * w;
       const edge = random() < 0.5 ? 1 : -1;
@@ -289,15 +206,15 @@ function brushTape(): CanvasTexture {
 }
 
 /**
- * The left pair of wings: a long one and a short one, with veins. The root is at the left edge
- * of the picture, at the middle of its height.
+ * The wings of one side: a long one and a short one, with veins. The root is at the left edge of
+ * the picture, at the middle of its height.
  */
-function wingPicture(fill: string, line: string): CanvasTexture {
-  return canvas(256, 256, (x) => {
+function wingPicture(): CanvasTexture {
+  return picture(256, 256, (x) => {
     x.lineJoin = 'round';
     x.lineCap = 'round';
-    x.strokeStyle = line;
-    x.fillStyle = fill;
+    x.strokeStyle = INK;
+    x.fillStyle = BONE;
     const wing = (edge: () => void, veins: readonly (readonly number[])[]): void => {
       x.beginPath();
       edge();
@@ -343,52 +260,31 @@ function wingPicture(fill: string, line: string): CanvasTexture {
   });
 }
 
-// The bee. It faces +z. Its middle is the middle of its chest.
+// The insect.
 
-interface Bug {
-  readonly root: Group;
-  /** The left wing and the right wing. Each one turns about its own origin. */
-  readonly wings: readonly [Object3D, Object3D];
-}
-
-/** One solid with one color for each part. */
-interface Bit {
-  shape: BufferGeometry;
-  p: Vec3;
-  s?: Vec3;
-  r?: Vec3;
-  color: string;
-}
-
-function solid(bits: readonly Bit[], material: Material): Mesh {
-  const parts = bits.map(({ shape, p, s = [1, 1, 1], r = [0, 0, 0], color }): Part => ({
-    geometry: shape,
-    matrix: new Matrix4().compose(
+/**
+ * The bee as an insect. It faces +z, and its origin is the middle of its chest. Each wing turns
+ * about its own origin: first the one on +x, then the one on -x.
+ */
+function buildInsect(): { root: Group; wings: readonly [Mesh, Mesh] } {
+  const root = new Group();
+  const parts: Part[] = [];
+  const none: Vec3 = [0, 0, 0];
+  const add = (
+    geometry: BufferGeometry,
+    color: string,
+    p: Vec3,
+    r: Vec3 = none,
+    s: Vec3 = [1, 1, 1],
+  ): void => {
+    const matrix = new Matrix4().compose(
       new Vector3(...p),
       new Quaternion().setFromEuler(new Euler(...r)),
       new Vector3(...s),
-    ),
-    color: new Color(color),
-  }));
-  return new Mesh(mergeParts(parts, true), material);
-}
+    );
+    parts.push({ geometry, matrix, color: new Color(color) });
+  };
 
-/** The colors and the shape of a round bee. */
-interface BeeLook {
-  pale: string;
-  dark: string;
-  wing: string;
-  vein: string;
-  /** Flat paper colors that take no light, as in a drawing. */
-  drawn: boolean;
-  /** How far the abdomen hangs down, in radians. */
-  hang: number;
-  sting: number;
-}
-
-function roundBee(look: BeeLook): Bug {
-  const root = new Group();
-  const bits: Bit[] = [];
   // The chest is a ball of rough hair, and the head is a smaller one.
   const hair = new IcosahedronGeometry(0.056, 1);
   const p = hair.getAttribute('position');
@@ -396,71 +292,51 @@ function roundBee(look: BeeLook): Bug {
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     // The same corner of two faces gets the same push.
-    const push = 1 + 0.14 * Math.sin(v.x * 210 + v.y * 330 + v.z * 170);
-    p.setXYZ(i, v.x * push, v.y * push, v.z * push);
+    v.multiplyScalar(1 + 0.14 * Math.sin(v.x * 210 + v.y * 330 + v.z * 170));
+    p.setXYZ(i, v.x, v.y, v.z);
   }
-  hair.computeVertexNormals();
-  bits.push({ shape: hair, p: [0, 0, 0], color: look.dark });
-  bits.push({
-    shape: new SphereGeometry(0.036, 10, 8),
-    p: [0, -0.008, 0.07],
-    s: [1.15, 1, 0.9],
-    color: look.dark,
-  });
+  add(hair, INK, none);
+  add(new SphereGeometry(0.036, 10, 8), INK, [0, -0.008, 0.07], none, [1.15, 1, 0.9]);
+  // The eyes and the feelers.
   for (const side of [-1, 1]) {
-    bits.push({
-      shape: new SphereGeometry(0.014, 8, 6),
-      p: [side * 0.032, 0.004, 0.084],
-      color: look.pale,
-    });
-    bits.push({
-      shape: new CylinderGeometry(0.004, 0.006, 0.07, 5),
-      p: [side * 0.022, 0.04, 0.1],
-      r: [0.7, 0, -side * 0.35],
-      color: look.dark,
-    });
+    add(new SphereGeometry(0.014, 8, 6), BONE, [side * 0.032, 0.004, 0.084]);
+    add(
+      new CylinderGeometry(0.004, 0.006, 0.07, 5),
+      INK,
+      [side * 0.022, 0.04, 0.1],
+      [0.7, 0, -side * 0.35],
+    );
   }
-  // The abdomen: slices of an egg, dark and pale in turn. It hangs from the chest.
-  const turn = new Quaternion().setFromEuler(new Euler(Math.PI / 2 - look.hang, 0, 0));
-  const egg = (u: number): number => 0.066 * Math.sin(Math.PI * (0.16 + 0.72 * u)) ** 0.8;
+
+  // The abdomen: slices of an egg, pale and dark in turn. It hangs from the chest, and the sting
+  // is at its end.
+  const tilt = Math.PI / 2 - 0.75;
+  const below = (down: number): Vec3 => [0, -down * Math.cos(tilt), -down * Math.sin(tilt)];
+  const radius = (u: number): number => 0.066 * Math.sin(Math.PI * (0.16 + 0.72 * u)) ** 0.8;
   const slices = 6;
   const slice = 0.027;
-  const place = (down: number): Vec3 => {
-    v.set(0, -down, 0).applyQuaternion(turn);
-    return [v.x, v.y, v.z];
-  };
-  const angle: Vec3 = [Math.PI / 2 - look.hang, 0, 0];
+  const waist = 0.05;
+  const sting = 0.13;
   for (let i = 0; i < slices; i++) {
-    bits.push({
-      shape: new CylinderGeometry(egg(i / slices), egg((i + 1) / slices), slice, 14),
-      p: place(0.05 + (i + 0.5) * slice),
-      r: angle,
-      color: i % 2 === 0 ? look.pale : look.dark,
-    });
+    add(
+      new CylinderGeometry(radius(i / slices), radius((i + 1) / slices), slice, 14),
+      i % 2 === 0 ? BONE : INK,
+      below(waist + (i + 0.5) * slice),
+      [tilt, 0, 0],
+    );
   }
-  const tail = 0.05 + slices * slice;
-  bits.push({
-    shape: new ConeGeometry(0.015, look.sting, 8),
-    p: place(tail + look.sting / 2 - 0.004),
-    r: [angle[0] + Math.PI, 0, 0],
-    color: look.dark,
-  });
-  root.add(
-    solid(
-      bits,
-      look.drawn
-        ? new MeshBasicMaterial({ vertexColors: true })
-        : new MeshLambertMaterial({ vertexColors: true }),
-    ),
-  );
+  add(new ConeGeometry(0.015, sting, 8), INK, below(waist + slices * slice + sting / 2 - 0.004), [
+    tilt + Math.PI,
+    0,
+    0,
+  ]);
+  root.add(new Mesh(mergeParts(parts, true), new MeshBasicMaterial({ vertexColors: true })));
 
-  const map = wingPicture(look.wing, look.vein);
-  const paper = new MeshBasicMaterial({ map, side: DoubleSide, alphaTest: 0.5 });
+  const paper = new MeshBasicMaterial({ map: wingPicture(), side: DoubleSide, alphaTest: 0.5 });
   const wing = (side: 1 | -1): Mesh => {
-    const size = 0.2;
+    const x = side * 0.2;
+    const z = 0.1;
     const shape = new BufferGeometry();
-    const x = side * size;
-    const z = size / 2;
     const corners = new Float32Array([0, 0, z, x, 0, z, 0, 0, -z, x, 0, -z]);
     shape.setAttribute('position', new BufferAttribute(corners, 3));
     shape.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2));
@@ -473,287 +349,135 @@ function roundBee(look: BeeLook): Bug {
   return { root, wings: [wing(1), wing(-1)] };
 }
 
-/** A bee of boxes, as the rest of the cast. */
-function boxBee(): Bug {
-  const root = new Group();
-  const cube = new BoxGeometry(1, 1, 1);
-  const box = (s: Vec3, p: Vec3, color: string, r?: Vec3): Bit => ({ shape: cube, s, p, r, color });
-  const honey = '#ffc22e';
-  const dark = '#1b1720';
-  const bits = [
-    box([0.1, 0.095, 0.08], [0, 0, 0], honey),
-    box([0.085, 0.08, 0.06], [0, -0.004, 0.07], dark),
-    box([0.03, 0.036, 0.02], [0.03, 0.006, 0.096], '#ffffff'),
-    box([0.03, 0.036, 0.02], [-0.03, 0.006, 0.096], '#ffffff'),
-    box([0.012, 0.05, 0.012], [0.024, 0.055, 0.09], dark, [0.5, 0, 0]),
-    box([0.012, 0.05, 0.012], [-0.024, 0.055, 0.09], dark, [0.5, 0, 0]),
-    box([0.115, 0.11, 0.04], [0, -0.008, -0.06], dark),
-    box([0.13, 0.125, 0.04], [0, -0.018, -0.1], honey),
-    box([0.115, 0.11, 0.04], [0, -0.03, -0.14], dark),
-    box([0.085, 0.085, 0.034], [0, -0.042, -0.177], honey),
-    box([0.022, 0.022, 0.1], [0, -0.066, -0.23], dark, [-0.3, 0, 0]),
-  ];
-  const lit = new MeshLambertMaterial({ vertexColors: true });
-  root.add(solid(bits, lit));
-  const wing = (side: 1 | -1): Mesh => {
-    const mesh = solid(
-      [
-        box([0.15, 0.012, 0.08], [side * 0.085, 0, 0.012], '#f4f6ff'),
-        box([0.095, 0.01, 0.055], [side * 0.06, -0.004, -0.055], '#d5dcf2'),
-        // Three veins that spread from the root.
-        box([0.13, 0.016, 0.009], [side * 0.09, 0.002, 0.012], '#6d7391'),
-        box([0.1, 0.016, 0.009], [side * 0.1, 0.002, 0.03], '#6d7391', [0, side * -0.2, 0]),
-        box([0.1, 0.016, 0.009], [side * 0.1, 0.002, -0.006], '#6d7391', [0, side * 0.2, 0]),
-      ],
-      lit,
-    );
-    mesh.position.set(side * 0.03, 0.055, 0);
-    root.add(mesh);
-    return mesh;
-  };
-  return { root, wings: [wing(1), wing(-1)] };
+// The path of the bee.
+
+/** The angle of the bee when the show starts: in front of him, to the left of the picture. */
+const START = 2.2;
+/** The seconds of the show when the bee starts to cut the hole, and when the circle is complete. */
+const CUT = [0.15, 1.35] as const;
+/** The circle around him: above the pommel and outside the small rings. */
+const ORBIT = { r: 0.78, y: 1.91, seconds: 3.6 } as const;
+/** The size of the bee: about 0.3 long with its sting. */
+const SMALL = 0.8;
+
+/** The angle of the bee around him. It flies fast while it cuts. */
+function angleAt(s: number): number {
+  return START + (s / ORBIT.seconds) * TAU + 4.6 * smooth((s - CUT[0]) / (CUT[1] - CUT[0]));
 }
 
 // The hole and the rubble.
 
-/** A black disc as a fan that starts at the angle `from`. Its draw range can show a part of it. */
+/** The radius of the hole. */
+const HOLE = 0.98;
+/** The pieces of the hole around its circle. */
 const FAN = 144;
-function disc(from: number): Mesh<BufferGeometry> {
+
+/** A black disc with radius 1, as a fan from the angle START. Its draw range shows a part of it. */
+function buildHole(): Mesh {
   const points = new Float32Array((FAN + 2) * 3);
   const index: number[] = [];
   for (let i = 0; i <= FAN; i++) {
-    const a = from + (i / FAN) * TAU;
+    const a = START + (i / FAN) * TAU;
     points.set([Math.cos(a), 0, Math.sin(a)], (i + 1) * 3);
     if (i < FAN) index.push(0, i + 2, i + 1);
   }
   const shape = new BufferGeometry();
   shape.setAttribute('position', new BufferAttribute(points, 3));
   shape.setIndex(index);
-  const mesh = new Mesh(shape, inkOnGround());
-  mesh.position.y = 0.012;
-  return mesh;
+  return new Mesh(shape, inkOnGround());
 }
 
 /**
- * How the rubble goes. gone: 0 (all of it is there, as before) to 1 (it is in the hole).
- * `drop`: straight down. `steps`: down in jolts. `drain`: it turns and gets small, as water.
+ * Moves the rubble. gone: 0 (all of it is there, as before) to 1 (it is in the hole). It turns
+ * and gets small on its way down.
  */
-type Going = 'drop' | 'steps' | 'drain';
-function rubble(seat: Object3D, going: Going): (gone: number) => void {
+function drain(seat: Object3D): (gone: number) => void {
   const deep = new Box3().setFromObject(seat).max.y + 0.12;
   const from = seat.position.clone();
   const scale = seat.scale.clone();
   const turn = seat.rotation.y;
-  const shown = seat.visible;
   return (gone) => {
-    let down = gone;
-    if (going === 'steps') {
-      const step = gone * 4;
-      const whole = Math.floor(step);
-      down = (whole + smooth((step - whole) * 2.2)) / 4;
-    }
-    const drain = going === 'drain' ? 1 : 0;
-    const wide = 1 - down * (drain ? 0.75 : 0.12);
-    seat.position.set(from.x, from.y - deep * (drain ? down * down : down), from.z);
+    const wide = 1 - gone * 0.75;
+    seat.position.y = from.y - deep * gone * gone;
     seat.scale.set(scale.x * wide, scale.y, scale.z * wide);
-    seat.rotation.y = turn + drain * down * down * 2.6;
-    seat.visible = shown && gone < 1;
+    seat.rotation.y = turn + gone * gone * 2.6;
+    seat.visible = gone < 1;
   };
 }
 
 // The show.
 
-interface Version {
-  egg: Egg;
-  rings: Rings;
-  /** The turns of the tape about the long axis, in radians for each second. */
-  spin: number;
-  bug: Bug;
-  /** The path of the bee on the egg: its height over the middle, its radius, seconds for a circle. */
-  orbit: readonly [number, number, number];
-  going: Going;
-  /** The bee cuts the hole: it flies one circle on the ground, and the hole follows it. */
-  cut: boolean;
-}
-
-/** The angle of the bee when the show starts: in front of him, to the left of the picture. */
-const START = 2.2;
-/** The size of the bee: about 0.3 long with its sting. */
-const SMALL = 0.8;
-const CUT = [0.15, 1.35] as const;
-
-function show(c: AuraContext, version: Version): Aura {
-  const { egg, rings, bug, cut } = version;
-  const [high, radius, circle] = version.orbit;
+export function buildBee(c: AuraContext): Aura {
   const root = new Group();
-  const shell = new Group();
-  const lean = new Quaternion().setFromEuler(new Euler(egg.lean[0], 0, egg.lean[1]));
+  const rings = buildRings();
+  const hole = buildHole();
+  const insect = buildInsect();
+  root.add(hole, rings.mesh, insect.root);
+  const sink = drain(c.seat);
+
   // The egg and the hole are a little toward the blade, so the sheath stays inside the rings.
   const [bladeX, , bladeZ] = c.marks.sword;
-  const center = new Vector3(bladeX * egg.aside[0], egg.y, bladeZ * egg.aside[1]);
-  shell.quaternion.copy(lean);
-  shell.add(rings.mesh);
-  const hole = disc(START);
-  hole.position.x = center.x;
-  hole.position.z = center.z;
-  root.add(hole, shell, bug.root);
-  const goes = rubble(c.seat, version.going);
+  const center = new Vector3(bladeX * 0.15, EGG.y, bladeZ * 0.15);
+  hole.position.set(center.x, 0.012, center.z);
 
-  /** The angle of the bee around him. */
-  const angle = (s: number): number =>
-    START + (s / circle) * TAU + (cut ? 4.6 * smooth((s - CUT[0]) / (CUT[1] - CUT[0])) : 0);
   const low = new Vector3();
-  function fly(s: number, out: Vector3): Vector3 {
-    const a = angle(s);
+  function fly(s: number, out: Vector3): void {
+    const a = angleAt(s);
     const cos = Math.cos(a);
     const sin = Math.sin(a);
-    out
-      .set(cos * radius, high + Math.sin(s * 5.2) * 0.035, sin * radius)
-      .applyQuaternion(lean)
-      .add(center);
-    // It comes from the hole and goes back into it. The bee that cuts starts on the edge.
-    const up = cut ? smooth((s - CUT[1] + 0.1) / 1.2) : smooth((s - 0.9) / 1.6);
+    out.set(
+      center.x + cos * ORBIT.r,
+      ORBIT.y + Math.sin(s * 5.2) * 0.035,
+      center.z + sin * ORBIT.r,
+    );
+    // It starts low on the edge of the hole, and at the end it goes down into the hole.
+    const up = smooth((s - CUT[1] + 0.1) / 1.2);
     const back = smooth((s - 12.9) / 1.4);
-    if (back > 0) out.lerp(low.set(cos * 0.6, -0.5, sin * 0.6), back);
-    else if (up < 1) {
-      if (cut) low.set(cos * HOLE * 0.97, 0.2, sin * HOLE * 0.97);
-      else low.set(cos * 0.7, -0.5, sin * 0.7);
-      out.lerp(low, 1 - up);
-    }
-    return out;
+    if (up < 1) out.lerp(low.set(cos * HOLE * 0.97, 0.2, sin * HOLE * 0.97), 1 - up);
+    else if (back > 0) out.lerp(low.set(cos * 0.6, -0.5, sin * 0.6), back);
   }
   const here = new Vector3();
   const next = new Vector3();
 
   return {
     root,
-    length: LENGTH,
+    length: SHOW.bee,
     pose(s, t, k) {
-      // Back to nothing: the rings and the bee go into the hole, the rubble rises, the hole shuts.
+      // As k falls, the rings and the bee go into the hole, the rubble rises, and the hole shuts.
       const pull = smooth(k);
-      const there = pull > 0.001 && s > 0 && s < LENGTH;
+      const there = pull > 0.001 && s > 0 && s < SHOW.bee;
 
-      const lap = cut ? clamp01((angle(s) - START) / TAU) : 1;
-      const open = (cut ? 1 : ease(s / 1.1)) * (1 - smooth((s - 14.2) / 0.75));
-      const wide = HOLE * open * smooth(k * 1.4);
-      hole.visible = there && wide > 0.001 && lap > 0;
-      hole.scale.set(Math.max(0.001, wide), 1, Math.max(0.001, wide));
+      // The hole follows the bee around the first circle. At the end it shuts under the rubble.
+      const lap = clamp01((angleAt(s) - START) / TAU);
+      const wide = HOLE * (1 - smooth((s - 14.2) / 0.75)) * smooth(k * 1.4);
+      hole.visible = there && wide > 0.001;
+      hole.scale.set(wide, 1, wide);
       hole.geometry.setDrawRange(0, 3 * Math.ceil(FAN * lap));
 
-      const sink = cut ? (s - 1.05) / 1.1 : (s - 0.45) / 1.25;
-      const rise = (s - 13.1) / 1.2;
-      const gone = Math.min(clamp01(sink), 1 - clamp01(rise));
-      goes(there ? (version.going === 'steps' ? gone : smooth(gone)) * smooth((k - 0.3) / 0.7) : 0);
+      const gone = Math.min(clamp01((s - 1.05) / 1.1), 1 - clamp01((s - 13.1) / 1.2));
+      sink(there ? smooth(gone) * smooth((k - 0.3) / 0.7) : 0);
 
-      const flow = flowAt(s);
-      shell.visible = there && s > RINGS_IN;
-      shell.position.copy(center).multiplyScalar(pull);
-      shell.scale.setScalar(Math.max(0.001, pull));
-      if (shell.visible) rings.pose(flow, s * version.spin);
+      rings.mesh.visible = there && s > RINGS_IN;
+      if (rings.mesh.visible) {
+        rings.mesh.position.copy(center).multiplyScalar(pull);
+        rings.mesh.scale.setScalar(pull);
+        rings.pose(s);
+      }
 
-      const size = pull * (cut ? smooth((s - 0.02) / 0.25) : 1);
-      bug.root.visible = there && size > 0.01 && (cut || s > 0.9) && s < 14.3;
-      if (!bug.root.visible) return;
+      const size = pull * smooth((s - 0.02) / 0.25);
+      insect.root.visible = there && size > 0.01 && s < 14.3;
+      if (!insect.root.visible) return;
       fly(s, here);
-      fly(s + 0.04, next).sub(here);
-      bug.root.position.copy(here).multiplyScalar(pull);
-      bug.root.scale.setScalar(size * SMALL);
+      fly(s + 0.04, next);
+      next.sub(here);
+      insect.root.position.copy(here).multiplyScalar(pull);
+      insect.root.scale.setScalar(size * SMALL);
       // It looks where it flies, and it leans into the turn.
       const pitch = -Math.atan2(next.y, Math.hypot(next.x, next.z)) * 0.7;
-      bug.root.rotation.set(pitch, Math.atan2(next.x, next.z), -0.22, 'YXZ');
+      insect.root.rotation.set(pitch, Math.atan2(next.x, next.z), -0.22, 'YXZ');
       const beat = 0.25 + Math.sin(t * 74) * 0.6;
-      bug.wings[0].rotation.z = beat;
-      bug.wings[1].rotation.z = -beat;
+      insect.wings[0].rotation.z = beat;
+      insect.wings[1].rotation.z = -beat;
     },
   };
 }
-
-/** The version that Andrew chose. */
-export function buildBee(c: AuraContext): Aura {
-  return BEES.brush!(c);
-}
-
-export const BEES: Versions<(c: AuraContext) => Aura> = {
-  // The ink of the manga. The egg stands upright and each ring is level, so they go straight down.
-  // A dry brush paints them, with ragged edges and pale scratches. The bee is a drawing in black
-  // and bone white. It cuts the hole in one circle, and the rubble turns down into it as water
-  // down a drain.
-  brush(c) {
-    const egg: Egg = { r: 0.9, h: 1.2, y: 1.11, aside: [0.15, 0.15], lean: [0, 0], tape: 0.085 };
-    // The brush presses a little harder at three places. They are even around the ring and turn
-    // with the tape, so no side of a ring is heavier and it does not look tilted.
-    const thick = (angle: number): number => 0.88 + 0.12 * Math.cos(angle * 3);
-    return show(c, {
-      egg,
-      rings: smoothRings(egg, brushTape(), thick),
-      spin: -0.5,
-      bug: roundBee({
-        pale: '#f3eee2',
-        dark: INK,
-        wing: '#f3eee2',
-        vein: INK,
-        drawn: true,
-        hang: 0.75,
-        sting: 0.13,
-      }),
-      // Above the pommel and outside the small rings.
-      orbit: [0.8, 0.78, 3.6],
-      going: 'drain',
-      cut: true,
-    });
-  },
-
-  // Clean tape. The egg stands almost upright, and each ring is a perfect smooth band with one
-  // width and a thin bright edge. The bee is smooth, in black and old gold as the guard of the
-  // blade. The hole opens from the middle, and the rubble goes straight down.
-  tape(c) {
-    const egg: Egg = {
-      r: 0.88,
-      h: 1.16,
-      y: 1.06,
-      aside: [0.08, 0.14],
-      lean: [0, 0.09],
-      tape: 0.078,
-    };
-    return show(c, {
-      egg,
-      rings: smoothRings(egg, cleanTape(), () => 1),
-      spin: 0,
-      bug: roundBee({
-        pale: '#d9a93a',
-        dark: '#15131b',
-        wing: '#e9e4f5',
-        vein: '#4b4660',
-        drawn: false,
-        hang: 0.4,
-        sting: 0.09,
-      }),
-      orbit: [0.72, 0.78, 3.6],
-      going: 'drop',
-      cut: false,
-    });
-  },
-
-  // The toy style of the cast. Each ring is twelve straight plates with a cut edge, and the rings
-  // turn against each other. The bee is made of boxes, in honey yellow. The rubble goes down in
-  // four jolts.
-  blocks(c) {
-    const egg: Egg = {
-      r: 0.88,
-      h: 1.16,
-      y: 1.06,
-      aside: [0.08, 0.14],
-      lean: [0.04, 0.17],
-      tape: 0.08,
-    };
-    return show(c, {
-      egg,
-      rings: plateRings(egg),
-      spin: 0.35,
-      bug: boxBee(),
-      orbit: [0.72, 0.78, 3.6],
-      going: 'steps',
-      cut: false,
-    });
-  },
-};
