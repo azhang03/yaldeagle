@@ -132,8 +132,8 @@ export function buildModel(files: Files): Model {
   const end = ms(live.built_at);
   const firstRow = Math.min(...PC_IDS.map((id) => rows[id][0]?.at ?? Infinity));
   const firstDay = live.days[0];
-  // A listed day can be not loaded yet. The bar can still go there.
-  const start = Math.min(live.recording_since ? ms(live.recording_since) : Infinity, firstRow, end);
+  // The first row of a day file stands for 10 minutes, so it can start before the record does.
+  const start = Math.min(live.recording_since ? ms(live.recording_since) : firstRow, end);
   return {
     files,
     start: firstDay ? Math.max(start, dayStart(firstDay)) : start,

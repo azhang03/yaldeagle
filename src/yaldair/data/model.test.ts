@@ -190,6 +190,12 @@ describe('the record', () => {
     ]);
   });
 
+  it('starts at the first real row and not at the start of its 10 minutes', () => {
+    const rows = [makeDayRow(T('09:00'), 'opus')];
+    const m = buildModel(filesOf({ recording_since: T('09:04') }, { rows }));
+    expect(m.start).toBe(at('09:04'));
+  });
+
   it('is old news 6 minutes after the last file', () => {
     const m = buildModel(filesOf({}));
     expect(staleSince(m, at('12:06'))).toBeNull();
