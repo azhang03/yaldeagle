@@ -1,9 +1,10 @@
 import type { Layout } from '../scene/layout';
 import type { Demo } from '../scene/types';
-import { buildMask } from './mask';
+import { buildRing } from './ring';
 
 export function demo(layout: Layout): Demo {
-  const m = buildMask();
+  const m = buildRing();
+  // He has the place on the rubble next to the nose of the plane.
   const [u, v, turn = 0] = layout.still.clippy;
   m.root.position.set(u, 0, v);
   m.root.rotation.y = turn;
