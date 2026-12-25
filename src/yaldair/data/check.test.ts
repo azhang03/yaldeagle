@@ -49,6 +49,27 @@ describe('checkYaldairUpload', () => {
     expect(rule(TOTALS, makeTotals({ items: [{ id: 'a', grade: 1 } as never] }))).toBe('key:grade');
   });
 
+  it('does not repeat a wrong key that can hold private text', () => {
+    expect(rule(LIVE, { ...makeLive(), '/srv/pots 10.0.0.5': 1 })).toBe('key:?');
+  });
+
+  it('refuses a time with extra digits, a day that does not exist, and a file from the future', () => {
+    const asOf = (as_of: string) => rule(TOTALS, makeTotals({ as_of }));
+    expect(asOf(`2026-06-02T00:00:00.${'7'.repeat(40)}Z`)).toBe('value:as_of');
+    expect(asOf('2026-02-31T00:00:00Z')).toBe('value:as_of');
+    expect(asOf('2026-06-02T00:00:00.123Z')).toBeNull();
+    expect(rule(TOTALS, makeTotals({ built_at: '2026-06-02T12:07:00Z' }))).toBe('built-at');
+    expect(rule(TOTALS, makeTotals({ built_at: '2026-06-02T12:05:00Z' }))).toBeNull();
+  });
+
+  it('refuses a secret in an id', () => {
+    const item = (id: string) =>
+      rule(TOTALS, makeTotals({ items: [{ id, label: 'Pots', value: 1, unit: null }] }));
+    expect(item('sk-a1b2c3d4e5f6a7b8c9d0e1f2')).toBe('value:id');
+    expect(item('192-168-1-5')).toBe('value:id');
+    expect(item('hours-of-work-on-the-long-list')).toBeNull();
+  });
+
   it('names a key that is missing', () => {
     const { days_rev: _, ...rest } = makeLive();
     expect(rule(LIVE, rest)).toBe('missing:days_rev');
@@ -107,6 +128,10 @@ describe('checkYaldairUpload', () => {
     const events = [{ t: '2026-06-02T10:00:00Z', pc: 'opus', kind: 'look' }] as const;
     expect(rule(DAY, makeDay('2026-06-02', { events: [...events] }))).toBe('value:kind');
     expect(rule(DAY, makeDay('2026-06-01'))).toBe('day-date');
+    const rows = [makeDayRow('2026-05-01T10:00:00Z', 'opus')];
+    expect(rule(DAY, makeDay('2026-06-02', { rows }))).toBe('day-date');
+    expect(rule(LIVE, makeLive({ days: ['2026-06-02', '2026-06-01'] }))).toBe('days-order');
+    expect(rule(LIVE, makeLive({ days: ['2026-06-02', '2026-06-02'] }))).toBe('days-order');
   });
 
   it('refuses a private or broken text wherever a text can stand', () => {
@@ -117,11 +142,26 @@ describe('checkYaldairUpload', () => {
       ['On 100.64.0.12 now', 'text:address'],
       ['me@home', 'text:address'],
       ['potbox.local is up', 'text:address'],
-      ['potbox.tail1.ts.net', 'text:address'],
+      ['potbox.tail1.ts.net', 'text:link'],
       ['/srv/pots', 'text:path'],
       ['in ~/pots', 'text:path'],
       ['C:\\pots', 'text:path'],
       ['pots/clay/red', 'text:path'],
+      ['\\\\potbox\\share', 'text:path'],
+      ['(/etc/pots)', 'text:path'],
+      ['at:/opt/pots', 'text:path'],
+      ['fe80::1', 'text:address'],
+      ['on ::1 now', 'text:address'],
+      ['potbox.home', 'text:address'],
+      ['potbox:8080', 'text:address'],
+      ['pots.example.com', 'text:link'],
+      ['github.com/pots', 'text:link'],
+      ['\uff11\uff10.\uff10.\uff10.\uff15', 'text:chars'],
+      ['me\uff20home', 'text:chars'],
+      ['10.0.0\u200d.5', 'text:chars'],
+      ['pots\u{e0068}\u{e0069}', 'text:chars'],
+      ['AKIAIOSFODNN7EXAMPLE', 'text:secret'],
+      ['a1'.repeat(16), 'text:secret'],
       ['a\nb', 'text:chars'],
       ['a\u202eb', 'text:chars'],
       [`sk-${'A1'.repeat(12)}`, 'text:secret'],
@@ -147,6 +187,7 @@ describe('checkYaldairUpload', () => {
       '1,531 pots at 09:30:15, a first.',
       'Red/blue glaze: 70% done.',
       'Version 2.1 & the "big" one.',
+      'Vue.js and Café: 4 \u00d7 faster \u2013 so far\u2026',
     ]) {
       expect(rule(ROUTE, makeRoute({ stops: [{ ...stop, note }] })), note).toBeNull();
     }

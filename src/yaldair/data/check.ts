@@ -6,8 +6,7 @@
 // refuses a shape that lacks a key of the contract or has one more.
 
 import { isPlainObject, type CheckResult } from '../../lib/upload-check';
-import { YALDAWN_REFUSED_TEXT, builtAtMs } from '../../yaldawn/data/text-rules';
-import { YALDIDI_TEXT_CHARS } from '../../yaldidi/data/text-chars';
+import { YALDAWN_REFUSED_TEXT } from '../../yaldawn/data/text-rules';
 import {
   DAY_KINDS,
   LEG_STATES,
@@ -44,10 +43,23 @@ import {
 } from './contract';
 import { YALDAIR_PATH, YALDAIR_PREFIX } from './feed-paths';
 
-/** The refused patterns of a text, in order. The three last rules are YALDAWN's. */
+/**
+ * The characters of a text: ASCII, Latin letters with accents, and common typographic marks. A
+ * list of allowed characters, so a look-alike or an invisible character cannot hide an address.
+ */
+export const YALDAIR_TEXT_CHARS =
+  /^[\x20-\x7e\u00a1-\u00ac\u00ae-\u024f\u2010-\u2015\u2018-\u201f\u2026\u20ac]*$/;
+
+/** The refused patterns of a text, in order, after the length and the characters. */
 export const YALDAIR_REFUSED_TEXT: readonly { rule: string; patterns: readonly RegExp[] }[] = [
-  { rule: 'text:chars', patterns: [YALDIDI_TEXT_CHARS] },
-  { rule: 'text:link', patterns: [/[a-z][a-z0-9+.-]*:\/\//i, /(?<![a-z])www\.[a-z0-9]/i] },
+  {
+    rule: 'text:link',
+    patterns: [
+      /[a-z][a-z0-9+.-]*:\/\//i,
+      /(?<![a-z])www\.[a-z0-9]/i,
+      /\b[a-z0-9-]+\.(?:com|org|net|io|gg|dev|app|si|sh|co|me|ai|edu|gov)\b/i,
+    ],
+  },
   {
     // An IP address, a mail address or a login at a machine, or a name in a private network.
     rule: 'text:address',
@@ -55,15 +67,22 @@ export const YALDAIR_REFUSED_TEXT: readonly { rule: string; patterns: readonly R
       /(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)/,
       /[^\s@]@[^\s@]/,
       /\b(?:[0-9a-f]{1,4}:){3,}[0-9a-f]{0,4}/i,
-      /\.(?:local|lan|internal|ts\.net)\b/i,
+      /(?<![\w:])(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\w:])/i,
+      /\b[a-z][\w.-]*:\d{2,5}\b/i,
+      /\.(?:local|lan|internal|ts\.net|home|corp|localdomain|arpa)\b/i,
     ],
   },
   {
-    // A path on a machine: from the root, the home folder, or a drive, or with two folders.
+    // A path on a machine: from the root or the home folder, with a backslash, or two folders.
     rule: 'text:path',
-    patterns: [/(?:^|\s)[~.]{0,2}\/[A-Za-z0-9._-]/, /\b[A-Za-z]:[\\/]/, /[\w.-]+[\\/][\w.-]+[\\/]/],
+    patterns: [/(?:^|[^\w.~/-])[~.]{0,2}\/[\w.-]/, /\\/, /\b[A-Za-z]:\//, /[\w.-]+\/[\w.-]+\//],
   },
   ...YALDAWN_REFUSED_TEXT,
+  {
+    // A long run of characters with no space, as in a key, a token, or a hash.
+    rule: 'text:secret',
+    patterns: [/[A-Za-z0-9_-]{24,}/, /\bAKIA[A-Z0-9]{12,}/, /\bxox[a-z]-/],
+  },
 ];
 
 /** A shape gives the first rule that a value breaks, or null. `key` is the key of the value. */
@@ -84,17 +103,31 @@ const share: Shape<number> = {
   test: when((v) => typeof v === 'number' && v >= 0 && v <= 1),
 };
 const flag: Shape<boolean> = { test: when((v) => typeof v === 'boolean') };
-const time: Shape<string> = { test: when((v) => !Number.isNaN(builtAtMs(v))) };
-const day: Shape<string> = {
-  test: when((v) => {
-    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-    const at = Date.parse(`${v}T00:00:00Z`);
-    // The parser takes 2026-02-31 as a day in March in some engines.
-    return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
-  }),
-};
+/** True for a date that exists. The parser takes 2026-02-31 as a day in March in some engines. */
+function isDay(v: unknown): boolean {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const at = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
+}
+/** True for a UTC time with at most three digits after the second. */
+function isTime(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(v) &&
+    isDay(v.slice(0, 10)) &&
+    !Number.isNaN(Date.parse(v))
+  );
+}
+const time: Shape<string> = { test: when(isTime) };
+const day: Shape<string> = { test: when(isDay) };
+/** A short name of small letters, digits, and hyphens. No part is long enough for a secret. */
 const slug: Shape<string> = {
-  test: when((v) => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v)),
+  test: when(
+    (v) =>
+      typeof v === 'string' &&
+      /^[a-z][a-z0-9-]{0,39}$/.test(v) &&
+      v.split('-').every((part) => part.length <= 16),
+  ),
 };
 
 function exactly<const T extends string | number>(...words: readonly T[]): Shape<T> {
@@ -107,6 +140,7 @@ function text(max: number): Shape<string> {
     test(v, key) {
       if (typeof v !== 'string') return `value:${key}`;
       if (v.trim() === '' || [...v].length > max) return 'text:length';
+      if (!YALDAIR_TEXT_CHARS.test(v)) return 'text:chars';
       return YALDAIR_REFUSED_TEXT.find((r) => r.patterns.some((p) => p.test(v)))?.rule ?? null;
     },
   };
@@ -137,7 +171,11 @@ function object<T extends object>(fields: { [K in keyof Required<T>]: Shape<T[K]
   return {
     test(v, key) {
       if (!isPlainObject(v)) return `value:${key}`;
-      for (const k of Object.keys(v)) if (!known.has(k)) return `key:${k.slice(0, 40)}`;
+      const other = Object.keys(v).find((k) => !known.has(k));
+      if (other !== undefined) {
+        // The answer names a wrong key only when it looks like a key. It can hold private text.
+        return /^[a-z][a-z0-9_]{0,39}$/.test(other) ? `key:${other}` : 'key:?';
+      }
       for (const [k, shape] of shapes) {
         if (!Object.hasOwn(v, k)) return `missing:${k}`;
         const rule = shape.test(v[k], k);
@@ -316,29 +354,41 @@ const totals = object<TotalsFile>({
 
 const fail = (rule: string): CheckResult => ({ ok: false, rule });
 
+/** A file built later than this after now would block each normal file by the stale rule. */
+const FUTURE_MS = 5 * 60_000;
+
 /**
  * Checks one YaldAir upload. The path is relative to the store root, with the prefix. The first
- * rule that fails gives the result: `path`, `schema`, `track`, `built-at`, then in the order of
- * the contract `key:<key>` (a key that the contract does not name), `missing:<key>`,
- * `value:<key>`, `size:<key>`, and `text:<rule>`, then `day-date` and `pcs`. The answer never
- * holds a value of the file.
+ * rule that fails gives the result: `path`, `schema`, `track`, `built-at` (not a time, or in the
+ * future), then in the order of the contract `key:<key>` (a key that the contract does not
+ * name), `missing:<key>`, `value:<key>`, `size:<key>`, and `text:<rule>`, then `day-date` (the
+ * date or the time of a row or an event is not of the day in the path), `days-order`, and `pcs`.
+ * The answer never holds a value of the file.
  */
-export function checkYaldairUpload(path: string, data: unknown, _nowMs: number): CheckResult {
+export function checkYaldairUpload(path: string, data: unknown, nowMs: number): CheckResult {
   if (!YALDAIR_PATH.test(path)) return fail('path');
   if (!isPlainObject(data) || data.schema !== YALDAIR_SCHEMA) return fail('schema');
   if (data.track !== YALDAIR_TRACK) return fail('track');
-  if (Number.isNaN(builtAtMs(data.built_at))) return fail('built-at');
+  if (!isTime(data.built_at) || Date.parse(data.built_at) > nowMs + FUTURE_MS) {
+    return fail('built-at');
+  }
 
   const name = path.slice(YALDAIR_PREFIX.length, -'.json'.length);
-  const isDay = name.startsWith('days/');
-  const shape = isDay ? dayFile : name === 'live' ? live : name === 'route' ? route : totals;
+  const ofDay = name.startsWith('days/');
+  const shape = ofDay ? dayFile : name === 'live' ? live : name === 'route' ? route : totals;
   const rule = shape.test(data, name);
   if (rule) return fail(rule);
 
-  if (isDay && data.date !== name.slice('days/'.length)) return fail('day-date');
+  // The shape passed, so the types of the contract hold.
+  if (ofDay) {
+    const { date, rows, events } = data as unknown as DayFile;
+    const off = [...rows, ...events].some((x) => !x.t.startsWith(date));
+    if (date !== name.slice('days/'.length) || off) return fail('day-date');
+  }
   if (name === 'live') {
-    const ids = (data.pcs as Pc[]).map((p) => p.id);
-    if (new Set(ids).size !== ids.length) return fail('pcs');
+    const { days, pcs } = data as unknown as LiveFile;
+    if (days.some((d, i) => i > 0 && d <= (days[i - 1] ?? ''))) return fail('days-order');
+    if (new Set(pcs.map((p) => p.id)).size !== pcs.length) return fail('pcs');
   }
   return { ok: true };
 }

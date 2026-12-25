@@ -55,12 +55,15 @@ async function put(request: Request, path: string, track: Track): Promise<Respon
   ]);
   if (!crypto.subtle.timingSafeEqual(given, wanted)) return json(401, { error: 'unauthorized' });
 
-  const { maxBytes } = TRACKS[track];
+  const { maxBytes, rewrite } = TRACKS[track];
   if (Number(request.headers.get('content-length') ?? 0) > maxBytes) {
     return json(413, { error: 'too-large' });
   }
   const text = await request.text();
-  if (text.length > maxBytes) return json(413, { error: 'too-large' });
+  // The header can be absent, so count the bytes too. A character can take up to 4 bytes.
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+    return json(413, { error: 'too-large' });
+  }
 
   let data: unknown;
   try {
@@ -84,7 +87,7 @@ async function put(request: Request, path: string, track: Track): Promise<Respon
     if (stored) onlyIf = { etagMatches: stored.etag };
   }
 
-  const obj = await env.FEED.put(path, text, {
+  const obj = await env.FEED.put(path, rewrite ? JSON.stringify(data) : text, {
     httpMetadata: { contentType: JSON_TYPE },
     customMetadata,
     onlyIf,

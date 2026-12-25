@@ -25,6 +25,12 @@ type TrackRules = {
   stale: boolean;
   /** The most bytes of one file. */
   maxBytes: number;
+  /**
+   * True when the store keeps the checked JSON, written again, and not the bytes of the upload.
+   * JSON.parse takes the last of two equal keys, so the raw text can hold a value that no check
+   * saw. The older tracks keep their bytes, because their hosts compare them.
+   */
+  rewrite: boolean;
 };
 
 /** The most bytes of a file on a track with no smaller limit of its own. */
@@ -38,6 +44,7 @@ export const TRACKS = {
     secret: 'UPLOAD_TOKEN',
     stale: false,
     maxBytes: MAX_BYTES,
+    rewrite: false,
   },
   yaldawn: {
     check: checkYaldawnUpload,
@@ -45,6 +52,7 @@ export const TRACKS = {
     secret: 'UPLOAD_TOKEN',
     stale: true,
     maxBytes: MAX_BYTES,
+    rewrite: false,
   },
   yaldidi: {
     check: checkYaldidiUpload,
@@ -52,6 +60,7 @@ export const TRACKS = {
     secret: 'UPLOAD_TOKEN_YALDIDI',
     stale: true,
     maxBytes: MAX_BYTES,
+    rewrite: false,
   },
   yaldair: {
     check: checkYaldairUpload,
@@ -59,6 +68,7 @@ export const TRACKS = {
     secret: 'UPLOAD_TOKEN_YALDAIR',
     stale: true,
     maxBytes: YALDAIR_MAX_BYTES,
+    rewrite: true,
   },
 } satisfies Record<string, TrackRules>;
 export type Track = keyof typeof TRACKS;

@@ -80,6 +80,11 @@ describe('TRACKS', () => {
     expect(trackOf('yaldidi/board.json')).toBe('yaldidi');
   });
 
+  it('writes the checked JSON again only for yaldair, so a key written twice cannot hide', () => {
+    const rewritten = Object.entries(TRACKS).filter(([, rules]) => rules.rewrite);
+    expect(rewritten.map(([track]) => track)).toEqual(['yaldair']);
+  });
+
   it('refuses a file of one track on the paths of each other track', () => {
     const now = Date.parse('2026-12-12T20:16:00Z');
     const built_at = '2026-12-12T20:15:00Z';

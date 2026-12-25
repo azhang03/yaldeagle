@@ -1,0 +1,301 @@
+// The model of the crash: what each PC did at a time t. The page plays 4 minutes behind real
+// time, so every display takes its values from the row at t and never from "now". No DOM.
+//
+// Rule: nothing here is finer than the feed. A value between two rows is the value of the older
+// row. A time with no row is a hole, and the page says so.
+import type { DayRow, EventKind, FeedEvent, FeedRow, Pc, PcId, PcState } from './contract';
+import { PC_IDS } from './contract';
+import type { Files } from './feed';
+
+/** The page plays this far behind real time. */
+export const LIVE_DELAY_MS = 4 * 60_000;
+/** A live file older than this is old news, and the page says when the last news came. */
+export const STALE_MS = 10 * 60_000;
+/** A row of live.json stands for its minute. One lost minute is no hole. */
+const LIVE_ROW_MS = 2.5 * 60_000;
+/** A row of a day file stands for its 10 minutes. */
+const DAY_ROW_MS = 10 * 60_000;
+/** The block that still runs has no `cpu` and no `requests`. The last block stands for it. */
+const LAST_BLOCK_MS = 12 * 60_000;
+/** One or two minutes with no answer keep the last numbers. Three make the PC silent. */
+const LOST_ROW_MS = 4 * 60_000;
+
+export const ms = (iso: string): number => Date.parse(iso);
+
+export interface TimedEvent {
+  at: number;
+  pc: PcId;
+  kind: EventKind;
+}
+interface TimedRow {
+  at: number;
+  /** The row counts until this time, or until the next row. */
+  until: number;
+  row: FeedRow | DayRow;
+}
+
+export interface Model {
+  readonly files: Files;
+  /** The first and the last time that the page can show. */
+  readonly start: number;
+  readonly end: number;
+  /** The first time of the live file. From here on its other values count too. */
+  readonly liveFrom: number;
+  readonly rows: Readonly<Record<PcId, readonly TimedRow[]>>;
+  readonly events: readonly TimedEvent[];
+}
+
+/** One PC at a time t. A null value is not known. */
+export interface PcView {
+  readonly id: PcId;
+  readonly label: string;
+  /** null: a hole, with no record at this time. */
+  readonly state: PcState | null;
+  readonly task: { n: number; of: number | null; project: string | null } | null;
+  readonly wording: { n: number; of: number | null } | null;
+  readonly steps: { done: number | null; of: number | null };
+  readonly runs: { done: number | null; of: number | null };
+  readonly batch: {
+    n: number;
+    of: number | null;
+    done: number | null;
+    steps: number | null;
+  } | null;
+  readonly cpu: number | null;
+  /** Model requests in a minute, as a mean of some minutes. */
+  readonly requests: number | null;
+  /** The share of the weekly limit that is used. */
+  readonly weekUsed: number | null;
+  readonly diskFreeGb: number | null;
+  /** The bags: finished steps that the last good copy did not take yet. */
+  readonly bags: number;
+  /** The last copy failed. */
+  readonly copyFailed: boolean;
+  /** The other values of the live file. null in a replay of an older time. */
+  readonly now: Pc | null;
+}
+
+export interface ViewState {
+  readonly t: number;
+  readonly pcs: Readonly<Record<PcId, PcView>>;
+}
+
+const dayStart = (day: string): number => ms(`${day}T00:00:00Z`);
+
+export function buildModel(files: Files): Model {
+  const { live } = files;
+  const liveFrom = Math.min(...live.rows.map((r) => ms(r.t)), Infinity);
+  const rows = Object.fromEntries(PC_IDS.map((id) => [id, [] as TimedRow[]])) as Record<
+    PcId,
+    TimedRow[]
+  >;
+  const add = (row: FeedRow | DayRow, spanMs: number): void => {
+    const at = ms(row.t);
+    rows[row.pc].push({ at, until: at + spanMs, row });
+  };
+  const events = new Map<string, TimedEvent>();
+  const addEvent = (e: FeedEvent): void => {
+    events.set(`${e.t} ${e.pc} ${e.kind}`, { at: ms(e.t), pc: e.pc, kind: e.kind });
+  };
+  for (const day of files.days.values()) {
+    // The rows of the live file are closer together, so they win where they exist.
+    for (const r of day.rows) if (ms(r.t) < liveFrom) add(r, DAY_ROW_MS);
+    day.events.forEach(addEvent);
+  }
+  for (const r of live.rows) add(r, LIVE_ROW_MS);
+  live.events.forEach(addEvent);
+  for (const id of PC_IDS) rows[id].sort((a, b) => a.at - b.at);
+
+  const end = ms(live.built_at);
+  const firstRow = Math.min(...PC_IDS.map((id) => rows[id][0]?.at ?? Infinity));
+  const firstDay = live.days[0];
+  // A listed day can be not loaded yet. The bar can still go there.
+  const start = Math.min(live.recording_since ? ms(live.recording_since) : Infinity, firstRow, end);
+  return {
+    files,
+    start: firstDay ? Math.max(start, dayStart(firstDay)) : start,
+    end,
+    liveFrom,
+    rows,
+    events: [...events.values()].sort((a, b) => a.at - b.at),
+  };
+}
+
+/** The index of the last entry at or before t, or -1. */
+function lastAt(list: readonly { at: number }[], t: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((list[mid]?.at ?? Infinity) <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+/**
+ * The last known value of a key at row i, or in a row at most `span` before it. A minute with no
+ * answer has no numbers, and the block that still runs has no `cpu` and no `requests`.
+ */
+function known<
+  K extends 'steps_done' | 'runs_done' | 'task_n' | 'wording' | 'project' | 'cpu' | 'requests',
+>(list: readonly TimedRow[], i: number, key: K, span: number): FeedRow[K] | null {
+  const at = list[i]?.at ?? 0;
+  for (let j = i; j >= 0; j--) {
+    const r = list[j];
+    if (!r || at - r.at > span) return null;
+    const value = r.row[key];
+    if (value !== null) return value;
+    // A PC that gave no answer for some looks has no value, and an older one must not stand for it.
+    if (r.row.state === 'silent') return null;
+  }
+  return null;
+}
+const isDayRow = (row: FeedRow | DayRow): row is DayRow => 'week_used' in row;
+
+/** The finished steps of a PC at t that no good copy took yet, and if the last copy failed. */
+function bagsAt(m: Model, id: PcId, t: number): { bags: number; copyFailed: boolean } {
+  let bags = 0;
+  let copyFailed: boolean | null = null;
+  for (let i = lastAt(m.events, t); i >= 0; i--) {
+    const e = m.events[i];
+    if (!e || e.pc !== id) continue;
+    if (e.kind === 'copy_ok') return { bags, copyFailed: copyFailed ?? false };
+    if (e.kind === 'copy_bad') copyFailed ??= true;
+    if (e.kind === 'step_done') bags++;
+  }
+  return { bags, copyFailed: copyFailed ?? false };
+}
+
+function pcAt(m: Model, id: PcId, t: number): PcView {
+  const snap = m.files.live.pcs.find((p) => p.id === id);
+  const list = m.rows[id];
+  const i = lastAt(list, t);
+  const found = list[i];
+  const row = found && t < found.until ? found.row : null;
+  const now = t >= m.liveFrom ? (snap ?? null) : null;
+  const of = (n: number | null | undefined): number | null => n ?? null;
+
+  // The batch of the live file is the batch of now. Take back the steps that came after t.
+  let batch: PcView['batch'] = null;
+  if (now?.batch?.n != null) {
+    const after = m.events.filter((e) => e.pc === id && e.kind === 'step_done' && e.at > t).length;
+    const done = now.batch.done === null ? null : Math.max(0, now.batch.done - after);
+    batch = { n: now.batch.n, of: now.batch.of, done, steps: now.batch.steps };
+  }
+  const dayRow = row && isDayRow(row) ? row : null;
+  // With no step, the live file has no task. The row can still hold the last one.
+  const busy = row?.state === 'working';
+  const last = <K extends Parameters<typeof known>[2]>(key: K, span = LOST_ROW_MS) =>
+    row ? known(list, i, key, span) : null;
+  const taskN = busy ? last('task_n') : null;
+  const wordingN = busy ? last('wording') : null;
+  return {
+    id,
+    label: snap?.label ?? '',
+    state: row?.state ?? null,
+    task: taskN === null ? null : { n: taskN, of: of(snap?.task?.of), project: last('project') },
+    wording: wordingN === null ? null : { n: wordingN, of: of(snap?.task?.wordings) },
+    steps: { done: last('steps_done'), of: of(snap?.step?.of) },
+    runs: { done: last('runs_done'), of: of(snap?.runs?.of) },
+    batch,
+    cpu: last('cpu', LAST_BLOCK_MS),
+    requests: last('requests', LAST_BLOCK_MS),
+    weekUsed: dayRow ? dayRow.week_used : of(now?.week_limit?.used),
+    diskFreeGb: dayRow ? dayRow.disk_free_gb : of(now?.hour?.disk_free_gb),
+    ...bagsAt(m, id, t),
+    now,
+  };
+}
+
+/** Everything that the page shows at the time t. */
+export function stateAt(m: Model, t: number): ViewState {
+  return { t, pcs: { sonnet: pcAt(m, 'sonnet', t), opus: pcAt(m, 'opus', t) } };
+}
+
+/** The events with from < at <= to, in time order. */
+export function eventsBetween(m: Model, from: number, to: number): readonly TimedEvent[] {
+  return m.events.slice(lastAt(m.events, from) + 1, lastAt(m.events, to) + 1);
+}
+
+/** The time of the last news when the live file is old, else null. */
+export function staleSince(m: Model, nowMs: number): number | null {
+  return nowMs - m.end > STALE_MS ? m.end : null;
+}
+
+/** A span of one day with one state of a PC. state null: a hole. */
+export interface Span {
+  from: number;
+  to: number;
+  state: PcState | null;
+}
+
+/** The states of a PC over one UTC day up to the end of the record, for the replay bar. */
+export function daySpans(m: Model, id: PcId, day: string): Span[] {
+  const from = Math.max(dayStart(day), m.start);
+  const to = Math.min(dayStart(day) + 864e5, m.end);
+  const out: Span[] = [];
+  const push = (a: number, b: number, state: PcState | null): void => {
+    if (b <= a) return;
+    const last = out.at(-1);
+    if (last && last.state === state && last.to === a) last.to = b;
+    else out.push({ from: a, to: b, state });
+  };
+  let at = from;
+  const list = m.rows[id];
+  list.forEach((r, i) => {
+    const next = list[i + 1]?.at ?? Infinity;
+    const a = Math.max(r.at, from);
+    const b = Math.min(r.until, next, to);
+    if (b <= from || a >= to) return;
+    push(at, a, null);
+    push(Math.max(at, a), b, r.row.state);
+    at = Math.max(at, b);
+  });
+  push(at, to, null);
+  return out;
+}
+
+/** The kinds that a visitor may want to jump to. */
+const MOMENTS: readonly EventKind[] = [
+  'batch_done',
+  'list_done',
+  'build_start',
+  'tuning_start',
+  'limit_start',
+  'copy_bad',
+  'stop',
+  'restart',
+];
+export function moments(m: Model, day: string): readonly TimedEvent[] {
+  const from = dayStart(day);
+  return m.events.filter((e) => e.at >= from && e.at < from + 864e5 && MOMENTS.includes(e.kind));
+}
+
+/** How far the project is, on the date of `nowMs`. */
+export interface Progress {
+  /** The share of the days from the start to the end. */
+  readonly time: number;
+  /** The share of the work of the present leg, or null. */
+  readonly work: number | null;
+  readonly day: number;
+  readonly days: number;
+  readonly left: number;
+}
+export function progress(route: NonNullable<Files['route']>, nowMs: number): Progress {
+  const a = dayStart(route.start.on);
+  const b = dayStart(route.end.on);
+  const days = Math.max(1, Math.round((b - a) / 864e5));
+  // The dates of the map are days on the wall calendar of the visitor.
+  const d = new Date(nowMs);
+  const today = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = Math.round((today - a) / 864e5);
+  const leg = route.legs.find((l) => l.state === 'now');
+  return {
+    time: Math.min(1, Math.max(0, day / days)),
+    work: leg && leg.of > 0 ? Math.min(1, leg.done / leg.of) : null,
+    day: Math.max(0, day),
+    days,
+    left: Math.max(0, days - day),
+  };
+}
