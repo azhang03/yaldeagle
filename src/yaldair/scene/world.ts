@@ -5,6 +5,7 @@ import {
   InstancedMesh,
   Mesh,
   SkinnedMesh,
+  Sphere,
   Texture,
   Vector3,
   type Material,
@@ -118,6 +119,13 @@ export function buildWorld(
   const camel = buildCamel(layout);
   camel.onPickup = hooks.onPickup;
   root.add(dragon.root, camel.root);
+  // Their parts move through the room. Three.js would test a tap against the place of the first
+  // tap, so each part gets a sphere that holds the whole room. The exact test comes after it.
+  for (const beast of [dragon.root, camel.root]) {
+    beast.traverse((o) => {
+      if (o instanceof InstancedMesh) o.boundingSphere = new Sphere(new Vector3(), 40);
+    });
+  }
   stage.scene.add(root);
   root.updateMatrixWorld(true);
 

@@ -84,7 +84,7 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
   dog: {
     name: 'Puddle',
     about:
-      'The health of both computers in the last full hour: how busy they were, how warm the graphics card was, and how much memory was in use.',
+      'The health of both computers in the last full hour: how busy they were, how warm the graphics card was, and how much memory was in use. While a computer builds, its card shows live values.',
     from: ['HOT', 'The server racks'],
     to: ['WET', 'His pool'],
     seat: 'The wet one',

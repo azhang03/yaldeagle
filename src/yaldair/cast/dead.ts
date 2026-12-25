@@ -107,6 +107,8 @@ export function buildDead(layout: Layout): Dead {
       ),
     );
     hit.rotation.y = -body.rotation.y;
+    // The box has the size of the small body already.
+    hit.scale.setScalar(1 / SIZE[name]);
     body.add(hit);
   }
   root.add(mesh, words);

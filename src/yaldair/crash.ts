@@ -200,6 +200,7 @@ export function mountCrash(
       world = buildWorld(stage, layoutName, hooks);
       stage.setRect(world.layout.rect);
       stage.resetView();
+      world.showDead(visit.subject !== null && isTag(visit.subject));
       hangBoard();
       if (view) director.jump(view);
       else director.reset();
