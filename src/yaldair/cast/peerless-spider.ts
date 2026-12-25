@@ -491,8 +491,6 @@ function legTip(): BufferGeometry {
 const ROUND = 1.12;
 /** How far its body is from the middle of the blade. */
 const OFF = 0.12;
-/** How far the tip of the sheath bends to the back. The figure bends it by the same rule. */
-const BEND = 0.05;
 /** The distance between two samples of the way. */
 const DU = 0.02;
 /** The way goes on past the first and the last place of the body, because the legs reach out. */
@@ -676,7 +674,7 @@ function way(c: AuraContext): Way {
         (rising
           ? lerp(upAt, length, (at - up) / (summit - up))
           : lerp(length, downAt, (at - summit) / (down - summit))) - SIZE.sheath;
-      const back = y < 0 ? BEND * (y / SIZE.sheath) ** 2 : 0;
+      const back = y < 0 ? SIZE.sheathBend * (y / SIZE.sheath) ** 2 : 0;
       const t = rising ? -0.026 : 0.026;
       const s = Math.sign(x) * 0.026;
       out

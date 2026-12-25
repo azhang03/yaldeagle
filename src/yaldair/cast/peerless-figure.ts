@@ -1230,7 +1230,7 @@ function drawing(): Stance {
 // The blade.
 
 /** The blade and the sheath bend a little to the back, both on the same line. */
-const curve = (y: number): number => 0.05 * (y / SIZE.sheath) ** 2;
+const curve = (y: number): number => SIZE.sheathBend * (y / SIZE.sheath) ** 2;
 
 /**
  * The guard, seen along the blade: a row of nine ovals on each flat side of the blade, and an open

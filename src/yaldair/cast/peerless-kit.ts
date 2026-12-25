@@ -4,7 +4,6 @@
 // Model space: he is at the origin on y = 0 and faces +z. +x is his left hand, the screen right.
 import {
   Box3,
-  type BufferGeometry,
   DoubleSide,
   type Intersection,
   MeshBasicMaterial,
@@ -28,8 +27,8 @@ export const SIZE = {
   /** The blade: the grip above the guard, and the sheath below the guard. */
   grip: 0.34,
   sheath: 0.95,
-  /** The idle: the largest radius of a thing in the air. On a phone a wall is 0.9 away. */
-  air: 0.9,
+  /** How far the tip of the sheath bends to the back. The bend grows with the square of the way. */
+  sheathBend: 0.05,
   /** The idle: the largest radius of a thing that is drawn onto the ground. */
   reach: 1.5,
   /** Awake: the largest radius and height of the tendrils and the butterflies. */
@@ -37,21 +36,14 @@ export const SIZE = {
   burstTop: 3.2,
 } as const;
 
-/** The versions of one part, by a short name. The mockup page shows the names. */
-export type Versions<T> = Readonly<Record<string, T>>;
-
 // The ink.
 
+/** The black energy: flat black that takes no light. */
 export const INK = '#0b0a10';
-const inks: { one?: MeshBasicMaterial; both?: MeshBasicMaterial; ground?: MeshBasicMaterial } = {};
-/** The black energy: flat black that takes no light. `both`: it shows from both sides. */
-export function ink(both = false): MeshBasicMaterial {
-  if (both) return (inks.both ??= new MeshBasicMaterial({ color: INK, side: DoubleSide }));
-  return (inks.one ??= new MeshBasicMaterial({ color: INK }));
-}
+let groundInk: MeshBasicMaterial | undefined;
 /** The ink of a thing that lies on the ground. It wins against the surface below it. */
 export function inkOnGround(): MeshBasicMaterial {
-  return (inks.ground ??= new MeshBasicMaterial({
+  return (groundInk ??= new MeshBasicMaterial({
     color: INK,
     side: DoubleSide,
     polygonOffset: true,
@@ -135,19 +127,6 @@ export function groundOf(seat: Object3D, cell = 0.04): Ground {
         .normalize();
     },
   };
-}
-
-/**
- * Lays a shape onto the ground: each point keeps its x and z in model space and takes the height
- * of the ground there, plus `lift`. Give it enough points, because the rubble has steps.
- */
-export function drape<G extends BufferGeometry>(shape: G, ground: Ground, lift = 0.02): G {
-  const p = shape.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setY(i, ground.height(p.getX(i), p.getZ(i)) + lift);
-  p.needsUpdate = true;
-  shape.computeVertexNormals();
-  shape.computeBoundingSphere();
-  return shape;
 }
 
 // The parts.
@@ -242,22 +221,21 @@ export interface RuinContext {
   readonly layout: Layout;
   /**
    * The parts of the room that the malediction clears: the walls, the plane, the dead, the
-   * living. Peerless is not in it. The ruin can change `visible` and `scale` of these objects and
-   * nothing else, because some of them move by their own code. It reads them at the build to know
-   * what stands where. The list is not the same on each branch, so do not expect a fixed order.
+   * living. Peerless is not in it. The ruin changes `visible` of these objects and nothing else,
+   * because some of them move by their own code. It reads them at the build to know what stands
+   * where, so it does not depend on which cast is in the list.
    */
   readonly live: readonly Object3D[];
   /** Where Peerless is, in room coordinates [u, v]. */
   readonly origin: FloorPoint;
 }
 
-/** A proposal for the place where he sits, and for the changes of the room that go with it. */
+/** The place where he sits, and the changes of the room that go with it. */
 export interface Staging {
   /** The floor plan with the changes: his place (`still.clippy`), the dead, the walk, the flight. */
   readonly layout: Layout;
   /** Builds the wreck for this floor plan, with the changes that a floor plan cannot say. */
   wreck(): Wreck;
-  readonly note?: string;
 }
 
 /** The room after the malediction: flat rubble with a garden on it. */
