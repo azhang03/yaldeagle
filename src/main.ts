@@ -15,7 +15,7 @@ function alone(host: HTMLElement): void {
 
 // Dev only: ?badges shows all 16 staff badges of the YALDAQ firm. ?cast shows each figure of the
 // YALDAWN sky with buttons for its acts. ?pages lists each document of the record (with its own
-// options ?open= and ?stale).
+// options ?open= and ?stale). ?crash=<names> shows models of the crash view.
 if (import.meta.env.DEV && firmHost && params.has('badges')) {
   alone(firmHost);
   void import('./yaldaq/badge/gallery').then((m) => m.mountGallery(firmHost));
@@ -25,6 +25,9 @@ if (import.meta.env.DEV && firmHost && params.has('badges')) {
 } else if (import.meta.env.DEV && skyHost && params.has('pages')) {
   alone(skyHost);
   void import('./yaldawn/pages/gallery').then((m) => m.mountPagesGallery(skyHost));
+} else if (import.meta.env.DEV && firmHost && params.has('crash')) {
+  alone(firmHost);
+  void import('./yaldair/scene/gallery').then((m) => m.mountCrashGallery(firmHost));
 } else {
   startSwitch();
 }
