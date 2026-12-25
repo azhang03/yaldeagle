@@ -717,12 +717,14 @@ export function buildSpider(c: AuraContext): Aura {
   const bug = new Group();
   root.add(drawing.mesh, bug);
 
-  // It takes no light, as the ink of the kit.
+  // It takes no light, as the ink of the kit. The legs have their own material, because Three.js
+  // sets up a material again each time it goes from a plain mesh to an instanced one.
   const paint = new MeshBasicMaterial({ vertexColors: true });
+  const legPaint = new MeshBasicMaterial({ vertexColors: true });
   const front = new Mesh(frontBody(), paint);
   const back = new Mesh(backBody(), paint);
-  const limbs = new InstancedMesh(legPart(), paint, 16);
-  const tips = new InstancedMesh(legTip(), paint, 8);
+  const limbs = new InstancedMesh(legPart(), legPaint, 16);
+  const tips = new InstancedMesh(legTip(), legPaint, 8);
   for (const m of [limbs, tips]) {
     m.instanceMatrix.setUsage(DynamicDrawUsage);
     m.frustumCulled = false;
