@@ -51,11 +51,11 @@ export interface Layout {
   still: Record<StillName, Spot>;
   /** Pricer is not here: the pricer lies on the cockpit window, in the space of the plane. */
   dead: Record<Exclude<DeadName, 'pricer'>, Spot>;
-  /** Where the bags of finished work lie until Didicamel takes them. */
+  /** Where the bags of finished work lie until Camel takes them. */
   bags: { michael: FloorPoint; freddy: FloorPoint };
-  /** The closed walk of Didicamel. The hatch is the stop where he unloads into the plane. */
+  /** The closed walk of Camel. The hatch is the stop where he unloads into the plane. */
   walk: { points: readonly FloorPoint[]; hatch: FloorPoint };
-  /** The closed flight of Dididragon when nothing calls him. */
+  /** The closed flight of Dragon when nothing calls him. */
   flight: readonly AirPoint[];
 }
 

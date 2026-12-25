@@ -159,25 +159,6 @@ export function archive(k: Kit, w: number): void {
     }
 }
 
-/** A server rack. A dead one shows no lights. */
-export function rack(k: Kit, on: boolean): void {
-  const h = 1.45;
-  k.box([0.6, h, 0.6], [0, h / 2, 0], PAL.black);
-  k.box([0.54, h - 0.08, 0.01], [0, h / 2, 0.301], '#22262d');
-  for (let i = 0; i < 7; i++) {
-    const y = 0.16 + i * 0.185;
-    const slip = i === 3 ? 0.05 : 0;
-    k.box([0.48, 0.13, 0.012 + slip * 3], [slip, y, 0.31 + slip], '#343a44', [0, 0, slip * 2]);
-    if (!on) continue;
-    k.box(
-      [0.05, 0.03, 0.01],
-      [-0.18 + slip, y, 0.33 + slip * 3],
-      i % 3 === 1 ? '*#ff7a5c' : '*#58e0a0',
-    );
-    k.box([0.05, 0.03, 0.01], [-0.1 + slip, y, 0.33 + slip * 3], '*#58e0a0');
-  }
-}
-
 export function armchair(k: Kit): void {
   const c = '#7b543d';
   k.box([0.62, 0.22, 0.6], [0, 0.21, 0], c);

@@ -1,9 +1,9 @@
 import type { Layout } from '../scene/layout';
 import type { Demo } from '../scene/types';
-import { buildDididragon } from './dididragon';
+import { buildDragon } from './dragon';
 
 export function demo(layout: Layout): Demo {
-  const dragon = buildDididragon(layout);
+  const dragon = buildDragon(layout);
   let t = 0;
   // For checks: the page can run the motion itself, with its own steps.
   const hand = { on: false };

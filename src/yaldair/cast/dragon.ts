@@ -1,4 +1,4 @@
-// Dididragon, the watcher: a long bone-white skull on a snake body with two tiny arms. He
+// Dragon, the watcher: a long bone-white skull on a snake body with two tiny arms. He
 // slithers through the air. The head plans its path a little ahead. The body follows that same
 // path, with a wave that runs from the head to the tail.
 import {
@@ -243,7 +243,7 @@ function lights(): {
   };
 }
 
-export function buildDididragon(layout: Layout): Dragon {
+export function buildDragon(layout: Layout): Dragon {
   const root = new Group();
   const material = boneMaterial();
   const { head, jaw } = skull(material);

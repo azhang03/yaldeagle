@@ -52,7 +52,7 @@ export function demo(layout: Layout): Demo {
   const first = new URLSearchParams(location.search).get('open');
   if (first) open(first);
 
-  const subjects: Subject[] = [...STILL, 'dididragon', 'didicamel', ...DEAD];
+  const subjects: Subject[] = [...STILL, 'dragon', 'camel', ...DEAD];
   const back = (hours: number) => () => clock.seek(clock.t - hours * 3600_000);
   return {
     root,

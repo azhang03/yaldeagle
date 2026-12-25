@@ -21,7 +21,6 @@ import {
   monitor,
   papers,
   plant,
-  rack,
   rubble,
   soil,
 } from './wreck-pieces';
@@ -411,7 +410,6 @@ export function buildRoom(L: Layout): Group {
       for (const x of [-0.56, 0.56]) k.box([0.05, 1.05, 0.06], [x, 0.52, 0], PAL.frame);
       for (const y of [0.03, 1.03]) k.box([1.16, 0.05, 0.055], [0, y, 0], PAL.frame);
     });
-    put(-7.05, 2.3, { yaw: 0.12, rz: 1.5 }, (k) => rack(k, false));
     pot(-7.6, 4.0, 1.0, 0.4);
 
     // The ring around the clearing. The glass walls lie flat.
@@ -473,7 +471,6 @@ export function buildRoom(L: Layout): Group {
     // Operations and the ring around the clearing.
     put(-1.5, 3.98, { yaw: 0.05, shadow: false }, (k) => flatPartition(k, 2.6, 0.75));
     put(2.35, 5.0, { yaw: -0.15, shadow: false }, (k) => flatPartition(k, 1.8, 0.7));
-    put(-3.1, 7.0, { yaw: 0.25, rz: 1.5 }, (k) => rack(k, false));
     deadDesk(0.35, 5.35, 0.18, 1.3, 1);
     put(0.0, 5.95, { yaw: 0.35, rx: -1.35 }, (k) => monitor(k, [0, 0, 0], 0, 'lost'));
     put(0.75, 5.9, { yaw: -0.3, rx: -1.3 }, (k) => monitor(k, [0, 0, 0], 0, 'off'));

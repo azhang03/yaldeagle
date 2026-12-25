@@ -18,7 +18,7 @@ import { NO_RECORD, STATE_WORD, big, num, pct } from '../data/text';
 import type { DeadName } from '../scene/layout';
 
 export type LeadId = 'michael' | 'freddy';
-export type PassId = 'dididragon' | 'didicamel' | 'monkeys' | 'dog' | 'koolaid' | 'clippy' | 'moai';
+export type PassId = 'dragon' | 'camel' | 'monkeys' | 'dog' | 'koolaid' | 'clippy' | 'moai';
 export type Subject = LeadId | PassId | DeadName;
 
 /** What a display reads: the state at the play time, the model, and the wall time. */
@@ -52,7 +52,7 @@ export interface Pass {
   joke: string;
 }
 export const PASSES: Readonly<Record<PassId, Pass>> = {
-  dididragon: {
+  dragon: {
     name: 'Dragon',
     about:
       'The watcher. Once a minute a small program asks each computer if it still runs, and he flies to the one that it asks.',
@@ -62,7 +62,7 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
     gate: 'The broken window',
     joke: 'Two arms. He cannot reach his own passport.',
   },
-  didicamel: {
+  camel: {
     name: 'Camel',
     about:
       'The backup. Each bag is one finished step: one bug in one wording. Once an hour the new work is copied to a safe place, and he loads the bags into the plane.',
@@ -555,7 +555,7 @@ const mainHTML = (title: string, value: string, small = ''): string =>
 
 /** The value part of each boarding pass. No two of them have the same main number. */
 const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
-  dididragon(ctx) {
+  dragon(ctx) {
     const { view, model } = ctx;
     const looks = PC_IDS.map((id) => lastEvent(model, id, view.t, ['look', 'no_answer']));
     const newest = Math.max(...looks.map((e) => e?.at ?? -Infinity));
@@ -578,7 +578,7 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
       })
     );
   },
-  didicamel(ctx) {
+  camel(ctx) {
     const { view, model } = ctx;
     const pcs = PC_IDS.map((id) => view.pcs[id]);
     const words = (n: number | null): string =>

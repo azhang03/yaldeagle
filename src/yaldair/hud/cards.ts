@@ -150,7 +150,7 @@ const monkey = (x: number, eyes: boolean, tools: readonly Box[]): Box[] => {
   return [...all, ...tools].map(([dx, y, w, h, c]): Box => [x + dx, y, w, h, c]);
 };
 const PICTURE: Readonly<Record<PassId, string>> = {
-  dididragon: picture(
+  dragon: picture(
     64,
     60,
     boxes([
@@ -174,7 +174,7 @@ const PICTURE: Readonly<Record<PassId, string>> = {
       [28, 24, 3, 24, '#aebccb'],
     ]),
   ),
-  didicamel: picture(
+  camel: picture(
     64,
     60,
     boxes([

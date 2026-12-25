@@ -4,7 +4,7 @@
 // Rules:
 // - A motion that means "something happened" starts only in `play`, from an event of the feed.
 // - A jump in time (`jump`) sets the end state with no motion.
-// - The bags on the floor and on Didicamel together are always the finished steps that no good
+// - The bags on the floor and on Camel together are always the finished steps that no good
 //   copy took yet.
 import type { PcId, PcState } from './data/contract';
 import { needsPerson, type PcView, type TimedEvent, type ViewState } from './data/model';
@@ -17,7 +17,7 @@ export const LEAD_OF: Readonly<Record<PcId, LeadName>> = { sonnet: 'michael', op
 export const PCS: readonly PcId[] = ['sonnet', 'opus'];
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'off';
-export type Speaker = LeadName | 'dididragon' | 'didicamel' | 'clippy';
+export type Speaker = LeadName | 'dragon' | 'camel' | 'clippy';
 
 /** What the director needs from the scene. `still`: take the end state at once. */
 export interface ScenePort {
@@ -25,7 +25,7 @@ export interface ScenePort {
   /** How fast the lead types, 0 to 1. */
   leadPace(who: LeadName, k: number): void;
   leadAct(who: LeadName, act: LeadAct): void;
-  /** Dididragon flies to this lead and looks. */
+  /** Dragon flies to this lead and looks. */
   look(who: LeadName): void;
   /** He stays over this lead, or goes back to his round with null. */
   watch(who: LeadName | null): void;
@@ -36,7 +36,7 @@ export interface ScenePort {
   /** A new bag falls beside this lead. */
   dropBag(who: LeadName, floor: Readonly<Record<LeadName, number>>): void;
   /**
-   * Didicamel brings n bags to the plane. Bags that still lie on the floor count too. After it,
+   * Camel brings n bags to the plane. Bags that still lie on the floor count too. After it,
    * `back` bags stay on him and `floor` on the floor.
    */
   unload(n: number, back: number, floor: Readonly<Record<LeadName, number>>): void;
@@ -136,14 +136,14 @@ export interface Director {
   quiet(word: string, view: ViewState | null): void;
   /** The scene is a new one and shows nothing yet. */
   reset(): void;
-  /** Didicamel took n bags from the floor beside this lead. */
+  /** Camel took n bags from the floor beside this lead. */
   pickedUp(who: LeadName, n: number): void;
   /** The bags that the scene must show now. */
   bags(): { back: number; floor: Readonly<Record<LeadName, number>> };
 }
 
 export function createDirector(scene: ScenePort): Director {
-  /** The bags of each PC on Didicamel. The floor holds the others. */
+  /** The bags of each PC on Camel. The floor holds the others. */
   const back: Record<PcId, number> = { sonnet: 0, opus: 0 };
   const floor: Record<LeadName, number> = { michael: 0, freddy: 0 };
   let isQuiet = false;
@@ -247,7 +247,7 @@ export function createDirector(scene: ScenePort): Director {
             floor[who] = 0;
             if (n > 0) scene.unload(n, total(), { ...floor });
           } else if (e.kind === 'copy_bad') {
-            scene.say('didicamel', EVENT_WORD.copy_bad);
+            scene.say('camel', EVENT_WORD.copy_bad);
           }
         }
         if (has('batch_done')) scene.cool();
@@ -261,7 +261,7 @@ export function createDirector(scene: ScenePort): Director {
         if (spoken) scene.say(who, EVENT_WORD[spoken]);
         if (has('no_answer')) {
           scene.look(who);
-          scene.say('dididragon', 'No answer');
+          scene.say('dragon', 'No answer');
         } else if (has('look')) scene.look(who);
       }
       if (fitBags(view)) showBags();
