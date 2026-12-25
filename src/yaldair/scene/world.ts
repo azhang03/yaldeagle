@@ -17,12 +17,12 @@ import { buildRing } from '../cast/ring';
 import { buildDead } from '../cast/dead';
 import { buildDragon } from '../cast/dragon';
 import { buildCamel } from '../cast/camel';
-import { buildDog } from '../cast/dog';
+import { buildJensen } from '../cast/jensen';
 import { buildFreddy } from '../cast/freddy';
 import { buildMichael } from '../cast/michael';
 import { buildMoai } from '../cast/moai';
 import { buildMonkeys } from '../cast/monkeys';
-import { buildTub, tubHole } from '../cast/tub';
+import { buildBeast } from '../cast/beast';
 import type { LeadName, ScenePort } from '../director';
 import type { LeadId, PassId, Subject } from '../hud/card-content';
 import type { Place } from '../visit';
@@ -36,8 +36,8 @@ export const LIVING = [
   'dragon',
   'camel',
   'monkeys',
-  'dog',
-  'koolaid',
+  'jensen',
+  'beast',
   'clippy',
   'moai',
 ] as const satisfies readonly (LeadId | PassId)[];
@@ -69,8 +69,8 @@ const SPAN: Readonly<Record<LivingName, number>> = {
   dragon: 5.2,
   camel: 3.6,
   monkeys: 3.2,
-  dog: 3.4,
-  koolaid: 3.4,
+  jensen: 3.4,
+  beast: 3.4,
   clippy: 2.8,
   moai: 2.6,
 };
@@ -91,16 +91,16 @@ export function buildWorld(
 
   const michael = buildMichael();
   const freddy = buildFreddy();
-  const dog = buildDog();
-  const tub = buildTub();
+  const jensen = buildJensen();
+  const beast = buildBeast();
   const monkeys = buildMonkeys();
   const ring = buildRing();
   const moai = buildMoai();
   const still: Record<StillName, Model> = {
     michael,
     freddy,
-    dog,
-    koolaid: tub,
+    jensen,
+    beast,
     monkeys,
     clippy: ring,
     moai,
@@ -111,9 +111,6 @@ export function buildWorld(
     model.root.rotation.y = turn;
     root.add(model.root);
   }
-  const hole = tubHole();
-  hole.position.set(layout.bounds.u0, 0, layout.still.koolaid[1]);
-  root.add(hole);
 
   const dragon = buildDragon(layout);
   const camel = buildCamel(layout);
@@ -121,8 +118,8 @@ export function buildWorld(
   root.add(dragon.root, camel.root);
   // Their parts move through the room. Three.js would test a tap against the place of the first
   // tap, so each part gets a sphere that holds the whole room. The exact test comes after it.
-  for (const beast of [dragon.root, camel.root]) {
-    beast.traverse((o) => {
+  for (const animal of [dragon.root, camel.root]) {
+    animal.traverse((o) => {
       if (o instanceof InstancedMesh) o.boundingSphere = new Sphere(new Vector3(), 40);
     });
   }
@@ -130,9 +127,9 @@ export function buildWorld(
   root.updateMatrixWorld(true);
 
   const leads = { michael, freddy };
-  /** With an empty jug, a lead with no work looks at it. */
+  /** With no cash left, a lead with no work looks at the bare floor beside him. */
   for (const lead of [michael, freddy]) {
-    lead.lookAt(layout.still.koolaid[0], layout.still.koolaid[1]);
+    lead.lookAt(layout.still.beast[0], layout.still.beast[1]);
   }
 
   // A tap finds the nearest marked object.
@@ -182,14 +179,15 @@ export function buildWorld(
         camel.setWaiting(floor);
         camel.unload(n);
       },
-      jug(left, empty, at) {
-        tub.setLevel(left);
-        tub.setEmpty(empty, at);
+      cash(left, empty, at) {
+        beast.setLevel(left);
+        beast.setEmpty(empty, at);
       },
-      heat(card, load, dials) {
-        dog.setHeat(card);
-        dog.setLoad(load);
-        dog.setDials(dials.map((share) => ({ share })));
+      heat(card, load, dials, at) {
+        jensen.setHeat(card);
+        jensen.setLoad(load);
+        jensen.setDials(dials.map((share) => ({ share })));
+        if (at) jensen.settle();
       },
       help(on, at) {
         ring.setUp(on, at);

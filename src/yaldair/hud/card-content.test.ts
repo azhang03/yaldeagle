@@ -185,9 +185,9 @@ describe('the boarding passes', () => {
       '1 bag. Bags stuck the copy failed, last good copy 40 min ago',
     );
   });
-  it('the tub shows the PC with less left', () => {
-    expect(text('koolaid', CASES.limit?.() ?? null)).toContain('Empty The weekly limit of Left');
-    expect(text('koolaid', nulls())).not.toContain('%');
+  it('the pile of cash shows the PC with less left', () => {
+    expect(text('beast', CASES.limit?.() ?? null)).toContain('Empty The weekly limit of Left');
+    expect(text('beast', nulls())).not.toContain('%');
   });
   it('Bobber names the PC that needs a person, and never guesses for a silent one', () => {
     expect(text('clippy', inState('working'))).toContain('Nobody');
@@ -202,7 +202,7 @@ describe('the boarding passes', () => {
     expect(text('moai', inState('working', batch(15)))).toContain('Left 3 of 4');
   });
   it('says that there is no signal before the first file', () => {
-    expect(text('dog', null)).toContain(NO_SIGNAL);
+    expect(text('jensen', null)).toContain(NO_SIGNAL);
   });
 });
 

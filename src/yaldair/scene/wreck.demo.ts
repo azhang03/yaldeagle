@@ -14,7 +14,7 @@ function marks(L: Layout): Group {
     k.box([w, h, w * 0.7], [u, h / 2, v], c);
   pin(L.still.michael[0], L.still.michael[1], 1.65, 0.6, '#d8dbe2');
   pin(L.still.freddy[0], L.still.freddy[1], 1.9, 0.9, '#9a7350');
-  for (const name of ['monkeys', 'dog', 'koolaid', 'clippy', 'moai'] as const)
+  for (const name of ['monkeys', 'jensen', 'beast', 'clippy', 'moai'] as const)
     pin(L.still[name][0], L.still[name][1], 1.1, 0.55, '#d98c3f');
   for (const [u, v] of Object.values(L.dead)) pin(u, v, 0.4, 0.6, '#54575e');
   for (const [u, v] of Object.values(L.bags)) pin(u, v, 0.3, 0.4, '#4d7a78');

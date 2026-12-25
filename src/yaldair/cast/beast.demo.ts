@@ -1,22 +1,22 @@
 import { Group } from 'three';
 import type { Layout } from '../scene/layout';
 import type { Demo } from '../scene/types';
-import { buildTub, tubHole } from './tub';
+import { buildBeast } from './beast';
 
 export function demo(layout: Layout): Demo {
   const root = new Group();
-  const m = buildTub();
+  const m = buildBeast();
   // He has the place at the left wall.
-  const [u, v, turn = 0] = layout.still.koolaid;
+  const [u, v, turn = 0] = layout.still.beast;
   m.root.position.set(u, 0, v);
   m.root.rotation.y = turn;
-  const hole = tubHole();
-  hole.position.set(layout.bounds.u0, 0, v);
-  root.add(m.root, hole);
+  root.add(m.root);
   const buttons: Record<string, () => void> = {};
-  for (const n of [0, 0.3, 0.6, 1, null]) buttons[`level ${n}`] = () => m.setLevel(n);
+  for (const n of [1, 0.85, 0.7, 0.6, 0.45, 0.3, 0.2, 0.05, null])
+    buttons[`level ${n}`] = () => m.setLevel(n);
   buttons.empty = () => m.setEmpty(true);
   buttons['empty, still'] = () => m.setEmpty(true, true);
-  buttons['stand up'] = () => m.setEmpty(false);
-  return { root, update: m.update, buttons, focus: { u, v, span: 3 } };
+  buttons['not empty'] = () => m.setEmpty(false);
+  m.setLevel(1);
+  return { root, update: m.update, buttons, focus: { u, v, span: 3.2 } };
 }

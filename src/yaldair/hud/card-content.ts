@@ -18,7 +18,7 @@ import { NO_RECORD, STATE_WORD, big, num, pct } from '../data/text';
 import type { DeadName } from '../scene/layout';
 
 export type LeadId = 'michael' | 'freddy';
-export type PassId = 'dragon' | 'camel' | 'monkeys' | 'dog' | 'koolaid' | 'clippy' | 'moai';
+export type PassId = 'dragon' | 'camel' | 'monkeys' | 'jensen' | 'beast' | 'clippy' | 'moai';
 export type Subject = LeadId | PassId | DeadName;
 
 /** What a display reads: the state at the play time, the model, and the wall time. */
@@ -81,25 +81,25 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
     gate: 'Did not see it',
     joke: 'They cleared this plane to land. They have no further comment.',
   },
-  dog: {
-    name: 'Puddle',
+  jensen: {
+    name: 'Jensen',
     about:
       'The health of both computers in the last full hour: how busy they were, how warm the graphics card was, and how much memory was in use. While a computer builds, its card shows live values.',
-    from: ['HOT', 'The server racks'],
-    to: ['WET', 'His pool'],
-    seat: 'The wet one',
-    gate: 'Good boy',
-    joke: 'He brought his own ice. He knew something.',
+    from: ['OVN', 'His kitchen'],
+    to: ['HOT', 'Your server room'],
+    seat: 'Stands. The jacket creaks',
+    gate: 'Sold out',
+    joke: 'The jacket stays on. The server racks have asked him twice.',
   },
-  koolaid: {
-    name: 'Tubbs',
+  beast: {
+    name: 'MrBeast',
     about:
-      'The weekly limit. The AI may only do so much in a week. The water is what is left on the computer that has less.',
-    from: ['TUB', 'His bathroom'],
-    to: ['TUB', 'Same tub, your wall'],
-    seat: 'Eight of them',
-    gate: 'Made his own',
-    joke: 'The other hole in the wall is his. He would like some credit for it.',
+      'The weekly limit. The AI may only do so much in a week. The pile of cash is what is left on the computer that has less.',
+    from: ['ALL', 'A mountain of cash'],
+    to: ['NIL', 'By the weekend'],
+    seat: 'On the money',
+    gate: 'Paid for it',
+    joke: 'All of it is play money, and nobody wins any. It comes back once a week.',
   },
   clippy: {
     name: 'Bobber',
@@ -239,7 +239,7 @@ export const STATE_JOKE: Readonly<Record<PcState | 'none', string>> = {
   working: 'The plane stopped. He did not.',
   building: 'Assembles the next part of the trip.',
   waiting: 'Please stay seated.',
-  limit: 'The tank is empty. So is the bathtub.',
+  limit: 'The tank is empty. The money is gone too.',
   tuning: 'Adjusts the seat.',
   stopped: 'Is there a pilot on board?',
   finished: 'Landed. On purpose this time.',
@@ -609,7 +609,7 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
     return `${mainHTML('Results so far', 'Sealed', 'The tower does not talk before landing.')}
       <div class="ya-three"><div><span>Saw</span><b>nothing</b></div><div><span>Heard</span><b>nothing</b></div><div><span>Says</span><b>nothing</b></div></div>`;
   },
-  dog({ view }) {
+  jensen({ view }) {
     const pcs = PC_IDS.map((id) => view.pcs[id]);
     const cell = (value: string): string => `<td>${value}</td>`;
     const row = (name: string, fn: (pc: PcView) => string): string =>
@@ -633,7 +633,7 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
       <tr class="ya-dial-top"><th scope="row">Processor busy</th>${pcs.map((pc) => cell(`<b>${pct(pc.cpu)}</b>${bar(pc.cpu, 'ya-b-amber')}`)).join('')}</tr>
       ${last}</tbody></table>`;
   },
-  koolaid(ctx) {
+  beast(ctx) {
     const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
     const known = pcs.filter((pc) => pc.weekUsed !== null);
     const low = known.sort((a, b) => (b.weekUsed ?? 0) - (a.weekUsed ?? 0))[0];
@@ -641,11 +641,11 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
       pc.weekUsed === null ? null : Math.max(0, 1 - pc.weekUsed);
     const main = low
       ? mainHTML(
-          'Left in the tub',
+          'Left in the pile',
           left(low) === 0 ? 'Empty' : pct(left(low)),
-          `The weekly limit of ${label(low)}. The water shows the one with less left.`,
+          `The weekly limit of ${label(low)}. The pile shows the one with less left.`,
         )
-      : mainHTML('Left in the tub', '–', `The weekly limit: ${UNKNOWN.toLowerCase()}`);
+      : mainHTML('Left in the pile', '–', `The weekly limit: ${UNKNOWN.toLowerCase()}`);
     return (
       main +
       both(ctx, (pc) => {
