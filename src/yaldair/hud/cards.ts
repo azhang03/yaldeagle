@@ -4,6 +4,7 @@
 import './cards.css';
 import type { Model } from '../data/model';
 import {
+  LEAD_ABOUT,
   LEAD_NAME,
   PASSES,
   TAGS,
@@ -362,6 +363,7 @@ function licenseHTML(id: LeadId): string {
         <div class="ya-id-can"><dt>Can do</dt><dd><i class="ya-yes">Takeoff</i><i class="ya-yes">Snacks</i><i class="ya-no">Landing</i></dd></div>
       </dl>
       <div class="ya-suspended">SUSPENDED</div>
+      <p class="ya-about">${LEAD_ABOUT[id]}</p>
     </header>
     <div class="ya-log">
       <p class="ya-news" data-slot="news"></p>
@@ -379,6 +381,7 @@ function passHTML(id: PassId): string {
     <div class="ya-pass-main">
       <header>${EAGLE}<b>YaldAir</b><span>BOARDING PASS</span></header>
       <div class="ya-pass-who">${PICTURE[id]}<div><span>Passenger</span><b>${p.name}</b></div></div>
+      <p class="ya-about">${p.about}</p>
       <div class="ya-pass-route">${port(p.from)}${PLANE}${port(p.to)}</div>
       <dl><div><dt>Seat</dt><dd>${p.seat}</dd></div><div><dt>Gate</dt><dd>${p.gate}</dd></div></dl>
       <p class="ya-news" data-slot="news"></p>
@@ -393,7 +396,7 @@ function tagHTML(id: keyof typeof TAGS): string {
   const g = TAGS[id];
   return `<article class="ya-toetag">${TOE}<div class="ya-tag"><i class="ya-hole" aria-hidden="true"></i>
     <span class="ya-tag-firm">YaldAir luggage</span><b class="ya-tag-code">${g.code}</b>
-    <h3>${g.name}</h3><p><span>Final destination</span>${g.to}</p><p class="ya-tag-joke">${g.joke}</p>${barcode(g.name)}</div></article>`;
+    <h3>${g.name}</h3><p class="ya-about">${g.was}</p><p><span>Final destination</span>${g.to}</p><p class="ya-tag-joke">${g.joke}</p>${barcode(g.name)}</div></article>`;
 }
 
 /** Makes the card in host. It is hidden until show(). */

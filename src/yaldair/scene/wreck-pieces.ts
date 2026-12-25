@@ -237,12 +237,12 @@ export function envelope(k: Kit): void {
   k.cyl(0.042, 0.02, [0, 0.03, 0.025], '#b3322b');
 }
 
-/** A sheet of paper that lies on the floor. */
+/** Sheets of paper that lie on the floor. They are dim, so they do not call the eye. */
 export function papers(
   k: Kit,
   n: number,
   place: () => readonly [number, number],
-  color: () => string = () => pickOf([PAL.paper, PAL.paper, '#c9c4b8', '#bdb9b0']),
+  color: () => string = () => pickOf(['#b5b0a6', '#a29d95', '#928e88']),
 ): void {
   for (let i = 0; i < n; i++) {
     const [u, v] = place();

@@ -33,9 +33,17 @@ export const LEAD_NAME: Readonly<Record<LeadId, string>> = {
   michael: 'Michael',
   freddy: 'Freddy Fazbear',
 };
+/** What each lead stands for, in plain words. The jokes need it. */
+export const LEAD_ABOUT: Readonly<Record<LeadId, string>> = {
+  michael:
+    'One of two computers. On it the AI model Sonnet works on real bugs from open source projects, one after another, day and night.',
+  freddy: 'The other computer. On it the AI model Opus works through the same list of real bugs.',
+};
 
 export interface Pass {
   name: string;
+  /** What he stands for, in plain words. */
+  about: string;
   /** Two made-up airports: the code and what it stands for. */
   from: readonly [string, string];
   to: readonly [string, string];
@@ -45,15 +53,19 @@ export interface Pass {
 }
 export const PASSES: Readonly<Record<PassId, Pass>> = {
   dididragon: {
-    name: 'Dididragon',
+    name: 'Dragon',
+    about:
+      'The watcher. Once a minute a small program asks each computer if it still runs, and he flies to the one that it asks.',
     from: ['OUT', 'The window'],
     to: ['INN', 'The door'],
     seat: 'None. He flies himself',
     gate: 'The broken window',
-    joke: 'No arms, no legs, no luggage. Fastest check-in of the day.',
+    joke: 'Two arms. He cannot reach his own passport.',
   },
   didicamel: {
-    name: 'Didicamel',
+    name: 'Camel',
+    about:
+      'The backup. Each bag is one finished step: one bug in one wording. Once an hour the new work is copied to a safe place, and he loads the bags into the plane.',
     from: ['HMP', 'His hump'],
     to: ['BYE', 'The hatch'],
     seat: 'Cargo',
@@ -62,6 +74,7 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
   },
   monkeys: {
     name: 'The tower',
+    about: 'The results. How the work turns out is not shown here while it is still going on.',
     from: ['TWR', 'Up there'],
     to: ['TWR', 'Still up there'],
     seat: '1A, 1B and 1C',
@@ -70,6 +83,8 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
   },
   dog: {
     name: 'Puddle',
+    about:
+      'The health of both computers in the last full hour: how busy they were, how warm the graphics card was, and how much memory was in use.',
     from: ['HOT', 'The server racks'],
     to: ['WET', 'His pool'],
     seat: 'The wet one',
@@ -78,6 +93,8 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
   },
   koolaid: {
     name: 'Tubbs',
+    about:
+      'The weekly limit. The AI may only do so much in a week. The water is what is left on the computer that has less.',
     from: ['TUB', 'His bathroom'],
     to: ['TUB', 'Same tub, your wall'],
     seat: 'Eight of them',
@@ -86,6 +103,8 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
   },
   clippy: {
     name: 'Bobber',
+    about:
+      'The alarm. He stands up only when the work on a computer has stopped and a person has to look at it.',
     from: ['SEA', 'The sea'],
     to: ['RUG', 'A dry carpet'],
     seat: 'He is one',
@@ -94,6 +113,8 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
   },
   moai: {
     name: 'Moai',
+    about:
+      'The milestones. His sunglasses drop when a batch of steps is done or the project reaches a stop on the map.',
     from: ['IPC', 'Easter Island'],
     to: ['SIT', 'This seat'],
     seat: '14C, belt on',
@@ -104,6 +125,8 @@ export const PASSES: Readonly<Record<PassId, Pass>> = {
 
 export interface Tag {
   name: string;
+  /** The work that he did in the old firm, a robot trader. */
+  was: string;
   /** A made-up airport code. */
   code: string;
   /** The final destination. */
@@ -113,84 +136,98 @@ export interface Tag {
 export const TAGS: Readonly<Record<DeadName, Tag>> = {
   grandpa: {
     name: 'Grandpa',
+    was: 'Used to guess the future from how often such things happened before.',
     code: 'AIR',
     to: 'Stuck in the window',
     joke: 'Half of him went home early.',
   },
   claude: {
     name: 'Claude',
+    was: 'Used to read the news and forecast each event for the firm.',
     code: 'BTM',
     to: 'The window next to Grandpa',
     joke: 'Last words: “You are absolutely right, that is a plane.”',
   },
   librarian: {
     name: 'Librarian',
+    was: 'Used to write a brief with the rules and the history of each event.',
     code: 'SHH',
     to: 'Shelf 3, between K and M',
     joke: 'Filed himself under L. Please return him by Friday.',
   },
   actuary: {
     name: 'Actuary',
+    was: 'Used to count the odds from the past, as the one to beat.',
     code: 'ODD',
     to: 'His own adding machine',
     joke: 'Odds of this: 1 in 11,000,000. He had the paper to prove it.',
   },
   mechanic: {
     name: 'Mechanic',
+    was: 'Used to repair forecasts that did not add up to 100%.',
     code: 'FIX',
     to: 'His ladder, steps 2 to 5',
     joke: 'He always said the ladder was safe. The ladder is fine.',
   },
   clerk: {
     name: 'Clerk',
+    was: 'Used to fill the orders of the firm, all on paper.',
     code: 'NXT',
     to: 'Counter 1, folded',
     joke: 'Now serving: nobody. Please keep your number.',
   },
   twin: {
     name: 'Twin',
+    was: 'Used to copy the orders to a practice market.',
     code: 'NXT',
     to: 'Counter 2, folded',
     joke: 'See the tag of the Clerk.',
   },
   bouncer: {
     name: 'Bouncer',
+    was: 'Used to stop the trading when a loss got too big.',
     code: 'NOP',
     to: 'The wrong side of the rope',
     joke: 'Nobody gets in. Something got in.',
   },
   pricer: {
     name: 'Pricer',
+    was: 'Used to compare each forecast with the market and name a price.',
     code: 'BUG',
     to: 'The windshield',
     joke: 'He asked for a window seat.',
   },
   clock: {
     name: 'Desk clock',
+    was: 'Used to start a round of trading every 5 minutes.',
     code: 'TIK',
     to: '11:52, for good',
     joke: 'Now right twice a day. That is an improvement.',
   },
   auditor: {
     name: 'Auditor',
+    was: 'Used to compare the books of the firm, line by line.',
     code: 'PPR',
     to: 'Somewhere in this pile',
     joke: 'He found one thing out of order. It had wings.',
   },
   scout: {
     name: 'Scout',
+    was: 'Used to scan the markets every 15 minutes.',
     code: 'SKY',
     to: 'His own radar dish',
     joke: 'He watched the sky for years. He looked down once.',
   },
   foreman: {
     name: 'Foreman',
+    was: 'Used to keep everything running and to notice when it did not.',
     code: 'BIN',
     to: 'The bin, head first',
     joke: 'The hard hat has no scratch. He was not in it.',
   },
   treasurer: {
     name: 'Treasurer',
+    was: 'Used to count every dollar that the forecasts cost.',
     code: 'JAR',
     to: 'Under the plane',
     joke: 'He saved for a rainy day. It was not rain.',
@@ -392,7 +429,7 @@ function progressHTML(w: Work): string {
       ? `steps: ${unknown}`
       : `<b>${num(steps.done)}</b>${steps.of === null ? '' : ` of ${num(steps.of)}`} steps`;
   const runText = runs.done === null ? `runs: ${unknown}` : aboutRuns(runs.done, runs.of);
-  return `<h4>The list so far</h4><div class="ya-pair"><span>${stepText}</span><span>${runText}</span></div>${bar(share)}`;
+  return `<h4>The list so far <small>a step is one task in one wording</small></h4><div class="ya-pair"><span>${stepText}</span><span>${runText}</span></div>${bar(share)}`;
 }
 
 /** The batches as gates: open, half open, and closed. */
@@ -680,7 +717,7 @@ const PASS_BODY: Readonly<Record<PassId, (ctx: HudContext) => string>> = {
 
 export const isLead = (s: Subject): s is LeadId => Object.hasOwn(PC_OF, s);
 export const isPass = (s: Subject): s is PassId => Object.hasOwn(PASSES, s);
-const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
+export const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
 
 /** The parts of a card that change with the time, as HTML by the name of their place. */
 export function cardParts(subject: Subject, ctx: HudContext | null): Record<string, string> {

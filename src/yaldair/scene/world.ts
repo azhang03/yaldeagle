@@ -55,6 +55,8 @@ export interface World {
   anchor(name: LivingName): Vector3;
   /** Where the camera looks for a subject. */
   place(subject: Subject): Place;
+  /** On: the visitor looks at one of the dead. */
+  showDead(on: boolean): void;
   update(dt: number, t: number): void;
   dispose(): void;
 }
@@ -213,8 +215,10 @@ export function buildWorld(
       const [u, v] = layout.still[key];
       return { u, v, y: still[key].height * 0.55, span: SPAN[key] };
     },
+    showDead: dead.show,
     update(dt, t) {
       wreck.update(dt, t);
+      dead.update(dt);
       for (const m of models) m.update?.(dt, t);
     },
     dispose() {

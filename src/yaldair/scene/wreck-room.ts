@@ -427,14 +427,14 @@ export function buildRoom(L: Layout): Group {
     rubble(big, small, 6.3, 1.0, 0.4, 7, 0.24);
     rubble(big, small, -3.2, 0.75, 0.3, 6, 0.2);
 
-    papers(small, 26, () => [between(-7.6, -1.6), between(-4.6, -1.3)]);
-    papers(small, 12, () => [between(-1, 2.1), between(-4.9, -3.6)]);
-    papers(small, 18, () => [between(-7.7, -3.7), between(-0.6, 4.2)]);
-    papers(small, 14, () => [between(3.8, 7.7), between(0.9, 4.2)]);
-    papers(small, 7, () => [between(-3, 3), between(4.0, 4.25)]);
+    papers(small, 13, () => [between(-7.6, -1.6), between(-4.6, -1.3)]);
+    papers(small, 7, () => [between(-1, 2.1), between(-4.9, -3.6)]);
+    papers(small, 9, () => [between(-7.7, -3.7), between(-0.6, 4.2)]);
+    papers(small, 7, () => [between(3.8, 7.7), between(0.9, 4.2)]);
+    papers(small, 5, () => [between(-3, 3), between(4.0, 4.25)]);
     papers(
       small,
-      16,
+      9,
       () => [between(5.0, 7.7), between(0.7, 1.9)],
       () => pickOf(['#6f8a72', '#5f7a64']),
     );
@@ -483,8 +483,8 @@ export function buildRoom(L: Layout): Group {
     put(-2.92, -0.3, { yaw: 1.4 }, (k) => clubDoor(k));
     rubble(big, small, 3.3, 0.9, 0.35, 7, 0.24);
 
-    papers(small, 14, () => [between(-3.5, 0), between(-7.6, -3.4)]);
-    papers(small, 26, () => [between(-3.6, 3.6), between(4.2, 7.2)]);
+    papers(small, 8, () => [between(-3.5, 0), between(-7.6, -3.4)]);
+    papers(small, 13, () => [between(-3.6, 3.6), between(4.2, 7.2)]);
     papers(small, 6, () => [between(-3.6, -2.9), between(-0.2, 3.4)]);
     papers(small, 6, () => [between(3.0, 3.6), between(1.0, 3.6)]);
 

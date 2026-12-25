@@ -1,9 +1,9 @@
 // The old staff of the firm after the crash. They never move, so all bodies are one grey mesh,
 // and all printed words are a second mesh. The poses are in dead-bodies.ts.
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { BoxGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { DEAD, type DeadName, type Layout } from '../scene/layout';
 import { BODIES, pricerOnGlass } from './dead-bodies';
-import { deadKit } from './dead-kit';
+import { away, deadKit } from './dead-kit';
 import { deadText } from './dead-text';
 
 /** The space that a body takes, in room coordinates: u0, u1, y0, y1, v0, v1. */
@@ -21,9 +21,35 @@ export interface Dead {
   bodies: Record<DeadName, Group>;
   /** The boxes of the 13 bodies in `root`. */
   hitBoxes: HitBox[];
+  /** On: a visitor looks at one of them, so they come out of the dark. */
+  show(on: boolean): void;
+  update(dt: number): void;
 }
 
 const unseen = new MeshBasicMaterial();
+
+/** The part of its contrast that a body loses while nobody looks at the dead. */
+const AWAY = 0.42;
+/**
+ * The dead are props, not cast. Each is smaller than the living, and the tall ones most of all,
+ * so no head of the dead comes up to the head of a living one.
+ */
+const SIZE: Readonly<Record<DeadName, number>> = {
+  grandpa: 0.86,
+  claude: 0.86,
+  librarian: 0.8,
+  actuary: 0.74,
+  mechanic: 0.74,
+  clerk: 0.7,
+  twin: 0.7,
+  bouncer: 0.72,
+  pricer: 0.82,
+  clock: 0.66,
+  auditor: 0.72,
+  scout: 0.68,
+  foreman: 0.72,
+  treasurer: 0.8,
+};
 
 /**
  * The pricer, spread out on a window. He lies in the xy plane with his face to the glass at
@@ -33,6 +59,7 @@ function buildPricer(): Group {
   const g = new Group();
   const k = deadKit();
   pricerOnGlass(k, g);
+  g.scale.setScalar(SIZE.pricer);
   const mesh = k.merge(g);
   g.clear();
   g.add(mesh);
@@ -56,6 +83,7 @@ export function buildDead(layout: Layout): Dead {
     body.name = `dead-${name}`;
     body.position.set(u, 0, v);
     body.rotation.y = turn;
+    body.scale.setScalar(SIZE[name]);
     root.add(body);
     BODIES[name](k, body, text);
     bodies[name] = body;
@@ -82,5 +110,17 @@ export function buildDead(layout: Layout): Dead {
     body.add(hit);
   }
   root.add(mesh, words);
-  return { root, bodies: bodies as Record<DeadName, Group>, hitBoxes };
+  let to = AWAY;
+  away.value = AWAY;
+  return {
+    root,
+    bodies: bodies as Record<DeadName, Group>,
+    hitBoxes,
+    show(on) {
+      to = on ? 0 : AWAY;
+    },
+    update(dt) {
+      away.value = MathUtils.damp(away.value, to, 4, dt);
+    },
+  };
 }

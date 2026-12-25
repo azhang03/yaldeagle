@@ -20,7 +20,14 @@ import { createDirector } from './director';
 import { createBoardTexture } from './hud/board';
 import { boardPage, type BoardPage } from './hud/board-content';
 import { createBoardPanel } from './hud/board-panel';
-import { LEAD_NAME, PASSES, isLead, type HudContext, type Subject } from './hud/card-content';
+import {
+  LEAD_NAME,
+  PASSES,
+  isLead,
+  isTag,
+  type HudContext,
+  type Subject,
+} from './hud/card-content';
 import { createCard } from './hud/cards';
 import { createMap } from './hud/map';
 import { createReplay } from './hud/replay';
@@ -149,8 +156,12 @@ export function mountCrash(
     show(s) {
       card.update(context());
       card.show(s);
+      world.showDead(isTag(s));
     },
-    hide: () => card.hide(),
+    hide() {
+      card.hide();
+      world.showDead(false);
+    },
     box: () => card.measure(),
     onChange(visiting) {
       host.classList.toggle('ya-visiting', visiting);

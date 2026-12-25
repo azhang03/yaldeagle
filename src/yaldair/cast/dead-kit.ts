@@ -128,8 +128,31 @@ export interface DeadKit {
   merge(space: Object3D, trim?: boolean): Mesh;
 }
 
+/** How far the dead go back into the room: 0 full contrast, 1 only the color of the dark. */
+export const away = { value: 0 };
+/** The dark of the room, near the color of its floors at night. */
+const DARK = { value: new Color('#45424e') };
+
+/**
+ * Lets a material go back into the room. All of its colors move toward the dark of the floor, as
+ * far things do in a painting. A transparent mesh would show the parts that lie behind its own.
+ */
+export function goesAway(m: MeshLambertMaterial): MeshLambertMaterial {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uAway = away;
+    shader.uniforms.uDark = DARK;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uAway;\nuniform vec3 uDark;')
+      .replace(
+        '#include <opaque_fragment>',
+        'outgoingLight = mix(outgoingLight, uDark, uAway);\n#include <opaque_fragment>',
+      );
+  };
+  return m;
+}
+
 // The trimmed mesh has no far sides, so its lit sides make the shadow.
-const flat = new MeshLambertMaterial({ vertexColors: true, shadowSide: FrontSide });
+const flat = goesAway(new MeshLambertMaterial({ vertexColors: true, shadowSide: FrontSide }));
 
 /** The sun of the room, and the corners of the space where a camera can be. */
 const SUN = new Vector3(-0.44, 0.87, 0.25).normalize();
