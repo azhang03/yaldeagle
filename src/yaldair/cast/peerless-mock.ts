@@ -115,6 +115,7 @@ export function mock(base: Layout, withRoom: boolean): Demo {
   let room: Room | null = null;
   let ruin: Ruin | null = null;
   let layout = base;
+  let staged = '';
   let lit: Layout | null = null;
   let now = 0;
 
@@ -125,8 +126,9 @@ export function mock(base: Layout, withRoom: boolean): Demo {
     ruin = null;
 
     const staging = PARTS.stage[picks.stage]?.(LAYOUTS[base.name]);
-    if (withRoom && staging && (!room || layout !== staging.layout)) {
+    if (withRoom && staging && staged !== picks.stage) {
       if (room) drop(room.root);
+      staged = picks.stage;
       layout = staging.layout;
       room = buildRoom(layout, staging.wreck());
       root.add(room.root);
