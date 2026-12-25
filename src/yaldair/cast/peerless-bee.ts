@@ -55,6 +55,8 @@ interface Egg {
   h: number;
   /** The height of its middle. */
   y: number;
+  /** How far its middle is toward the blade, as a part of the way there: along x and along z. */
+  aside: readonly [number, number];
   /** Its turn about x and about z. */
   lean: readonly [number, number];
   /** Half the width of the tape at the middle of the egg. */
@@ -95,12 +97,12 @@ interface Rings {
 
 /**
  * Rings of smooth tape. The picture `map` goes along the tape once. `thick` gives the width of
- * the tape by the direction (x, z): 1 is full.
+ * the tape by the angle along it: 1 is full.
  */
 function smoothRings(
   egg: Egg,
   map: CanvasTexture,
-  thick: (x: number, z: number) => number,
+  thick: (angle: number) => number,
   segments = 80,
 ): Rings {
   const row = segments + 1;
@@ -110,7 +112,9 @@ function smoothRings(
   const index: number[] = [];
   const cos = new Float32Array(row);
   const sin = new Float32Array(row);
+  const wide = new Float32Array(row);
   for (let i = 0; i < row; i++) {
+    wide[i] = thick((i / segments) * TAU);
     cos[i] = Math.cos((i / segments) * TAU);
     sin[i] = Math.sin((i / segments) * TAU);
   }
@@ -144,9 +148,9 @@ function smoothRings(
           const n = sin[i] ?? 0;
           const x = c * cs - n * sn;
           const z = n * cs + c * sn;
-          const wide = half * thick(x, z);
+          const reach = half * (wide[i] ?? 1);
           for (let side = -1; side <= 1; side += 2) {
-            const a = polar + side * wide;
+            const a = polar + side * reach;
             const r = egg.r * Math.sin(a);
             position.setXYZ(v++, x * r, egg.h * Math.cos(a), z * r);
           }
@@ -585,7 +589,8 @@ function show(c: AuraContext, version: Version): Aura {
   const shell = new Group();
   const lean = new Quaternion().setFromEuler(new Euler(egg.lean[0], 0, egg.lean[1]));
   // The egg and the hole are a little toward the blade, so the sheath stays inside the rings.
-  const center = new Vector3(c.marks.sword[0] * 0.08, egg.y, c.marks.sword[2] * 0.14);
+  const [bladeX, , bladeZ] = c.marks.sword;
+  const center = new Vector3(bladeX * egg.aside[0], egg.y, bladeZ * egg.aside[1]);
   shell.quaternion.copy(lean);
   shell.add(rings.mesh);
   const hole = disc(START);
@@ -664,16 +669,15 @@ function show(c: AuraContext, version: Version): Aura {
 }
 
 export const BEES: Versions<(c: AuraContext) => Aura> = {
-  // The ink of the manga. The egg leans, and a dry brush paints the rings: wide in front, thin
-  // behind, with ragged edges and pale scratches. The bee is a drawing in black and bone white.
-  // It cuts the hole in one circle, and the rubble turns down into it as water down a drain.
+  // The ink of the manga. The egg stands upright and each ring is level, so they go straight down.
+  // A dry brush paints them, with ragged edges and pale scratches. The bee is a drawing in black
+  // and bone white. It cuts the hole in one circle, and the rubble turns down into it as water
+  // down a drain.
   brush(c) {
-    const egg: Egg = { r: 0.88, h: 1.18, y: 1.09, lean: [0.1, 0.3], tape: 0.115 };
-    // The widest place is in front, a little to the left of the picture.
-    const thick = (x: number, z: number): number => {
-      const near = 0.5 + 0.5 * (z * 0.8 - x * 0.6);
-      return 0.38 + 0.62 * near * near;
-    };
+    const egg: Egg = { r: 0.9, h: 1.2, y: 1.11, aside: [0.15, 0.15], lean: [0, 0], tape: 0.085 };
+    // The brush presses a little harder at three places. They are even around the ring and turn
+    // with the tape, so no side of a ring is heavier and it does not look tilted.
+    const thick = (angle: number): number => 0.88 + 0.12 * Math.cos(angle * 3);
     return show(c, {
       egg,
       rings: smoothRings(egg, brushTape(), thick),
@@ -687,7 +691,8 @@ export const BEES: Versions<(c: AuraContext) => Aura> = {
         hang: 0.75,
         sting: 0.13,
       }),
-      orbit: [0.72, 0.78, 3.6],
+      // Above the pommel and outside the small rings.
+      orbit: [0.8, 0.78, 3.6],
       going: 'drain',
       cut: true,
     });
@@ -697,7 +702,14 @@ export const BEES: Versions<(c: AuraContext) => Aura> = {
   // width and a thin bright edge. The bee is smooth, in black and old gold as the guard of the
   // blade. The hole opens from the middle, and the rubble goes straight down.
   tape(c) {
-    const egg: Egg = { r: 0.88, h: 1.16, y: 1.06, lean: [0, 0.09], tape: 0.078 };
+    const egg: Egg = {
+      r: 0.88,
+      h: 1.16,
+      y: 1.06,
+      aside: [0.08, 0.14],
+      lean: [0, 0.09],
+      tape: 0.078,
+    };
     return show(c, {
       egg,
       rings: smoothRings(egg, cleanTape(), () => 1),
@@ -721,7 +733,14 @@ export const BEES: Versions<(c: AuraContext) => Aura> = {
   // turn against each other. The bee is made of boxes, in honey yellow. The rubble goes down in
   // four jolts.
   blocks(c) {
-    const egg: Egg = { r: 0.88, h: 1.16, y: 1.06, lean: [0.04, 0.17], tape: 0.08 };
+    const egg: Egg = {
+      r: 0.88,
+      h: 1.16,
+      y: 1.06,
+      aside: [0.08, 0.14],
+      lean: [0.04, 0.17],
+      tape: 0.08,
+    };
     return show(c, {
       egg,
       rings: plateRings(egg),
