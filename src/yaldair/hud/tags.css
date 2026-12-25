@@ -1,0 +1,126 @@
+/* The name tags and the speech bubbles of the crash view. Every rule is inside #yaldaq. */
+#yaldaq {
+  .ya-tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .ya-tag[hidden],
+  .ya-tag [hidden] {
+    display: none;
+  }
+
+  .ya-tag-chip {
+    position: absolute;
+    bottom: 2px;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2px 8px 3px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(13, 18, 36, 0.8);
+    color: #f4f6fb;
+    font:
+      600 11px/1.25 system-ui,
+      sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+  .ya-tag-chip span {
+    color: #c9d1e4;
+    font-weight: 500;
+  }
+  .ya-tag-chip:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  /* Michael and Freddy: bigger, with a line in the color of the state. */
+  .ya-tag-lead .ya-tag-chip {
+    padding: 4px 12px 5px;
+    border-bottom: 3px solid var(--ya-ok, #58c98b);
+    font-size: 14px;
+  }
+  .ya-tag-lead .ya-tag-chip span {
+    font-size: 12px;
+  }
+  .ya-tag-lead[data-tone='busy'] .ya-tag-chip {
+    border-color: var(--ya-accent-2, #f2b134);
+  }
+  .ya-tag-lead[data-tone='warn'] .ya-tag-chip {
+    border-color: var(--ya-err, #e5533d);
+  }
+  .ya-tag-lead[data-tone='off'] .ya-tag-chip {
+    border-color: #7f889c;
+  }
+
+  .ya-bubble {
+    position: absolute;
+    bottom: 30px;
+    left: 0;
+    width: max-content;
+    max-width: 210px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1b2030;
+    font:
+      600 12px/1.3 system-ui,
+      sans-serif;
+    text-align: center;
+    box-shadow: 0 6px 18px rgba(4, 8, 20, 0.35);
+    transform: translateX(-50%);
+    animation: ya-pop 0.22s ease-out;
+  }
+  .ya-tag-lead .ya-bubble {
+    bottom: 72px;
+  }
+  .ya-bubble::after {
+    position: absolute;
+    bottom: -5px;
+    left: 50%;
+    width: 11px;
+    height: 11px;
+    background: inherit;
+    transform: translateX(-50%) rotate(45deg);
+    content: '';
+  }
+
+  @media (max-aspect-ratio: 1/1) {
+    .ya-tag:not(.ya-tag-lead) .ya-tag-chip {
+      display: none;
+    }
+    .ya-tag:not(.ya-tag-lead) .ya-bubble {
+      bottom: 10px;
+    }
+    .ya-tag-lead .ya-tag-chip {
+      padding: 3px 9px 4px;
+      font-size: 12px;
+    }
+    .ya-tag-lead .ya-tag-chip span {
+      font-size: 11px;
+    }
+    .ya-tag-lead .ya-bubble {
+      bottom: 62px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ya-bubble {
+      animation: none;
+    }
+  }
+}
+
+@keyframes ya-pop {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
