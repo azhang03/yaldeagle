@@ -61,8 +61,9 @@ export interface PcView {
     done: number | null;
     steps: number | null;
   } | null;
+  /** The mean of the last full clock hour. */
   readonly cpu: number | null;
-  /** Model requests in a minute, as a mean of some minutes. */
+  /** Model requests in a minute, as the mean of the last full clock hour. */
   readonly requests: number | null;
   /** The share of the weekly limit that is used. */
   readonly weekUsed: number | null;

@@ -88,13 +88,14 @@ export interface FeedRow {
   pc: PcId;
   state: PcState;
   steps_done: number | null;
+  /** Counted evenly over the steps, so it is "about" this many. */
   runs_done: number | null;
   task_n: number | null;
   wording: number | null;
   project: string | null;
-  /** The share of the processor. It changes only at the border of a fixed block of minutes. */
+  /** The share of the processor, as the mean of the last full clock hour. */
   cpu: number | null;
-  /** Model requests in a minute, as the mean of a fixed block. The block that runs has null. */
+  /** Model requests in a minute, as the mean of the last full clock hour. */
   requests: number | null;
 }
 export interface DayRow extends FeedRow {
