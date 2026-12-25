@@ -21,7 +21,6 @@ import {
   monitor,
   papers,
   plant,
-  rack,
   rubble,
   soil,
 } from './wreck-pieces';
@@ -411,7 +410,6 @@ export function buildRoom(L: Layout): Group {
       for (const x of [-0.56, 0.56]) k.box([0.05, 1.05, 0.06], [x, 0.52, 0], PAL.frame);
       for (const y of [0.03, 1.03]) k.box([1.16, 0.05, 0.055], [0, y, 0], PAL.frame);
     });
-    put(-7.05, 2.3, { yaw: 0.12, rz: 1.5 }, (k) => rack(k, false));
     pot(-7.6, 4.0, 1.0, 0.4);
 
     // The ring around the clearing. The glass walls lie flat.
@@ -427,14 +425,14 @@ export function buildRoom(L: Layout): Group {
     rubble(big, small, 6.3, 1.0, 0.4, 7, 0.24);
     rubble(big, small, -3.2, 0.75, 0.3, 6, 0.2);
 
-    papers(small, 26, () => [between(-7.6, -1.6), between(-4.6, -1.3)]);
-    papers(small, 12, () => [between(-1, 2.1), between(-4.9, -3.6)]);
-    papers(small, 18, () => [between(-7.7, -3.7), between(-0.6, 4.2)]);
-    papers(small, 14, () => [between(3.8, 7.7), between(0.9, 4.2)]);
-    papers(small, 7, () => [between(-3, 3), between(4.0, 4.25)]);
+    papers(small, 13, () => [between(-7.6, -1.6), between(-4.6, -1.3)]);
+    papers(small, 7, () => [between(-1, 2.1), between(-4.9, -3.6)]);
+    papers(small, 9, () => [between(-7.7, -3.7), between(-0.6, 4.2)]);
+    papers(small, 7, () => [between(3.8, 7.7), between(0.9, 4.2)]);
+    papers(small, 5, () => [between(-3, 3), between(4.0, 4.25)]);
     papers(
       small,
-      16,
+      9,
       () => [between(5.0, 7.7), between(0.7, 1.9)],
       () => pickOf(['#6f8a72', '#5f7a64']),
     );
@@ -473,7 +471,6 @@ export function buildRoom(L: Layout): Group {
     // Operations and the ring around the clearing.
     put(-1.5, 3.98, { yaw: 0.05, shadow: false }, (k) => flatPartition(k, 2.6, 0.75));
     put(2.35, 5.0, { yaw: -0.15, shadow: false }, (k) => flatPartition(k, 1.8, 0.7));
-    put(-3.1, 7.0, { yaw: 0.25, rz: 1.5 }, (k) => rack(k, false));
     deadDesk(0.35, 5.35, 0.18, 1.3, 1);
     put(0.0, 5.95, { yaw: 0.35, rx: -1.35 }, (k) => monitor(k, [0, 0, 0], 0, 'lost'));
     put(0.75, 5.9, { yaw: -0.3, rx: -1.3 }, (k) => monitor(k, [0, 0, 0], 0, 'off'));
@@ -483,8 +480,8 @@ export function buildRoom(L: Layout): Group {
     put(-2.92, -0.3, { yaw: 1.4 }, (k) => clubDoor(k));
     rubble(big, small, 3.3, 0.9, 0.35, 7, 0.24);
 
-    papers(small, 14, () => [between(-3.5, 0), between(-7.6, -3.4)]);
-    papers(small, 26, () => [between(-3.6, 3.6), between(4.2, 7.2)]);
+    papers(small, 8, () => [between(-3.5, 0), between(-7.6, -3.4)]);
+    papers(small, 13, () => [between(-3.6, 3.6), between(4.2, 7.2)]);
     papers(small, 6, () => [between(-3.6, -2.9), between(-0.2, 3.4)]);
     papers(small, 6, () => [between(3.0, 3.6), between(1.0, 3.6)]);
 

@@ -4,6 +4,7 @@
 import './cards.css';
 import type { Model } from '../data/model';
 import {
+  LEAD_ABOUT,
   LEAD_NAME,
   PASSES,
   TAGS,
@@ -128,20 +129,28 @@ const PHOTO: Readonly<Record<LeadId, string>> = {
 
 const BONE = '#dfe7ee';
 const DARK = '#26303a';
-const monkey = (x: number, hands: readonly Box[]): Box[] => [
-  [x - 3, 24, 5, 8, '#6d4526'],
-  [x + 16, 24, 5, 8, '#6d4526'],
-  [x, 14, 18, 24, '#6d4526'],
-  [x + 3, 21, 12, 15, '#d9a878'],
-  [x + 5, 23, 3, 4, DARK],
-  [x + 10, 23, 3, 4, DARK],
-  [x + 6, 31, 6, 2, '#5c1420'],
-  [x + 1, 38, 16, 18, '#5b3820'],
-  ...hands.map(([dx, y, w, h, c]): Box => [x + dx, y, w, h, c]),
-];
-const PAW = '#8b5a33';
+const monkey = (x: number, eyes: boolean, tools: readonly Box[]): Box[] => {
+  const all: Box[] = [
+    [7, 6, 5, 5, '#a04a1c'],
+    [-3, 18, 5, 9, '#7d3512'],
+    [16, 18, 5, 9, '#7d3512'],
+    [-2, 20, 3, 5, '#f0b987'],
+    [17, 20, 3, 5, '#f0b987'],
+    [1, 34, 16, 4, '#8f3f17'],
+    [-2, 38, 22, 14, '#8f3f17'],
+    [0, 52, 18, 4, '#8f3f17'],
+    [4, 35, 10, 2, '#f7c697'],
+    [2, 37, 14, 16, '#f7c697'],
+    [0, 11, 18, 23, '#8f3f17'],
+    [3, 16, 12, 9, '#f0b987'],
+    [1, 23, 16, 9, '#f7c697'],
+    [7, 23, 4, 2, '#c9501f'],
+  ];
+  if (eyes) all.push([4, 17, 3, 5, '#0d0b0d'], [11, 17, 3, 5, '#0d0b0d']);
+  return [...all, ...tools].map(([dx, y, w, h, c]): Box => [x + dx, y, w, h, c]);
+};
 const PICTURE: Readonly<Record<PassId, string>> = {
-  dididragon: picture(
+  dragon: picture(
     64,
     60,
     boxes([
@@ -165,7 +174,7 @@ const PICTURE: Readonly<Record<PassId, string>> = {
       [28, 24, 3, 24, '#aebccb'],
     ]),
   ),
-  didicamel: picture(
+  camel: picture(
     64,
     60,
     boxes([
@@ -190,12 +199,39 @@ const PICTURE: Readonly<Record<PassId, string>> = {
     76,
     60,
     boxes([
-      ...monkey(5, [[2, 21, 14, 8, PAW]]),
-      ...monkey(29, [
-        [-4, 23, 6, 11, PAW],
-        [16, 23, 6, 11, PAW],
+      ...monkey(5, false, [
+        [-1, 16, 20, 7, '#f5302b'],
+        [-3, 12, 4, 5, '#f5302b'],
+        [-5, 9, 3, 4, '#f5302b'],
+        [5, 27, 8, 3, '#fff'],
+        [-3, 42, 7, 7, '#fff'],
+        [8, 44, 7, 7, '#fff'],
       ]),
-      ...monkey(53, [[3, 29, 12, 7, PAW]]),
+      ...monkey(29, true, [
+        [0, 8, 18, 3, '#20232b'],
+        [-2, 10, 3, 7, '#20232b'],
+        [17, 10, 3, 7, '#20232b'],
+        [-4, 16, 5, 11, '#ffc81f'],
+        [17, 16, 5, 11, '#ffc81f'],
+        [6, 28, 6, 1, '#7a3216'],
+        [5, 27, 1, 1, '#7a3216'],
+        [12, 27, 1, 1, '#7a3216'],
+        [-2, 44, 7, 7, '#fff'],
+        [13, 44, 7, 7, '#fff'],
+      ]),
+      ...monkey(53, true, [
+        [0, 23, 5, 2, '#2f9dff'],
+        [13, 23, 5, 2, '#2f9dff'],
+        [3.25, 25, 5, 2, '#2f9dff'],
+        [9.75, 25, 5, 2, '#2f9dff'],
+        [6.5, 27, 5, 2, '#2f9dff'],
+        [3.25, 29, 5, 2, '#2f9dff'],
+        [9.75, 29, 5, 2, '#2f9dff'],
+        [0, 31, 5, 2, '#2f9dff'],
+        [13, 31, 5, 2, '#2f9dff'],
+        [-4, 37, 7, 7, '#fff'],
+        [15, 37, 7, 7, '#fff'],
+      ]),
     ]),
   ),
   dog: picture(
@@ -362,6 +398,7 @@ function licenseHTML(id: LeadId): string {
         <div class="ya-id-can"><dt>Can do</dt><dd><i class="ya-yes">Takeoff</i><i class="ya-yes">Snacks</i><i class="ya-no">Landing</i></dd></div>
       </dl>
       <div class="ya-suspended">SUSPENDED</div>
+      <p class="ya-about">${LEAD_ABOUT[id]}</p>
     </header>
     <div class="ya-log">
       <p class="ya-news" data-slot="news"></p>
@@ -379,6 +416,7 @@ function passHTML(id: PassId): string {
     <div class="ya-pass-main">
       <header>${EAGLE}<b>YaldAir</b><span>BOARDING PASS</span></header>
       <div class="ya-pass-who">${PICTURE[id]}<div><span>Passenger</span><b>${p.name}</b></div></div>
+      <p class="ya-about">${p.about}</p>
       <div class="ya-pass-route">${port(p.from)}${PLANE}${port(p.to)}</div>
       <dl><div><dt>Seat</dt><dd>${p.seat}</dd></div><div><dt>Gate</dt><dd>${p.gate}</dd></div></dl>
       <p class="ya-news" data-slot="news"></p>
@@ -393,7 +431,7 @@ function tagHTML(id: keyof typeof TAGS): string {
   const g = TAGS[id];
   return `<article class="ya-toetag">${TOE}<div class="ya-tag"><i class="ya-hole" aria-hidden="true"></i>
     <span class="ya-tag-firm">YaldAir luggage</span><b class="ya-tag-code">${g.code}</b>
-    <h3>${g.name}</h3><p><span>Final destination</span>${g.to}</p><p class="ya-tag-joke">${g.joke}</p>${barcode(g.name)}</div></article>`;
+    <h3>${g.name}</h3><p class="ya-about">${g.was}</p><p><span>Final destination</span>${g.to}</p><p class="ya-tag-joke">${g.joke}</p>${barcode(g.name)}</div></article>`;
 }
 
 /** Makes the card in host. It is hidden until show(). */

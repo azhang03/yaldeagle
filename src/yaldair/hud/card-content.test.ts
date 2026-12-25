@@ -7,7 +7,7 @@ import { NO_SIGNAL, TAGS, cardParts, lasting, type HudContext, type Subject } fr
 
 const T = '2026-06-02T12:00:00Z';
 const NOW = ms('2026-06-02T12:04:00Z');
-const SUBJECTS: Subject[] = [...STILL, 'dididragon', 'didicamel', ...DEAD];
+const SUBJECTS: Subject[] = [...STILL, 'dragon', 'camel', ...DEAD];
 
 function context(over: Partial<LiveFile> = {}, t = T, nowMs = NOW): HudContext {
   const live = makeLive(over);
@@ -165,23 +165,23 @@ describe('the pilot license', () => {
 });
 
 describe('the boarding passes', () => {
-  it('Dididragon tells what he saw at each PC', () => {
+  it('Dragon tells what he saw at each PC', () => {
     const ctx = inState('silent', {}, [
       { t: '2026-06-02T11:57:00Z', pc: 'sonnet', kind: 'no_answer' },
       { t: '2026-06-02T11:55:00Z', pc: 'opus', kind: 'look' },
     ]);
-    const t = text('dididragon', ctx);
+    const t = text('dragon', ctx);
     expect(t).toContain('Last patrol 3 min ago');
     expect(t).toContain('Left No answer. 3 min ago');
     expect(t).toContain('Right It answered. Working. 5 min ago');
   });
-  it('Didicamel counts the bags and says when a copy failed', () => {
+  it('Camel counts the bags and says when a copy failed', () => {
     const ctx = inState('working', {}, [
       { t: '2026-06-02T11:20:00Z', pc: 'sonnet', kind: 'copy_ok' },
       { t: '2026-06-02T11:30:00Z', pc: 'sonnet', kind: 'step_done' },
       { t: '2026-06-02T11:45:00Z', pc: 'sonnet', kind: 'copy_bad' },
     ]);
-    expect(text('didicamel', ctx)).toContain(
+    expect(text('camel', ctx)).toContain(
       '1 bag. Bags stuck the copy failed, last good copy 40 min ago',
     );
   });

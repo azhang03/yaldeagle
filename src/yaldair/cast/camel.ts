@@ -1,4 +1,4 @@
-// Didicamel, the hauler: a wide skull on a plain camel with one hump. He walks a closed path,
+// Camel, the hauler: a wide skull on a plain camel with one hump. He walks a closed path,
 // takes the bags that wait at the desks, and gives them to the plane at the hatch.
 import {
   CanvasTexture,
@@ -26,7 +26,7 @@ import {
 } from '../../lib/box-kit';
 import type { FloorPoint, Layout } from '../scene/layout';
 import type { Model } from '../scene/types';
-import { boneMaterial } from './dididragon';
+import { boneMaterial } from './dragon';
 import { closedPath } from './path';
 
 export type Desk = 'michael' | 'freddy';
@@ -245,7 +245,7 @@ function limb(foot: boolean): BufferGeometry {
 const DESKS: readonly Desk[] = ['michael', 'freddy'];
 const whole = (n: number): number => Math.max(0, Math.floor(n));
 
-export function buildDidicamel(layout: Layout): Camel {
+export function buildCamel(layout: Layout): Camel {
   const root = new Group();
   const { rig, torso, neck, head, tail } = shape();
   root.add(rig);

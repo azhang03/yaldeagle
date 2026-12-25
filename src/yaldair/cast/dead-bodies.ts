@@ -1084,8 +1084,8 @@ export function pricerOnGlass(k: DeadKit, g: Object3D): void {
       legR: [0, 0, -58],
       kneeL: 0,
       kneeR: 0,
-      armL: [0, 0, 128],
-      armR: [0, 0, -112],
+      armL: [0, 0, 98],
+      armR: [0, 0, -94],
       head: [0, 0, 14],
     },
   );

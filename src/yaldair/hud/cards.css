@@ -101,6 +101,26 @@
     font-size: 13px;
     font-style: italic;
   }
+  /* What the character stands for, in plain words. */
+  .ya-cardbox .ya-about {
+    color: #46536a;
+    font-size: 12.5px;
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1.35;
+    text-wrap: pretty;
+  }
+  .ya-id .ya-about {
+    grid-column: 1 / -1;
+    margin-top: 10px;
+  }
+  .ya-pass .ya-about {
+    margin-top: 8px;
+  }
+  .ya-tag .ya-about {
+    margin-top: 3px;
+    color: #6b5626;
+  }
   .ya-cardbox .ya-bad {
     color: var(--c-err);
   }
@@ -244,8 +264,8 @@
   }
   .ya-suspended {
     position: absolute;
+    top: 100px;
     right: 7px;
-    bottom: 57px;
     padding: 2px 9px 1px;
     border: 4px double #c81d17;
     border-radius: 6px;
@@ -960,7 +980,6 @@
       margin-top: 2px;
     }
     .ya-suspended {
-      bottom: 41px;
       font-size: 21px;
     }
     .ya-pass header {

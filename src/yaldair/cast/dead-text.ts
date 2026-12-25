@@ -3,7 +3,7 @@ import { Color, Mesh, MeshLambertMaterial, type Object3D, PlaneGeometry } from '
 import { type Vec3, deg, texture } from '../../lib/box-kit';
 import { mergeParts } from '../../lib/fuse';
 import type { BufferGeometry } from 'three';
-import { deadGrey } from './dead-kit';
+import { deadGrey, goesAway } from './dead-kit';
 
 export type Word = 'odds' | 'fills' | 'demo' | 'overdue';
 
@@ -123,7 +123,7 @@ export function deadText(): DeadText {
       for (const { node } of all) node.removeFromParent();
       return new Mesh(
         mergeParts(parts),
-        new MeshLambertMaterial({ color: new Color('#ffffff'), map: texture(sheet()) }),
+        goesAway(new MeshLambertMaterial({ color: new Color('#ffffff'), map: texture(sheet()) })),
       );
     },
   };

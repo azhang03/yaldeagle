@@ -1,9 +1,9 @@
 import type { Layout } from '../scene/layout';
 import type { Demo } from '../scene/types';
-import { buildDidicamel } from './didicamel';
+import { buildCamel } from './camel';
 
 export function demo(layout: Layout): Demo {
-  const camel = buildDidicamel(layout);
+  const camel = buildCamel(layout);
   // The counts of the demo, as the page would keep them.
   let load = 3;
   const waiting = { michael: 0, freddy: 0 };

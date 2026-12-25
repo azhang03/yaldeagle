@@ -1,5 +1,5 @@
-// Closed smooth curves with positions by distance, for the walk of Didicamel and the flight of
-// Dididragon. A point has two or more numbers. No Three.js, so Vitest can test it.
+// Closed smooth curves with positions by distance, for the walk of Camel and the flight of
+// Dragon. A point has two or more numbers. No Three.js, so Vitest can test it.
 
 /** A closed curve. s is the distance along it. Each s is allowed: the curve wraps. */
 export interface ClosedPath {

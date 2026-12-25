@@ -5,6 +5,7 @@ import {
   InstancedMesh,
   Mesh,
   SkinnedMesh,
+  Sphere,
   Texture,
   Vector3,
   type Material,
@@ -14,8 +15,8 @@ import { AZ } from '../../lib/box-kit';
 import type { BoxStage } from '../../lib/box-stage';
 import { buildRing } from '../cast/ring';
 import { buildDead } from '../cast/dead';
-import { buildDididragon } from '../cast/dididragon';
-import { buildDidicamel } from '../cast/didicamel';
+import { buildDragon } from '../cast/dragon';
+import { buildCamel } from '../cast/camel';
 import { buildDog } from '../cast/dog';
 import { buildFreddy } from '../cast/freddy';
 import { buildMichael } from '../cast/michael';
@@ -32,8 +33,8 @@ import { buildWreck, lightWreck, type Wreck } from './wreck';
 export const LIVING = [
   'michael',
   'freddy',
-  'dididragon',
-  'didicamel',
+  'dragon',
+  'camel',
   'monkeys',
   'dog',
   'koolaid',
@@ -55,6 +56,8 @@ export interface World {
   anchor(name: LivingName): Vector3;
   /** Where the camera looks for a subject. */
   place(subject: Subject): Place;
+  /** On: the visitor looks at one of the dead. */
+  showDead(on: boolean): void;
   update(dt: number, t: number): void;
   dispose(): void;
 }
@@ -63,8 +66,8 @@ export interface World {
 const SPAN: Readonly<Record<LivingName, number>> = {
   michael: 3.0,
   freddy: 3.3,
-  dididragon: 5.2,
-  didicamel: 3.6,
+  dragon: 5.2,
+  camel: 3.6,
   monkeys: 3.2,
   dog: 3.4,
   koolaid: 3.4,
@@ -112,10 +115,17 @@ export function buildWorld(
   hole.position.set(layout.bounds.u0, 0, layout.still.koolaid[1]);
   root.add(hole);
 
-  const dragon = buildDididragon(layout);
-  const camel = buildDidicamel(layout);
+  const dragon = buildDragon(layout);
+  const camel = buildCamel(layout);
   camel.onPickup = hooks.onPickup;
   root.add(dragon.root, camel.root);
+  // Their parts move through the room. Three.js would test a tap against the place of the first
+  // tap, so each part gets a sphere that holds the whole room. The exact test comes after it.
+  for (const beast of [dragon.root, camel.root]) {
+    beast.traverse((o) => {
+      if (o instanceof InstancedMesh) o.boundingSphere = new Sphere(new Vector3(), 40);
+    });
+  }
   stage.scene.add(root);
   root.updateMatrixWorld(true);
 
@@ -132,8 +142,8 @@ export function buildWorld(
     marked.push(obj);
   };
   for (const [key, model] of Object.entries(still)) mark(model.root, key as StillName);
-  mark(dragon.root, 'dididragon');
-  mark(camel.root, 'didicamel');
+  mark(dragon.root, 'dragon');
+  mark(camel.root, 'camel');
   for (const key of DEAD) mark(dead.bodies[key], key);
   mark(wreck.board.root, 'board');
 
@@ -188,8 +198,8 @@ export function buildWorld(
       cool: () => moai.cool(),
     },
     anchor(key) {
-      if (key === 'dididragon') dragon.head.getWorldPosition(point).y += 0.55;
-      else if (key === 'didicamel') camel.anchor.getWorldPosition(point).y += camel.height + 0.2;
+      if (key === 'dragon') dragon.head.getWorldPosition(point).y += 0.55;
+      else if (key === 'camel') camel.anchor.getWorldPosition(point).y += camel.height + 0.2;
       else still[key].root.getWorldPosition(point).y += still[key].height + 0.12;
       return point;
     },
@@ -205,16 +215,18 @@ export function buildWorld(
         return { u: (u0 + u1) / 2, v: (v0 + v1) / 2, y: (y0 + y1) / 2, span: wide * 1.7 };
       }
       const key = subject as LivingName;
-      if (key === 'dididragon' || key === 'didicamel') {
-        const p = roomOf(key === 'dididragon' ? dragon.head : camel.anchor);
-        const y = key === 'dididragon' ? p.y : camel.height * 0.6;
+      if (key === 'dragon' || key === 'camel') {
+        const p = roomOf(key === 'dragon' ? dragon.head : camel.anchor);
+        const y = key === 'dragon' ? p.y : camel.height * 0.6;
         return { u: p.x, v: p.z, y, span: SPAN[key] };
       }
       const [u, v] = layout.still[key];
       return { u, v, y: still[key].height * 0.55, span: SPAN[key] };
     },
+    showDead: dead.show,
     update(dt, t) {
       wreck.update(dt, t);
+      dead.update(dt);
       for (const m of models) m.update?.(dt, t);
     },
     dispose() {
