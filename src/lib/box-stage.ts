@@ -1,6 +1,6 @@
-// The stage of the firm: the renderer, the lights, the shadow ground, the camera with its
-// overview and flights, picking, and pointer input. A port of the trial's shared/scene.js
-// createStage. The firm has its own canvas, so its pointer listeners stay on that canvas.
+// The stage of a room view (the firm, the crash view): the renderer, the lights, the shadow
+// ground, the camera with its overview and flights, picking, and pointer input. Each view has
+// its own canvas, so its pointer listeners stay on that canvas.
 import {
   Color,
   DirectionalLight,
@@ -17,9 +17,9 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { AZ, EL, at, clamp, clamp01, deg, lerpAngle } from './kit';
-import { createPacer } from '../../lib/pace';
-import { renderProfile } from '../../lib/profile';
+import { AZ, EL, at, clamp, clamp01, deg, lerpAngle } from './box-kit';
+import { createPacer } from './pace';
+import { renderProfile } from './profile';
 
 /** The floor rectangle that the overview shows, in room units. top: the height of the tallest models. */
 export interface Rect {
@@ -50,7 +50,7 @@ export interface HitInfo {
 }
 export type TapHandler = (data: HitInfo | null, ev: PointerEvent) => void;
 
-export interface FirmStage {
+export interface BoxStage {
   renderer: WebGLRenderer;
   scene: Scene;
   /** The lights and the shadow ground. The page may tint the lights or hide the ground. */
@@ -112,10 +112,10 @@ function readHit(o: Object3D): HitInfo | undefined {
  * cover; the overview fits the rect into the rest. opts.panZoom: a drag pans, a pinch or the
  * wheel zooms.
  */
-export function createFirmStage(
+export function createBoxStage(
   container: HTMLElement,
   opts: { rect: Rect; insets?: Partial<Insets>; panZoom?: boolean },
-): FirmStage {
+): BoxStage {
   const panZoom = opts.panZoom ?? true;
   const profile = renderProfile();
   const pacer = createPacer(profile.targetFps);

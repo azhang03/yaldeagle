@@ -4,8 +4,8 @@
 import { Color, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { Material, Sprite } from 'three';
 import type { Actor } from '../../data/contract';
-import { clamp, lerpAngle, smooth, texture } from '../kit';
-import type { Vec3 } from '../kit';
+import { clamp, lerpAngle, smooth, texture } from '../../../lib/box-kit';
+import type { Vec3 } from '../../../lib/box-kit';
 import {
   ORIGIN,
   S,

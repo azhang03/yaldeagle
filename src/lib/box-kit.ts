@@ -1,6 +1,6 @@
-// The box kit of the firm: room directions, small helpers, materials, text labels, and the
-// box, cylinder, and beam tools. A port of the trial's shared/scene.js (lines 1-164). It uses the
-// look of Nick's room: the same camera angle, light, and box kit.
+// The box kit of the firm, the crash view, and the sky: room directions, small helpers,
+// materials, text labels, and the box, cylinder, and beam tools. It uses the look of Nick's
+// room: the same camera angle, light, and box kit.
 import {
   BoxGeometry,
   CanvasTexture,
@@ -21,7 +21,7 @@ import {
   type Texture,
   Vector3,
 } from 'three';
-import { fuseSiblings } from '../../lib/fuse';
+import { fuseSiblings } from './fuse';
 
 export type Vec3 = readonly [number, number, number];
 

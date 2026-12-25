@@ -2,8 +2,8 @@
 // vault keeper.
 import { CylinderGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from 'three';
 import type { Actor } from '../../data/contract';
-import { clamp, clamp01, smooth } from '../kit';
-import type { Vec3 } from '../kit';
+import { clamp, clamp01, smooth } from '../../../lib/box-kit';
+import type { Vec3 } from '../../../lib/box-kit';
 import { S, SKIN, bump, env, lerp, pulse, spawnGlyph, to } from './core';
 import type { Builder, Core, Step } from './core';
 import { buildEnvelope, clipboard, hair, rigPerson, stampTool } from './rig';

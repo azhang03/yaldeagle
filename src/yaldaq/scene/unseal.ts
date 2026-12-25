@@ -4,7 +4,7 @@
 import { Vector3 } from 'three';
 import type { TimedEvent } from '../data/model';
 import type { Envelopes, Token } from './envelopes';
-import { ease, smooth } from './kit';
+import { ease, smooth } from '../../lib/box-kit';
 import type { BlastDoor, Locker } from './props';
 
 export interface Unseal {

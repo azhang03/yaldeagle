@@ -18,7 +18,17 @@ import {
   type StageTimes,
 } from '../data/stages';
 import { buildEnvelope, buildFolder, type Character, type EnvelopeObject } from './cast';
-import { AZ, FACE_VIEWER, at, clamp01, ease, smooth, unitBox, unitCyl, uvOf } from './kit';
+import {
+  AZ,
+  FACE_VIEWER,
+  at,
+  clamp01,
+  ease,
+  smooth,
+  unitBox,
+  unitCyl,
+  uvOf,
+} from '../../lib/box-kit';
 import { CUBBIES, type BlastDoor, type Locker } from './props';
 import { GLIDE, buildTracks, poolMesh, type Layout, type RouteName, type Tracks } from './set';
 

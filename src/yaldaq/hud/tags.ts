@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { esc } from '../data/text';
 import type { Character } from '../scene/cast';
 import type { CastActor, Token } from '../scene/envelopes';
-import type { FirmStage } from '../scene/stage';
+import type { BoxStage } from '../../lib/box-stage';
 
 export interface Tags {
   /** Shows a speech bubble over the actor for secs seconds of wall time. */
@@ -82,7 +82,7 @@ function stackUp(live: Item[], top = -Infinity): void {
 export function createTags(
   layer: HTMLElement,
   deps: {
-    stage: FirmStage;
+    stage: BoxStage;
     chars: Readonly<Record<CastActor, Character>>;
     actors: readonly CastActor[];
   },

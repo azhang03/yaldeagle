@@ -18,10 +18,10 @@ import type { Model, State, TimedEvent } from './data/model';
 import { mountBadge } from './badge/badge';
 import type { Character } from './scene/cast';
 import type { CastActor } from './scene/envelopes';
-import { AZ, at, clamp, deg, uvOf } from './scene/kit';
+import { AZ, at, clamp, deg, uvOf } from '../lib/box-kit';
 import type { Board, Console, Locker, TapeScreen } from './scene/props';
 import type { FirmSet } from './scene/set';
-import type { CameraState, FirmStage } from './scene/stage';
+import type { CameraState, BoxStage } from '../lib/box-stage';
 
 export interface Visit {
   /** The subject of the visit, or null in the overview. */
@@ -47,7 +47,7 @@ export interface Visit {
 export interface VisitDeps {
   /** The #yaldaq container. It holds #yq-badge, #yq-hint, and the pills. */
   host: HTMLElement;
-  stage: FirmStage;
+  stage: BoxStage;
   chars: Readonly<Record<CastActor, Character>>;
   actors: readonly CastActor[];
   /** The home point of each character in the current layout. */

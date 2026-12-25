@@ -4,7 +4,7 @@ import '../hud/firm.css';
 import { createClock, type Clock } from '../data/clock';
 import { SUBJECTS, factsFor, indexByActor, subjectEvents, type ActorIndex } from '../data/facts';
 import { createFeed } from '../data/feed';
-import { DEV_FEED_URL } from '../data/feed-paths';
+import { DEV_FEED_URL } from '../../lib/store-url';
 import { fmtClock, fmtDay, ms } from '../data/format';
 import { stateAt, type Model, type TimedEvent } from '../data/model';
 import { mountBadge } from './badge';

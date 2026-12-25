@@ -45,7 +45,7 @@ import { LANDMARKS, buildSet, type LandmarkId, type Slot } from './scene/set';
 import { TEMPLE_SUN } from './scene/set-specs';
 import { createSkyStage, type Free, type Orbit } from './scene/stage';
 import { createRings } from './scene/ring';
-import { lerpAngle } from '../yaldaq/scene/kit';
+import { lerpAngle } from '../lib/box-kit';
 
 export interface Sky {
   /** Starts and stops the frame loop and the input. */

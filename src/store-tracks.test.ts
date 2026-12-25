@@ -13,6 +13,12 @@ const PATHS = {
     'yaldawn/trades/2026-11.json',
   ],
   yaldidi: ['yaldidi/now.json', 'yaldidi/board.json'],
+  yaldair: [
+    'yaldair/live.json',
+    'yaldair/route.json',
+    'yaldair/totals.json',
+    'yaldair/days/2026-12-25.json',
+  ],
 };
 
 describe('trackOf', () => {
@@ -36,6 +42,9 @@ describe('trackOf', () => {
       'yaldawn/yaldidi/now.json',
       'x/yaldidi/now.json',
       'YALDIDI/now.json',
+      'yaldair/now.json',
+      'yaldair/days/today.json',
+      'yaldair/../live.json',
     ]) {
       expect(trackOf(path), path).toBeNull();
     }
@@ -48,20 +57,32 @@ describe('TRACKS', () => {
     for (const path of PATHS.yaldaq) expect(secretOf(path), path).toBe('UPLOAD_TOKEN');
     for (const path of PATHS.yaldawn) expect(secretOf(path), path).toBe('UPLOAD_TOKEN');
     for (const path of PATHS.yaldidi) expect(secretOf(path), path).toBe('UPLOAD_TOKEN_YALDIDI');
+    for (const path of PATHS.yaldair) expect(secretOf(path), path).toBe('UPLOAD_TOKEN_YALDAIR');
   });
 
-  it('gives the Yaldidi secret to no other track', () => {
-    const withSecret = Object.entries(TRACKS)
-      .filter(([, rules]) => rules.secret === 'UPLOAD_TOKEN_YALDIDI')
-      .map(([track]) => track);
-    expect(withSecret).toEqual(['yaldidi']);
+  it('gives the Yaldidi and the YaldAir secret to one track each', () => {
+    for (const [secret, track] of [
+      ['UPLOAD_TOKEN_YALDIDI', 'yaldidi'],
+      ['UPLOAD_TOKEN_YALDAIR', 'yaldair'],
+    ]) {
+      const withSecret = Object.entries(TRACKS)
+        .filter(([, rules]) => rules.secret === secret)
+        .map(([name]) => name);
+      expect(withSecret).toEqual([track]);
+    }
   });
 
-  it('holds the stale rule for yaldawn and yaldidi only, so also for the board file', () => {
+  it('holds the stale rule for each track but yaldaq, so also for the board file', () => {
     expect(TRACKS.yaldaq.stale).toBe(false);
     expect(TRACKS.yaldawn.stale).toBe(true);
     expect(TRACKS.yaldidi.stale).toBe(true);
+    expect(TRACKS.yaldair.stale).toBe(true);
     expect(trackOf('yaldidi/board.json')).toBe('yaldidi');
+  });
+
+  it('writes the checked JSON again only for yaldair, so a key written twice cannot hide', () => {
+    const rewritten = Object.entries(TRACKS).filter(([, rules]) => rules.rewrite);
+    expect(rewritten.map(([track]) => track)).toEqual(['yaldair']);
   });
 
   it('refuses a file of one track on the paths of each other track', () => {
@@ -71,11 +92,13 @@ describe('TRACKS', () => {
       yaldaq: { schema: 2 },
       yaldawn: { schema: 1, track: 'yaldawn', built_at },
       yaldidi: { schema: 1, track: 'yaldidi', built_at, state: 'awake', lines: [] },
+      yaldair: { schema: 1, track: 'yaldair', built_at, as_of: null, items: [] },
     };
     const first = {
       yaldaq: 'scores.json',
       yaldawn: 'yaldawn/live.json',
       yaldidi: 'yaldidi/now.json',
+      yaldair: 'yaldair/totals.json',
     };
     for (const [from, data] of Object.entries(files)) {
       for (const [to, path] of Object.entries(first)) {

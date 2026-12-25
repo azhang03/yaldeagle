@@ -2,8 +2,8 @@
 // the gear (hair, caps, glasses, and hand tools), and the wing of a station's desk.
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import type { Group, Object3D } from 'three';
-import { clamp01, kit } from '../kit';
-import type { Kit } from '../kit';
+import { clamp01, kit } from '../../../lib/box-kit';
+import type { Kit } from '../../../lib/box-kit';
 import { monitor } from '../set';
 import { KRAFT, PAINT, WAX } from './core';
 import type { Rig } from './core';

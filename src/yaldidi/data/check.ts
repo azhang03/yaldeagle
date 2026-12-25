@@ -4,7 +4,7 @@
 // The mind's output gate holds the same text rules. The file text-rules.fixture.json tests both,
 // and board-files.fixture.json holds whole board files that pass and fail.
 
-import { isPlainObject, type CheckResult } from '../../yaldaq/data/check';
+import { isPlainObject, type CheckResult } from '../../lib/upload-check';
 import { YALDAWN_REFUSED_TEXT, builtAtMs } from '../../yaldawn/data/text-rules';
 import {
   YALDIDI_BOARD_KEYS,

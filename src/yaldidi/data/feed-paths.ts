@@ -2,7 +2,7 @@
 // store's Worker (feed/) use this one copy. Yaldidi shares the store with YALDAQ and YALDAWN
 // and keeps all its files under one prefix. No DOM, no Three.js.
 
-import { DEV_FEED_URL, FEED_URL } from '../../yaldaq/data/feed-paths';
+import { DEV_FEED_URL, FEED_URL } from '../../lib/store-url';
 
 /** The folder of the Yaldidi files in the store. */
 export const YALDIDI_PREFIX = 'yaldidi/';
