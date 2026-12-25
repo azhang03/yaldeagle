@@ -1,17 +1,13 @@
 // The spider, an aura of the idle. A web and groups of eyes draw themselves onto the ground around
 // him. A spider lifts off the drawing, crawls around him, climbs over his blade, and sits on the
 // pommel for a while. Then it goes down and sinks into the ground, and the drawing pulls back.
-//
-// All versions share the walk. A version gives the drawing on the ground and the shape of the
-// spider.
 import {
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
   CylinderGeometry,
-  DoubleSide,
   DynamicDrawUsage,
+  Euler,
   Group,
   InstancedMesh,
   MathUtils,
@@ -26,19 +22,19 @@ import {
 } from 'three';
 import { type Vec3, UP, clamp, clamp01, smooth } from '../../lib/box-kit';
 import { type Random, createRandom } from '../../lib/rng';
-import { INK, SIZE, type Aura, type AuraContext, type Ground, type Versions } from './peerless-kit';
+import { SHOW } from './peerless-cycle';
+import { INK, SIZE, inkOnGround, type Aura, type AuraContext, type Ground } from './peerless-kit';
 
 const { lerp } = MathUtils;
 const BLACK = new Color(INK);
-/** The facets of the black that face up. They give the body a form. */
+/** The top of the head. It gives the black a form. */
 const SHEEN = new Color('#2b2740');
-/** The marks on the body, the small eyes, and the glint in the ovals. */
+/** The marks on the body and the small eyes. */
 const PALE = new Color('#d9d3e6');
 
-/** The show, in seconds. */
-const LENGTH = 26;
+/** The parts of the show: the seconds at which each one starts and ends. */
 const DRAW = [0, 2.6] as const;
-const WIPE = [LENGTH - 2, LENGTH] as const;
+const WIPE = [SHOW.spider - 2, SHOW.spider] as const;
 const EMERGE = [1.2, 2.5] as const;
 const CLIMB = [2.1, 14.4] as const;
 const DESCEND = [18.9, 23.6] as const;
@@ -47,26 +43,14 @@ const SINK = [23.4, 24.7] as const;
 const between = (s: number, [a, b]: readonly [number, number]): number =>
   clamp01((s - a) / (b - a));
 
-// The materials. All of it takes no light, as the ink of the kit.
-const mats: { body?: MeshBasicMaterial; ground?: MeshBasicMaterial } = {};
-const bodyInk = (): MeshBasicMaterial =>
-  (mats.body ??= new MeshBasicMaterial({ vertexColors: true }));
-const groundInk = (): MeshBasicMaterial =>
-  (mats.ground ??= new MeshBasicMaterial({
-    vertexColors: true,
-    side: DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  }));
-
 // ---------------------------------------------------------------------------------------------
 // The drawing on the ground.
 
 type Spot = readonly [number, number];
 
-/** The distance between two points of a line. The cells of the ground are 0.04 wide. */
+/** The distance between two points of a line. A cell of the ground is as wide. */
 const STEP = 0.04;
+/** The height of the ink over the ground. */
 const LIFT = 0.014;
 
 /** Collects triangles on the ground. Each one has a birth: 0 (drawn first) to 1 (drawn last). */
@@ -77,27 +61,15 @@ interface Pen {
    */
   line(spots: readonly Spot[], width: (q: number) => number, from: number, to: number): void;
   /** A filled oval. `turn` is the direction of its long half `a`. It grows from its middle. */
-  oval(
-    p: Spot,
-    a: number,
-    b: number,
-    turn: number,
-    birth: number,
-    corners?: number,
-    color?: Color,
-    lift?: number,
-  ): void;
+  oval(p: Spot, a: number, b: number, turn: number, birth: number, corners: number): void;
   /** `show(q)` shows the drawing as it is at the clock q, 0 to 1. */
   finish(): { mesh: Mesh; show(q: number): void };
 }
 
 function pen(ground: Ground): Pen {
-  const tris: { birth: number; p: number[]; c: Color }[] = [];
+  const tris: { birth: number; p: number[] }[] = [];
   const quad = (birth: number, a: number[], b: number[], c: number[], d: number[]): void => {
-    tris.push(
-      { birth, p: [...a, ...b, ...c], c: BLACK },
-      { birth, p: [...b, ...d, ...c], c: BLACK },
-    );
+    tris.push({ birth, p: [...a, ...b, ...c] }, { birth, p: [...b, ...d, ...c] });
   };
   return {
     line(spots, width, from, to) {
@@ -159,7 +131,7 @@ function pen(ground: Ground): Pen {
         }
       }
     },
-    oval(p, a, b, turn, birth, corners = 14, color = BLACK, lift = LIFT) {
+    oval(p, a, b, turn, birth, corners) {
       const rings = a > 0.1 ? 3 : 1;
       const point = (ring: number, i: number): number[] => {
         const t = ((i + 0.5) / corners) * Math.PI * 2;
@@ -167,15 +139,15 @@ function pen(ground: Ground): Pen {
         const v = Math.sin(t) * b * (ring / rings);
         const x = p[0] + u * Math.cos(turn) - v * Math.sin(turn);
         const z = p[1] + u * Math.sin(turn) + v * Math.cos(turn);
-        return [x, ground.height(x, z) + lift, z];
+        return [x, ground.height(x, z) + LIFT, z];
       };
       for (let ring = 1; ring <= rings; ring++) {
         const at = birth + (ring / rings) * 0.04;
         for (let i = 0; i < corners; i++) {
           const [c, d] = [point(ring, i), point(ring, i + 1)];
           const [e, f] = [point(ring - 1, i), point(ring - 1, i + 1)];
-          tris.push({ birth: at, p: [...e, ...d, ...c], c: color });
-          if (ring > 1) tris.push({ birth: at, p: [...e, ...f, ...d], c: color });
+          tris.push({ birth: at, p: [...e, ...d, ...c] });
+          if (ring > 1) tris.push({ birth: at, p: [...e, ...f, ...d] });
         }
       }
     },
@@ -187,15 +159,8 @@ function pen(ground: Ground): Pen {
         'position',
         new BufferAttribute(new Float32Array(tris.flatMap((t) => t.p)), 3),
       );
-      geometry.setAttribute(
-        'color',
-        new BufferAttribute(
-          new Float32Array(tris.flatMap(({ c: { r, g, b } }) => [r, g, b, r, g, b, r, g, b])),
-          3,
-        ),
-      );
       geometry.computeBoundingSphere();
-      const mesh = new Mesh(geometry, groundInk());
+      const mesh = new Mesh(geometry, inkOnGround());
       return {
         mesh,
         // The triangles lie in the order of their births, so a part of the list is a moment.
@@ -234,12 +199,37 @@ function shaky(a: Spot, b: Spot, shake: number, sag: number, random: Random): Sp
   return out;
 }
 
-/** The four groups of eyes: small, large, large, small. Their long sides point at him. */
-function eyes(
-  draw: (p: Spot, a: number, b: number, turn: number, birth: number) => void,
+/** An oval that a pen fills, with loose loops around it from a pen that does not stop. */
+function eye(
+  p: Pen,
+  at: Spot,
+  a: number,
+  b: number,
+  turn: number,
+  birth: number,
   random: Random,
-  loose: number,
 ): void {
+  p.oval(at, a * 0.9, b * 0.88, turn, birth, 12);
+  const large = a > 0.1;
+  const n = large ? 34 : 14;
+  const turns = large ? 2.3 : 1.2;
+  const lean = random() * 6;
+  const loops: Spot[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * turns * Math.PI * 2 + lean;
+    const wide = 0.95 + 0.13 * Math.sin(t * 0.43 + lean);
+    const u = Math.cos(t) * a * wide;
+    const v = Math.sin(t) * b * (1.9 - wide * 0.85);
+    loops.push([
+      at[0] + u * Math.cos(turn) - v * Math.sin(turn),
+      at[1] + u * Math.sin(turn) + v * Math.cos(turn),
+    ]);
+  }
+  p.line(loops, () => 0.013, birth, birth + 0.09);
+}
+
+/** The four groups of eyes: small, large, large, small. Their long sides point at him. */
+function eyes(p: Pen, random: Random): void {
   // The angles leave the front free for the place where the spider comes up.
   for (const [group, middle] of [0.68, 2.42, 3.82, 5.55].entries()) {
     for (const [i, off, r, a, b] of [
@@ -248,17 +238,17 @@ function eyes(
       [2, 0.14, 1.27, 0.17, 0.1],
       [3, 0.36, 1.18, 0.085, 0.05],
     ] as const) {
-      const at = middle + off + (random() - 0.5) * 0.06 * loose;
-      const size = 1 + (random() - 0.5) * 0.25 * loose;
-      const p = polar(at, r + (random() - 0.5) * 0.1 * loose);
-      const turn = at + off * 0.5 + (random() - 0.5) * 0.4 * loose;
-      draw(p, a * size, b * size, turn, 0.62 + group * 0.06 + i * 0.03);
+      const angle = middle + off + (random() - 0.5) * 0.06;
+      const size = 1 + (random() - 0.5) * 0.25;
+      const at = polar(angle, r + (random() - 0.5) * 0.1);
+      const turn = angle + off * 0.5 + (random() - 0.5) * 0.4;
+      eye(p, at, a * size, b * size, turn, 0.62 + group * 0.06 + i * 0.03, random);
     }
   }
 }
 
-/** Nine spokes and loose threads from one brush, with a drop of ink at each end. */
-function brushWeb(p: Pen): void {
+/** Nine spokes with a drop of ink at each end, loose threads between them, and the eyes. */
+function web(p: Pen): void {
   const random = createRandom(11);
   const spokes: { a: number; r: number }[] = [];
   for (let i = 0; i < 9; i++) {
@@ -299,108 +289,7 @@ function brushWeb(p: Pen): void {
       );
     }
   }
-  eyes(
-    (at, a, b, turn, birth) => {
-      p.oval(at, a * 0.9, b * 0.88, turn, birth, 12);
-      // Loose loops around the oval, as from a pen that does not stop.
-      const loops: Spot[] = [];
-      const n = a > 0.1 ? 34 : 14;
-      const turns = a > 0.1 ? 2.3 : 1.2;
-      const lean = random() * 6;
-      for (let i = 0; i <= n; i++) {
-        const t = (i / n) * turns * Math.PI * 2 + lean;
-        const wide = 0.95 + 0.13 * Math.sin(t * 0.43 + lean);
-        const u = Math.cos(t) * a * wide;
-        const v = Math.sin(t) * b * (1.9 - wide * 0.85);
-        loops.push([
-          at[0] + u * Math.cos(turn) - v * Math.sin(turn),
-          at[1] + u * Math.sin(turn) + v * Math.cos(turn),
-        ]);
-      }
-      p.line(loops, () => 0.013, birth, birth + 0.09);
-    },
-    random,
-    1,
-  );
-}
-
-/** Many thin threads, pulled tight, with a knot at each crossing. */
-function threadWeb(p: Pen): void {
-  const random = createRandom(5);
-  const count = 12;
-  const reach = (i: number): number => (i % 2 ? 1.12 : 1.42);
-  const angle = (i: number): number => (i / count) * Math.PI * 2 + 0.16;
-  for (let i = 0; i < count; i++) {
-    p.line(
-      shaky(polar(angle(i), 0.1), polar(angle(i), reach(i)), 0, 0, random),
-      (q) => 0.026 - 0.012 * q,
-      0,
-      0.45,
-    );
-  }
-  for (let ring = 0; ring < 6; ring++) {
-    const r = 0.36 + ring * 0.135 + ring * ring * 0.002;
-    for (let i = 0; i < count; i++) {
-      const from = 0.1 + ring * 0.065 + (i / count) * 0.1;
-      p.line(
-        shaky(polar(angle(i), r), polar(angle(i + 1), r), 0, 0.07, random),
-        () => 0.015,
-        from,
-        from + 0.02,
-      );
-      if (ring % 2) p.oval(polar(angle(i), r), 0.024, 0.024, 0, from, 6);
-    }
-  }
-  eyes(
-    (at, a, b, turn, birth) => {
-      // An open ring around a black oval, as an iris.
-      p.oval(at, a * 0.7, b * 0.64, turn, birth + 0.04, 12);
-      const ring: Spot[] = [];
-      for (let i = 0; i <= 16; i++) {
-        const t = (i / 16) * Math.PI * 2;
-        const u = Math.cos(t) * a * 1.05;
-        const v = Math.sin(t) * b * 1.05;
-        ring.push([
-          at[0] + u * Math.cos(turn) - v * Math.sin(turn),
-          at[1] + u * Math.sin(turn) + v * Math.cos(turn),
-        ]);
-      }
-      p.line(ring, () => 0.016, birth, birth + 0.08);
-    },
-    random,
-    0,
-  );
-}
-
-/** Eight straight bars and four square-cut rings, as tape. The eyes have a square glint. */
-function barWeb(p: Pen): void {
-  const random = createRandom(3);
-  const angle = (i: number): number => (i / 8) * Math.PI * 2 + Math.PI / 8;
-  for (let i = 0; i < 8; i++) {
-    p.line(shaky(polar(angle(i), 0.1), polar(angle(i), 1.24), 0, 0, random), () => 0.062, 0, 0.42);
-    p.oval(polar(angle(i), 1.24), 0.075, 0.075, angle(i), 0.4, 4);
-  }
-  for (let ring = 0; ring < 4; ring++) {
-    const r = 0.42 + ring * 0.21;
-    for (let i = 0; i < 8; i++) {
-      const from = 0.18 + ring * 0.1 + (i / 8) * 0.06;
-      p.line([polar(angle(i), r), polar(angle(i + 1), r)], () => 0.05, from, from + 0.05);
-    }
-  }
-  eyes(
-    (at, a, b, turn, birth) => {
-      p.oval(at, a, b * 1.12, turn, birth, 8);
-      if (a > 0.1) {
-        const glint: Spot = [
-          at[0] - Math.cos(turn) * a * 0.45 + 0.012,
-          at[1] - Math.sin(turn) * a * 0.45 - 0.012,
-        ];
-        p.oval(glint, 0.032, 0.032, turn, birth + 0.05, 4, PALE, LIFT + 0.006);
-      }
-    },
-    random,
-    0,
-  );
+  eyes(p, random);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -408,22 +297,20 @@ function barWeb(p: Pen): void {
 
 /** Collects painted triangles. */
 interface Clay {
-  /** Adds a shape. `tone` gives the color of a face from the direction that it faces. */
-  solid(shape: BufferGeometry, m: Matrix4, tone: (normal: Vector3, middle: Vector3) => Color): void;
-  /** A black shell around a smooth shape. It shows only as a line around the shape. */
-  contour(shape: BufferGeometry, m: Matrix4, size: number): void;
-  /** A painted line on an egg. The points are directions from its middle. */
-  mark(m: Matrix4, dirs: readonly Vector3[], width: (q: number) => number, color: Color): void;
+  /** Adds a shape. `crown` is the color of the faces that look up. */
+  solid(shape: BufferGeometry, m: Matrix4, color: Color, crown?: Color): void;
+  /** A pale line on an egg. The points are directions from its middle. */
+  mark(m: Matrix4, dirs: readonly Vector3[], width: (q: number) => number): void;
   finish(): BufferGeometry;
 }
 
-const place = (p: Vec3, s: Vec3 = [1, 1, 1], r: Vec3 = [0, 0, 0]): Matrix4 => {
-  const q = new Quaternion()
-    .setFromAxisAngle(new Vector3(0, 1, 0), r[1])
-    .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), r[0]))
-    .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), r[2]));
-  return new Matrix4().compose(new Vector3(...p), q, new Vector3(...s));
-};
+/** A place for a shape: its middle, its size, and its turn about x and then about y. */
+const place = (p: Vec3, s: Vec3, rx = 0, ry = 0): Matrix4 =>
+  new Matrix4().compose(
+    new Vector3(...p),
+    new Quaternion().setFromEuler(new Euler(rx, ry, 0, 'YXZ')),
+    new Vector3(...s),
+  );
 
 function clay(): Clay {
   const pos: number[] = [];
@@ -433,7 +320,7 @@ function clay(): Clay {
     col.push(r, g, blue, r, g, blue, r, g, blue);
   };
   return {
-    solid(shape, m, tone) {
+    solid(shape, m, color, crown = color) {
       const flat = shape.index ? shape.toNonIndexed() : shape;
       const P = flat.getAttribute('position');
       for (let i = 0; i < P.count; i += 3) {
@@ -442,27 +329,10 @@ function clay(): Clay {
         ) as [Vector3, Vector3, Vector3];
         const normal = b.clone().sub(a).cross(c.clone().sub(a));
         if (normal.lengthSq() < 1e-14) continue;
-        const middle = a.clone().add(b).add(c).divideScalar(3);
-        tri(a, b, c, tone(normal.normalize(), middle));
+        tri(a, b, c, normal.normalize().y > 0.8 ? crown : color);
       }
     },
-    contour(shape, m, size) {
-      const flat = shape.index ? shape.toNonIndexed() : shape;
-      const P = flat.getAttribute('position');
-      const N = flat.getAttribute('normal');
-      const turn = m.clone().invert().transpose();
-      for (let i = 0; i < P.count; i += 3) {
-        const [a, b, c] = [0, 1, 2].map((j) => {
-          const n = new Vector3().fromBufferAttribute(N, i + j).transformDirection(turn);
-          return new Vector3()
-            .fromBufferAttribute(P, i + j)
-            .applyMatrix4(m)
-            .addScaledVector(n, size);
-        }) as [Vector3, Vector3, Vector3];
-        tri(a, c, b, BLACK);
-      }
-    },
-    mark(m, dirs, width, color) {
+    mark(m, dirs, width) {
       const p = dirs.map((d) => d.clone().normalize().multiplyScalar(1.015).applyMatrix4(m));
       const middle = new Vector3().setFromMatrixPosition(m);
       let left: Vector3 | null = null;
@@ -475,8 +345,8 @@ function clay(): Clay {
         const l = p[i]!.clone().addScaledVector(side, w);
         const r = p[i]!.clone().addScaledVector(side, -w);
         if (left && right) {
-          tri(left, l, right, color);
-          tri(right, l, r, color);
+          tri(left, l, right, PALE);
+          tri(right, l, r, PALE);
         }
         left = l;
         right = r;
@@ -492,7 +362,7 @@ function clay(): Clay {
 }
 
 /** The curl on the back of the body: directions around `up`, from its middle to its tail. */
-function curl(turns: number, wide: number): Vector3[] {
+function curl(): Vector3[] {
   const up = new Vector3(0, 1, 0.06).normalize();
   const side = new Vector3(1, 0, 0);
   const front = new Vector3().crossVectors(side, up).negate();
@@ -500,8 +370,8 @@ function curl(turns: number, wide: number): Vector3[] {
   const n = 30;
   for (let i = 0; i <= n; i++) {
     const q = i / n;
-    const a = -q * turns * Math.PI * 2 - 0.4;
-    const r = 0.1 + wide * q ** 1.25;
+    const a = -q * 1.35 * Math.PI * 2 - 0.4;
+    const r = 0.1 + 1.02 * q ** 1.25;
     out.push(
       up
         .clone()
@@ -528,238 +398,89 @@ function limb(radii: readonly number[], bow: number, sides: number): BufferGeome
 
 /** Where a leg starts on the body, and where its foot rests: x (to the side) and z (forward). */
 interface LegPlan {
-  readonly hip: Vec3;
+  readonly hip: Vector3;
   readonly foot: readonly [number, number];
   /** The step begins at this part of the stride. */
   readonly beat: number;
-  /** Length of the leg from hip to knee, and from knee to foot. */
+  /** The length of the leg from hip to knee, and from knee to foot. */
   readonly upper: number;
   readonly lower: number;
 }
 
-interface Shape {
-  /** The front body with the head. Its middle is the origin, and it faces +z. */
-  readonly front: BufferGeometry;
-  /** The round back body. Its origin is the waist. */
-  readonly back: BufferGeometry;
-  /** The part of a leg from hip to knee, and from knee to ankle. y goes from 0 to 1. */
-  readonly limb: BufferGeometry;
-  /** The part of a leg from ankle to foot. */
-  readonly tip: BufferGeometry;
-  readonly legs: readonly LegPlan[];
-  /** The waist, from the middle of the front body. */
-  readonly waist: Vec3;
-  /** The height of the front body over the ground. */
-  readonly high: number;
-  /** How far the lower leg bends out at the ankle. */
-  readonly ankle: number;
-}
+/** The eight legs. The first two are the front legs. */
+const LEGS: readonly LegPlan[] = (
+  [
+    [0, 0.036, 0.2052, 0.3672, 1],
+    [1, 0.045, 0.3726, 0.162, 0.96],
+    [2, 0.045, 0.3726, -0.108, 0.96],
+    [3, 0.036, 0.2592, -0.3672, 1.12],
+  ] as const
+).flatMap(([row, hip, x, z, size]) =>
+  [-1, 1].map((side) => ({
+    hip: new Vector3(side * hip, 0, 0.06 * (1 - row * 0.62)),
+    foot: [side * x, z] as const,
+    beat: ((row + (side > 0 ? 1 : 0)) % 2) * 0.5 + row * 0.02,
+    upper: 0.253 * size,
+    lower: 0.385 * size,
+  })),
+);
+/** The height of the front body over the ground. */
+const HIGH = 0.17;
+/** How far the lower leg bends out at the ankle. */
+const ANKLE = 0.045;
 
-/** Eight legs. `long` stretches them, `spread` moves the feet out. */
-function legs(long: number, spread: number, hipX: number, hipZ: number): LegPlan[] {
-  const out: LegPlan[] = [];
-  for (const [row, x, z, size] of [
-    [0, 0.19, 0.34, 1],
-    [1, 0.345, 0.15, 0.96],
-    [2, 0.345, -0.1, 0.96],
-    [3, 0.24, -0.34, 1.12],
-  ] as const) {
-    for (const side of [-1, 1] as const) {
-      out.push({
-        hip: [side * hipX * (row === 0 || row === 3 ? 0.8 : 1), 0, hipZ * (1 - row * 0.62)],
-        foot: [side * x * spread, z * spread],
-        beat: ((row + (side > 0 ? 1 : 0)) % 2) * 0.5 + row * 0.02,
-        upper: 0.23 * long * size,
-        lower: 0.35 * long * size,
-      });
-    }
-  }
-  return out;
-}
-
-const upLight = (from: number) => (n: Vector3) => (n.y > from ? SHEEN : BLACK);
-const black = (): Color => BLACK;
-
-/** Two bent fangs and two feelers at the head. */
-function mouth(c: Clay, z: number, tone: (n: Vector3) => Color, contour: number): void {
+/** The front body with the head. Its middle is the origin, and it faces +z. */
+function frontBody(): BufferGeometry {
+  const c = clay();
+  c.solid(new SphereGeometry(1, 22, 14), place([0, 0, 0.01], [0.062, 0.05, 0.085]), BLACK, SHEEN);
+  // Two bent fangs, two feelers, and six small eyes.
   const fang = limb([0.017, 0.016, 0.011, 0.002], 0.016, 5);
   const feeler = limb([0.012, 0.011, 0.008, 0.002], 0.03, 4);
+  const eyeball = new SphereGeometry(1, 6, 4);
   for (const side of [-1, 1]) {
-    const f = place([side * 0.026, -0.02, z], [1, 0.1, 1], [2.75, side * 0.2, 0]);
-    const g = place([side * 0.05, -0.01, z - 0.015], [1, 0.14, 1], [2.0, side * 0.35, 0]);
-    c.solid(fang, f, tone);
-    c.solid(feeler, g, tone);
-    if (contour)
-      for (const [s, m] of [
-        [fang, f],
-        [feeler, g],
-      ] as const)
-        c.contour(s, m, contour);
+    c.solid(fang, place([side * 0.026, -0.02, 0.08], [1, 0.1, 1], 2.75, side * 0.2), BLACK);
+    c.solid(feeler, place([side * 0.05, -0.01, 0.065], [1, 0.14, 1], 2, side * 0.35), BLACK);
+    for (const [x, y, z, r] of [
+      [0.022, 0.0275, 0.0714, 0.011],
+      [0.05, 0.021, 0.073, 0.007],
+      [0.012, 0.04, 0.0684, 0.006],
+    ] as const)
+      c.solid(eyeball, place([side * x, y, z], [r, r, r]), PALE);
   }
+  return c.finish();
 }
 
-/** A black spider with long bowed legs and one pale curl on a large round back. */
-function brushSpider(): Shape {
-  const ball = new SphereGeometry(1, 22, 14);
-  const front = clay();
-  const head = place([0, 0, 0.01], [0.062, 0.05, 0.085]);
-  front.solid(ball, head, upLight(0.8));
-  mouth(front, 0.08, black, 0);
-  for (const [x, y, r] of [
-    [0.022, 0.55, 0.011],
-    [0.05, 0.42, 0.007],
-    [0.012, 0.8, 0.006],
-  ] as const)
-    for (const side of [-1, 1])
-      front.solid(
-        new SphereGeometry(1, 6, 4),
-        place([side * x, y * 0.05, 0.078 - y * 0.012], [r, r, r]),
-        () => PALE,
-      );
-  const back = clay();
+/** The large round back body with its curl. Its origin is the waist. */
+function backBody(): BufferGeometry {
+  const c = clay();
   const egg = place([0, 0.062, -0.15], [0.148, 0.143, 0.168]);
-  back.solid(ball, egg, upLight(2));
-  const spin = curl(1.35, 1.02);
-  back.mark(egg, spin, (q) => 0.004 + 0.033 * Math.sin(q ** 0.75 * Math.PI), PALE);
-  const leg = clay();
-  leg.solid(limb([0.016, 0.024, 0.015, 0.019], 0.02, 5), new Matrix4(), black);
-  // A streak of light along the upper side.
-  const ridge = [
-    [0.13, 0.029],
-    [0.333, 0.044],
-    [0.667, 0.035],
-    [0.9, 0.027],
-  ] as const;
-  for (let i = 0; i < 3; i++) {
-    const [y0, z0] = ridge[i]!;
-    const [y1, z1] = ridge[i + 1]!;
-    leg.solid(
-      new PlaneGeometry(i === 1 ? 0.012 : 0.008, Math.hypot(y1 - y0, z1 - z0)),
-      place(
-        [0, (y0 + y1) / 2, (z0 + z1) / 2 + 0.001],
-        [1, 1, 1],
-        [Math.atan2(z1 - z0, y1 - y0), 0, 0],
-      ),
-      () => PALE,
-    );
-  }
-  const tip = clay();
-  tip.solid(limb([0.017, 0.012, 0.007, 0.001], 0.022, 5), new Matrix4(), black);
-  return {
-    front: front.finish(),
-    back: back.finish(),
-    limb: leg.finish(),
-    tip: tip.finish(),
-    legs: legs(1.1, 1.08, 0.045, 0.06),
-    waist: [0, 0.01, -0.07],
-    high: 0.17,
-    ankle: 0.045,
-  };
+  c.solid(new SphereGeometry(1, 22, 14), egg, BLACK);
+  c.mark(egg, curl(), (q) => 0.004 + 0.033 * Math.sin(q ** 0.75 * Math.PI));
+  return c.finish();
 }
 
-/** The spider of the page: pale paper inside a heavy black line, with a black curl. */
-function paperSpider(): Shape {
-  const ball = new SphereGeometry(1, 16, 9);
-  const line = 0.014;
-  const lit = (from: number) => (n: Vector3) => (n.y > from ? PALE : BLACK);
-  const front = clay();
-  const head = place([0, 0, 0.01], [0.055, 0.047, 0.08]);
-  const skull = new SphereGeometry(1, 12, 7);
-  front.solid(skull, head, lit(0.35));
-  front.contour(skull, head, line);
-  mouth(front, 0.08, lit(-0.2), 0.006);
-  for (const side of [-1, 1])
-    front.solid(
-      new SphereGeometry(1, 6, 4),
-      place([side * 0.02, 0.03, 0.065], [0.012, 0.012, 0.012]),
-      black,
-    );
-  const back = clay();
-  const egg = place([0, 0.065, -0.155], [0.145, 0.14, 0.165]);
-  back.solid(ball, egg, lit(-0.1));
-  back.contour(ball, egg, line * 1.25);
-  back.mark(egg, curl(1.2, 0.95), (q) => 0.005 + 0.022 * Math.sin(q ** 0.75 * Math.PI), BLACK);
-  // The ink runs down from the edge at the waist, and there are a few drops.
-  const random = createRandom(8);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2.6;
-    const dirs: Vector3[] = [];
-    const l = 0.25 + random() * 0.35;
-    for (let j = 0; j <= 4; j++) {
-      const t = 1.62 - (j / 4) * l;
-      dirs.push(new Vector3(Math.sin(a) * Math.sin(t), Math.cos(t), Math.cos(a) * Math.sin(t)));
-    }
-    back.mark(egg, dirs, (q) => 0.04 * (1 - q) + 0.003, BLACK);
-  }
-  const leg = clay();
-  const bone = limb([0.012, 0.02, 0.014, 0.017], 0.02, 5);
-  // +z of a leg part is its upper side.
-  const top = (n: Vector3): Color => (n.z > 0.1 ? PALE : BLACK);
-  leg.solid(bone, new Matrix4(), top);
-  leg.contour(bone, new Matrix4(), 0.01);
-  const tip = clay();
-  const claw = limb([0.015, 0.009, 0.004, 0.001], 0.022, 5);
-  tip.solid(claw, new Matrix4(), (n) => (n.z > 0.1 ? PALE : BLACK));
-  tip.contour(claw, new Matrix4(), 0.009);
-  return {
-    front: front.finish(),
-    back: back.finish(),
-    limb: leg.finish(),
-    tip: tip.finish(),
-    legs: legs(1.08, 1.06, 0.045, 0.06),
-    waist: [0, 0.01, -0.07],
-    high: 0.17,
-    ankle: 0.045,
-  };
-}
-
-/** A spider of boxes with thick square legs and a square curl on its back. */
-function blockSpider(): Shape {
-  const box = new BoxGeometry(1, 1, 1);
-  const tone = upLight(0.5);
-  const front = clay();
-  front.solid(box, place([0, 0, 0.02], [0.13, 0.1, 0.15]), tone);
-  for (const side of [-1, 1]) {
-    front.solid(box, place([side * 0.034, -0.055, 0.1], [0.036, 0.075, 0.036]), black);
-    front.solid(box, place([side * 0.034, 0.018, 0.096], [0.034, 0.034, 0.012]), () => PALE);
-    front.solid(box, place([side * 0.034, 0.051, 0.072], [0.024, 0.01, 0.024]), () => PALE);
-  }
-  const back = clay();
-  back.solid(box, place([0, 0.06, -0.14], [0.27, 0.19, 0.22]), tone);
-  back.solid(box, place([0, 0.065, -0.14], [0.21, 0.26, 0.21]), tone);
-  back.solid(box, place([0, 0.06, -0.14], [0.2, 0.18, 0.29]), tone);
-  // The square curl, on the top.
-  const t = 0.022;
-  for (const [x0, z0, x1, z1] of [
-    [-0.082, 0.082, 0.082, 0.082],
-    [0.082, 0.082, 0.082, -0.082],
-    [0.082, -0.082, -0.05, -0.082],
-    [-0.05, -0.082, -0.05, 0.03],
-    [-0.05, 0.03, 0.03, 0.03],
-    [0.03, 0.03, 0.03, -0.03],
+/** The part of a leg from hip to knee, and from knee to ankle, with a streak of light on top. */
+function legPart(): BufferGeometry {
+  const c = clay();
+  c.solid(limb([0.016, 0.024, 0.015, 0.019], 0.02, 5), new Matrix4(), BLACK);
+  for (const [y0, z0, y1, z1, wide] of [
+    [0.13, 0.029, 0.333, 0.044, 0.008],
+    [0.333, 0.044, 0.667, 0.035, 0.012],
+    [0.667, 0.035, 0.9, 0.027, 0.008],
   ] as const)
-    back.solid(
-      box,
-      place(
-        [(x0 + x1) / 2, 0.196, -0.14 + (z0 + z1) / 2],
-        [Math.abs(x1 - x0) + t, 0.008, Math.abs(z1 - z0) + t],
-      ),
-      () => PALE,
+    c.solid(
+      new PlaneGeometry(wide, Math.hypot(y1 - y0, z1 - z0)),
+      place([0, (y0 + y1) / 2, (z0 + z1) / 2 + 0.001], [1, 1, 1], Math.atan2(z1 - z0, y1 - y0)),
+      PALE,
     );
-  const leg = clay();
-  leg.solid(box, place([0, 0.5, 0], [0.045, 1.08, 0.045]), (n) => (n.z > 0.5 ? SHEEN : BLACK));
-  const tip = clay();
-  tip.solid(box, place([0, 0.5, 0], [0.034, 1, 0.034]), black);
-  return {
-    front: front.finish(),
-    back: back.finish(),
-    limb: leg.finish(),
-    tip: tip.finish(),
-    legs: legs(1, 0.98, 0.065, 0.06),
-    waist: [0, 0.01, -0.06],
-    high: 0.165,
-    ankle: 0.035,
-  };
+  return c.finish();
+}
+
+/** The part of a leg from ankle to foot. */
+function legTip(): BufferGeometry {
+  const c = clay();
+  c.solid(limb([0.017, 0.012, 0.007, 0.001], 0.022, 5), new Matrix4(), BLACK);
+  return c.finish();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -770,6 +491,8 @@ function blockSpider(): Shape {
 const ROUND = 1.12;
 /** How far its body is from the middle of the blade. */
 const OFF = 0.12;
+/** How far the tip of the sheath bends to the back. The figure bends it by the same rule. */
+const BEND = 0.05;
 /** The distance between two samples of the way. */
 const DU = 0.02;
 /** The way goes on past the first and the last place of the body, because the legs reach out. */
@@ -794,7 +517,7 @@ interface Way {
   foot(u: number, x: number, z: number, out: Vector3): void;
 }
 
-function way(c: AuraContext, high: number): Way {
+function way(c: AuraContext): Way {
   const { ground } = c;
   const [sx, sy, sz] = c.marks.sword;
   const blade = Math.atan2(sz, sx);
@@ -828,7 +551,7 @@ function way(c: AuraContext, high: number): Way {
       const a = blade + off * turn;
       const [x, z] = polar(a, r);
       rough.push({
-        p: new Vector3(x, under(x, z) + high, z),
+        p: new Vector3(x, under(x, z) + HIGH, z),
         h: new Vector3(-Math.sin(a) * turn, 0, Math.cos(a) * turn),
       });
     }
@@ -845,7 +568,7 @@ function way(c: AuraContext, high: number): Way {
     air(-Math.cos(a) * OFF, top + Math.sin(a) * OFF * 0.85);
   }
   const after = blade + gap * turn;
-  const foot1 = under(...polar(after, near)) + high;
+  const foot1 = under(...polar(after, near)) + HIGH;
   for (let y = top - DU; y > foot1; y -= DU) air(OFF, y);
   land(gap, 1.12 + MARGIN / ROUND);
 
@@ -910,15 +633,9 @@ function way(c: AuraContext, high: number): Way {
     perch: summit * DU,
     end: last * DU - MARGIN,
     follow(root) {
-      const parent = root.parent;
-      if (!parent) {
-        guard.set(sx, sy, sz);
-        lean.identity();
-        return;
-      }
-      parent.updateWorldMatrix(true, false);
+      root.updateWorldMatrix(true, false);
       c.sword.updateWorldMatrix(true, false);
-      now.multiplyMatrices(inverse.copy(parent.matrixWorld).invert(), c.sword.matrixWorld);
+      now.multiplyMatrices(inverse.copy(root.matrixWorld).invert(), c.sword.matrixWorld);
       guard.setFromMatrixPosition(now);
       // The turn of the blade about its own length does not move the spider.
       lean.setFromUnitVectors(UP, axis.setFromMatrixColumn(now, 1).normalize());
@@ -954,13 +671,16 @@ function way(c: AuraContext, high: number): Way {
         return;
       }
       const rising = at < summit;
-      const y = rising
-        ? lerp(upAt, length, (at - up) / (summit - up))
-        : lerp(length, downAt, (at - summit) / (down - summit));
+      // The height over the guard.
+      const y =
+        (rising
+          ? lerp(upAt, length, (at - up) / (summit - up))
+          : lerp(length, downAt, (at - summit) / (down - summit))) - SIZE.sheath;
+      const back = y < 0 ? BEND * (y / SIZE.sheath) ** 2 : 0;
       const t = rising ? -0.026 : 0.026;
       const s = Math.sign(x) * 0.026;
       out
-        .set(tx * t + tz * s, y - SIZE.sheath, tz * t - tx * s)
+        .set(tx * t + tz * s, y, tz * t - tx * s - back)
         .applyQuaternion(lean)
         .add(guard);
     },
@@ -981,8 +701,9 @@ function stroll(q: number): number {
 const STAND = 0.6;
 
 // ---------------------------------------------------------------------------------------------
+// The show.
 
-function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
+export function buildSpider(c: AuraContext): Aura {
   const root = new Group();
   const p = pen(c.ground);
   web(p);
@@ -990,19 +711,21 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
   const bug = new Group();
   root.add(drawing.mesh, bug);
 
-  const front = new Mesh(shape.front, bodyInk());
-  const back = new Mesh(shape.back, bodyInk());
-  const limbs = new InstancedMesh(shape.limb, bodyInk(), 16);
-  const tips = new InstancedMesh(shape.tip, bodyInk(), 8);
+  // It takes no light, as the ink of the kit.
+  const paint = new MeshBasicMaterial({ vertexColors: true });
+  const front = new Mesh(frontBody(), paint);
+  const back = new Mesh(backBody(), paint);
+  const limbs = new InstancedMesh(legPart(), paint, 16);
+  const tips = new InstancedMesh(legTip(), paint, 8);
   for (const m of [limbs, tips]) {
     m.instanceMatrix.setUsage(DynamicDrawUsage);
     m.frustumCulled = false;
   }
-  back.position.set(...shape.waist);
+  back.position.set(0, 0.01, -0.07);
   front.add(back);
   bug.add(front, limbs, tips);
 
-  const path = way(c, shape.high);
+  const path = way(c);
   // All feet stand when it gets to the perch.
   const stride = path.perch / (Math.round(path.perch / 0.27) + 0.03);
   const travel = (s: number): number =>
@@ -1036,7 +759,7 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
 
   return {
     root,
-    length: LENGTH,
+    length: SHOW.spider,
     pose(s, t, k) {
       drawing.show(Math.min(between(s, DRAW), 1 - between(s, WIPE)) * k);
 
@@ -1070,11 +793,11 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
       );
       back.scale.setScalar(1 + breath * 0.012);
 
-      // On the pommel it feels the air with a front leg, two times.
+      // On the pommel it feels the air with one front leg, and then with the other.
       const sit = s - CLIMB[1];
       const rest = DESCEND[0] - CLIMB[1];
       for (let i = 0; i < 8; i++) {
-        const leg = shape.legs[i]!;
+        const leg = LEGS[i]!;
         const step = u / stride + leg.beat;
         const n = Math.floor(step);
         const swing = smooth((step - n - STAND) / (1 - STAND));
@@ -1098,10 +821,7 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
           }
         }
 
-        hip
-          .set(...leg.hip)
-          .applyMatrix4(basis)
-          .add(frame.p);
+        hip.copy(leg.hip).applyMatrix4(basis).add(frame.p);
         reach.subVectors(foot, hip);
         const d = Math.max(0.02, reach.length());
         reach.divideScalar(d);
@@ -1112,13 +832,14 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
           .addScaledVector(frame.forward, leg.foot[1] * 0.9);
         bend.addScaledVector(reach, -bend.dot(reach)).normalize();
         const long = Math.max(1, d / ((leg.upper + leg.lower) * 0.985));
-        const [a, b] = [leg.upper * long, leg.lower * long];
+        const a = leg.upper * long;
+        const b = leg.lower * long;
         const cos = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
         knee
           .copy(hip)
           .addScaledVector(reach, a * cos)
           .addScaledVector(bend, a * Math.sqrt(1 - cos * cos));
-        ankle.lerpVectors(knee, foot, 0.48).addScaledVector(bend, shape.ankle);
+        ankle.lerpVectors(knee, foot, 0.48).addScaledVector(bend, ANKLE);
         bone(limbs, i * 2, hip, knee, 1);
         bone(limbs, i * 2 + 1, knee, ankle, 0.85);
         bone(tips, i, ankle, foot, 1);
@@ -1128,20 +849,3 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
     },
   };
 }
-
-/** The version that Andrew chose. */
-export function buildSpider(c: AuraContext): Aura {
-  return SPIDERS.brush!(c);
-}
-
-export const SPIDERS: Versions<(c: AuraContext) => Aura> = {
-  // Closest to the ink. A loose web from a brush, with drops of ink at its ends, and ovals that a
-  // pen fills with loops. The spider is black, with long bowed legs and one pale curl.
-  brush: (c) => spider(c, brushWeb, brushSpider()),
-  // The spider as on the page: pale paper inside a heavy black line, with a black curl. The web is
-  // thin, dense, and tight, with a knot at each crossing. The eyes are ovals inside open rings.
-  paper: (c) => spider(c, threadWeb, paperSpider()),
-  // The house style. Eight straight bars and square-cut rings, eyes with a square glint, and a
-  // spider of boxes with thick legs and a square curl.
-  blocks: (c) => spider(c, barWeb, blockSpider()),
-};
