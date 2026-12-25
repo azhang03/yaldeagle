@@ -3,10 +3,10 @@
 // paper, pen strokes, and a long black mark of the blade through the plane and the floor. The
 // flowers bring the color.
 //
-// The build reads the room as it stands: the height, the floor color, and the colors of the things
-// over each cell of the floor. The rubble takes its places, its shapes, and its tones from that, so
-// it still says what stood where. The hull, the engine, the slide, and the walls come from the
-// floor plan.
+// The build reads the large parts of the room as they stand: the height, the floor color, and the
+// colors over each cell of the floor. The rubble takes its places, its shapes, and its tones from
+// that, so it still says what stood where. The hull, the engine, the slide, and the walls come from
+// the floor plan.
 //
 // The rubble is one mesh and its outlines are a second one. Their motion is in morph targets. So
 // one number for each ring around him moves hundreds of pieces, and a frame allocates nothing.
@@ -36,13 +36,11 @@ import type { FloorPoint, Layout } from '../scene/layout';
 import { sheet } from '../scene/wreck-kit';
 import { engineSpot } from '../scene/wreck-room';
 import { buildGarden } from './peerless-garden';
-import { INK, type Bed, type Ruin, type RuinContext } from './peerless-kit';
+import { INK, MALEDICTION_SECONDS, type Bed, type Ruin, type RuinContext } from './peerless-kit';
 
 /** The circle around him that stays free, and the height that no piece passes. */
 const CLEAR = 1.08;
 const TOP = 0.5;
-/** The seconds that the director gives to the whole of k. */
-const SECONDS = 8;
 /** The second when the room is gone and the rubble shows, and when all of the rubble lies still. */
 const GONE = 0.26;
 const STILL = 0.96;
@@ -167,8 +165,16 @@ interface Survey {
   spots(stuff: Stuff, gap: number, most: number): FloorPoint[];
 }
 
-/** Reads the room from the meshes that stand in it. The names of the things do not matter. */
-function surveyOf(L: Layout, live: RuinContext['live'], random: Random): Survey {
+/**
+ * The smallest radius of a mesh that the survey reads. The set, the plane, and the dead are larger.
+ * The living and all loose parts are smaller. They move, so the rubble must not depend on them.
+ */
+const LARGE = 1.8;
+/** Reads the room from the large meshes that stand in it. */
+function surveyOf(L: Layout, live: RuinContext['live']): Survey {
+  // The survey draws a number for each small face. It has its own numbers, so the count of the
+  // faces does not change where the rubble lies.
+  const random = createRandom(5);
   const g = gridOf(L, 0.25, 1);
   const n = g.nu * g.nv;
   const high = new Float32Array(n);
@@ -201,6 +207,8 @@ function surveyOf(L: Layout, live: RuinContext['live'], random: Random): Survey 
       const index = geometry.index;
       const count = index ? index.count : P.count;
       world.multiplyMatrices(toRoom, o.matrixWorld);
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      if ((geometry.boundingSphere?.radius ?? 0) * world.getMaxScaleOnAxis() < LARGE) return;
       let last: Color | null = null;
       for (let i = 0; i + 2 < count; i += 3) {
         const i0 = index ? index.getX(i) : i;
@@ -469,7 +477,11 @@ function frameAt(u: number, y: number, v: number, turn = 0, rx = 0, rz = 0): Mat
   return new Matrix4().compose(new Vector3(u, y, v), q, new Vector3(1, 1, 1));
 }
 
-/** The direction to the camera of the room, in room space. That camera never turns. */
+/**
+ * The direction to the camera of the overview, in room space. The heap leaves out the faces that
+ * this camera never sees. The close views have a different pitch, and they show at most a few such
+ * faces.
+ */
 const TO_CAMERA = new Vector3(0, Math.sin(EL), Math.cos(EL));
 
 /** The numbers of one corner: x, y, z, r, g, b, and its place in the picture. */
@@ -522,7 +534,7 @@ function heapOf(origin: FloorPoint, random: Random): Heap {
       edges.push(v.x, v.y, v.z);
     }
   }
-  /** The camera never sees a face that looks away from it, so the heap leaves it out. */
+  /** True for a face that looks away from the camera of the overview. */
   function hidden([a, b, c]: Points): boolean {
     A.set(...a);
     B.set(...b);
@@ -664,7 +676,7 @@ function heapOf(origin: FloorPoint, random: Random): Heap {
       CUT[1] * s * 1.1 + (toss() - 0.5) * 0.6,
     );
     const turn = (toss() - 0.5) * (paper ? 5 : 2.2);
-    axis.set(random() - 0.5, (random() - 0.5) * 0.8, random() - 0.5).normalize();
+    axis.set(toss() - 0.5, (toss() - 0.5) * 0.8, toss() - 0.5).normalize();
     spin.setFromAxisAngle(axis, turn);
     const g = paper ? RINGS : ringOf(d);
     const away = (x: number, y: number, z: number, out: number[]): void => {
@@ -1649,8 +1661,8 @@ function slash(origin: FloorPoint): { root: Group; play(s: number): void } {
  */
 export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
   // With these numbers most of the name on the plane stays clear of the cut and the pieces.
-  const random = createRandom(L.name === 'wide' ? 52 : 149);
-  const survey = surveyOf(L, live, random);
+  const random = createRandom(L.name === 'wide' ? 47 : 141);
+  const survey = surveyOf(L, live);
   const B = L.bounds;
 
   /** The shape of the ground: low piles where things stood, and small bumps in the open. */
@@ -1738,7 +1750,7 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
   return {
     root,
     pose(k, t) {
-      const s = k * SECONDS;
+      const s = k * MALEDICTION_SECONDS;
       const gone = s >= GONE;
       for (let i = 0; i < live.length; i++) {
         const part = live[i];
@@ -1746,7 +1758,7 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
       }
       body.visible = gone;
       stroke.play(s);
-      const grown = clamp01((s - STILL) / (SECONDS - STILL));
+      const grown = clamp01((s - STILL) / (MALEDICTION_SECONDS - STILL));
       light.intensity =
         1.35 * (0.45 * ramp(s, GONE * 0.6, GONE + 0.2) + 0.55 * smooth(grown * 1.6));
       if (!gone) return;
