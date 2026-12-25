@@ -138,8 +138,11 @@ export interface Director {
   play(events: readonly TimedEvent[], view: ViewState, speed: number): void;
   /** Brings the scene to the state, some times each second. */
   apply(view: ViewState): void;
-  /** There is no news: no signal yet, or the last news is old. `word` goes on the tags. */
-  quiet(word: string, view: ViewState | null): void;
+  /**
+   * There is no news: no signal yet, or the last news is old. `word` goes on the tags. `jumped`:
+   * the scene just took the state of the old news at once, so it also goes quiet at once.
+   */
+  quiet(word: string, view: ViewState | null, jumped?: boolean): void;
   /** The scene is a new one and shows nothing yet. */
   reset(): void;
   /** Camel took n bags from the floor beside this lead. */
@@ -289,15 +292,15 @@ export function createDirector(scene: ScenePort): Director {
       if (fitBags(view)) showBags();
       show(view, false);
     },
-    quiet(word, view) {
+    quiet(word, view, jumped = false) {
       // Only the change sets the scene at once. A repeat would stop the idle motion each time.
-      const still = view === null && !isQuiet;
+      const still = !isQuiet && (view === null || jumped);
       if (!isQuiet) {
         isQuiet = true;
         watched = null;
         scene.watch(null);
-        scene.sleep(true, view === null);
-        scene.help(false, view === null);
+        scene.sleep(true, still);
+        scene.help(false, still);
         scene.say('peerless', null);
       }
       for (const id of PCS) {

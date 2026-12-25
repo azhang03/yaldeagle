@@ -19,7 +19,7 @@ function context(over: Partial<LiveFile> = {}, t = T, nowMs = NOW): HudContext {
     totals: makeTotals(),
     hourBefore: new Map(),
   });
-  return { view: stateAt(model, ms(t)), model, nowMs };
+  return { view: stateAt(model, ms(t)), model, nowMs, old: null };
 }
 /** Michael's PC in a state, and the other one at normal work. */
 const inState = (state: PcState, pc: Partial<Pc> = {}, events: FeedEvent[] = []): HudContext => {
@@ -180,9 +180,7 @@ describe('the prisoner card', () => {
     }
     // He sleeps when the news is old, also when the last report was a stop.
     if (!stopped) throw new Error('No case.');
-    const end = stateAt(stopped.model, stopped.model.end);
-    const old = { ...stopped, view: end, nowMs: ms('2026-06-02T15:00:35Z') };
-    expect(text('peerless', old)).toContain('In custody');
+    expect(text('peerless', { ...stopped, old: stopped.model.end })).toContain('In custody');
   });
 });
 

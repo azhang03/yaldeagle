@@ -549,7 +549,7 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
   let subject: Subject | null = null;
   let places: { el: HTMLElement; name: string; html: string | null }[] = [];
   let ctx: HudContext | null = null;
-  let shown: { model: Model | null; second: number; minute: number } | null = null;
+  let shown: { model: Model | null; second: number; minute: number; old: boolean } | null = null;
   let box: ReturnType<Card['measure']> = null;
   let before: Element | null = null;
 
@@ -574,12 +574,14 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
       model: ctx?.model ?? null,
       second: Math.floor((ctx?.view.t ?? 0) / 1000),
       minute: Math.floor((ctx?.nowMs ?? 0) / 60_000),
+      old: ctx?.old != null,
     };
     if (
       shown &&
       shown.model === next.model &&
       shown.second === next.second &&
-      shown.minute === next.minute
+      shown.minute === next.minute &&
+      shown.old === next.old
     ) {
       return;
     }

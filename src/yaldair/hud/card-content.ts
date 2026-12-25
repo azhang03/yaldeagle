@@ -29,6 +29,8 @@ export interface HudContext {
   view: ViewState;
   model: Model;
   nowMs: number;
+  /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
+  old: number | null;
 }
 
 export const PC_OF: Readonly<Record<LeadId, PcId>> = { michael: 'sonnet', freddy: 'opus' };
@@ -752,8 +754,7 @@ export function cardParts(subject: Subject, ctx: HudContext | null): Record<stri
     const { pcs, t } = ctx.view;
     const calls = PC_IDS.map((id) => pcs[id]).filter((pc) => needsPerson(pc, t));
     // With old news he sleeps, whatever the last report said.
-    const old = staleSince(ctx.model, ctx.nowMs);
-    const out = calls.length > 0 && (old === null || t < old);
+    const out = calls.length > 0 && ctx.old === null;
     return { news, body: callsHTML(ctx, calls), stamp: stampHTML(out) };
   }
   if (!ctx) {

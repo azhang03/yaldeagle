@@ -975,10 +975,24 @@
       }
     }
   }
+  @media (max-width: 360px) {
+    .ya-inmate-who {
+      grid-template-columns: 60px 60px minmax(0, 1fr);
+
+      dd i {
+        display: none;
+      }
+    }
+  }
   .ya-inmate-stamp {
     position: absolute;
     right: -2px;
     bottom: -4px;
+
+    @media (max-width: 360px) {
+      bottom: -14px;
+      zoom: 0.8;
+    }
   }
   .ya-hanko {
     padding: 2px 8px 3px;

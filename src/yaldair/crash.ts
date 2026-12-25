@@ -124,10 +124,12 @@ export function mountCrash(
       world.port.help(on, still || calm.matches);
       const wakes = on && !up && !still && !calm.matches;
       up = on;
+      if (!on && visit.shot) visit.leave();
       // In a fast replay he is down again before the camera is there. A visitor who is with him
-      // already, or who reads the board, stays.
+      // already, or who reads the board or the map, stays.
       if (!wakes || (clock && clock.speed > FAST)) return;
-      if (visit.subject !== 'peerless' && !panel.isOpen()) visit.shoot('peerless');
+      if (visit.subject === 'peerless' || panel.isOpen() || map.isOpen()) return;
+      visit.shoot('peerless');
     },
     cool: () => world.port.cool(),
     tag: (who, line, detail, tone) => tags.setLine(who, line, detail, tone),
@@ -153,7 +155,9 @@ export function mountCrash(
 
   /** What the cards and the board read. null: there is no feed. */
   const context = (): HudContext | null =>
-    model && view ? { view, model, nowMs: wallNow() } : null;
+    model && view ? { view, model, nowMs: wallNow(), old: oldNews() } : null;
+  /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
+  const oldNews = (): number | null => (model && clock?.live ? staleSince(model, wallNow()) : null);
 
   const visit = createVisit<Subject>({
     stage,
@@ -193,6 +197,15 @@ export function mountCrash(
     if (data) open(data.subject as Hit);
     else visit.leave();
   });
+  // The page starts a shot, so a visitor can always end it. A visit ends with the key of its card.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || ev.defaultPrevented || !visit.shot || !isActive()) return;
+    ev.preventDefault();
+    visit.leave();
+  });
+  calm.addEventListener('change', () => {
+    if (calm.matches && visit.shot) visit.leave();
+  });
 
   /** The room fits into the part of the screen under the displays. */
   function updateInsets(): void {
@@ -211,7 +224,7 @@ export function mountCrash(
       stage.resetView();
       world.showDead(visit.subject !== null && isTag(visit.subject));
       hangBoard();
-      if (view) director.jump(view);
+      if (view) jump(view);
       else director.reset();
     }
     updateInsets();
@@ -265,12 +278,19 @@ export function mountCrash(
   feed.onChange(onFeed);
 
   let lastState = 0;
+  /** The scene took a state at once, and applyState did not run since. */
+  let jumped = false;
+  function jump(to: ViewState): void {
+    director.jump(to);
+    jumped = true;
+    lastState = 0;
+  }
   /** The state, the displays, and the open card, some times each second. */
   function applyState(): void {
     const now = wallNow();
     if (model && clock) view = stateAt(model, clock.t);
     const ctx = context();
-    const old = model && clock?.live ? staleSince(model, now) : null;
+    const old = oldNews();
     page = boardPage(ctx, performance.now() / 1000, old);
     if (visit.subject) card.update(ctx);
     if (panel.isOpen()) panel.update(ctx);
@@ -281,7 +301,8 @@ export function mountCrash(
       return;
     }
     if (old === null) director.apply(view);
-    else director.quiet(QUIET.stale, view);
+    else director.quiet(QUIET.stale, view, jumped);
+    jumped = false;
     status.update({
       kind: old !== null ? 'stale' : clock.live ? 'live' : 'replay',
       t: clock.t,
@@ -294,13 +315,13 @@ export function mountCrash(
   stage.start((dt, t) => {
     if (model && clock) {
       const ran = clock.playing;
-      const { from, to, jumped } = clock.tick(dt);
+      const tick = clock.tick(dt);
+      const { from, to } = tick;
       // A replay that reached the live time goes on as the live page.
       if (ran && !clock.playing) clock.goLive();
-      if (jumped) {
+      if (tick.jumped) {
         view = stateAt(model, to);
-        director.jump(view);
-        lastState = 0;
+        jump(view);
       } else {
         const events = eventsBetween(model, from, to);
         if (events.length) {
