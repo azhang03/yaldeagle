@@ -43,7 +43,12 @@ export interface ScenePort {
   /** The pile of cash: what is left of the weekly limit, 0 to 1. null: not known. */
   cash(left: number | null, empty: boolean, still: boolean): void;
   /** The heat of the hotter card and the load of the busier PC, 0 to 1. */
-  heat(card: number | null, load: number | null, dials: readonly (number | null)[]): void;
+  heat(
+    card: number | null,
+    load: number | null,
+    dials: readonly (number | null)[],
+    still: boolean,
+  ): void;
   help(on: boolean, still: boolean): void;
   /** The sunglasses of the stone head drop. */
   cool(): void;
@@ -148,6 +153,8 @@ export function createDirector(scene: ScenePort): Director {
   const floor: Record<LeadName, number> = { michael: 0, freddy: 0 };
   let isQuiet = false;
   let watched: LeadName | null = null;
+  /** The PCs whose weekly limit is known. */
+  let limits = '';
 
   const total = (): number => back.sonnet + back.opus;
   const showBags = (): void => scene.setBags(total(), { ...floor });
@@ -196,15 +203,20 @@ export function createDirector(scene: ScenePort): Director {
       );
     }
     const pcs = PCS.map((id) => view.pcs[id]);
+    // With another set of PCs, the level is another value and not a refill: no motion.
+    const known = PCS.filter((id) => view.pcs[id].weekUsed !== null).join();
     scene.cash(
       limitLeft(view),
       pcs.some((p) => p.state === 'limit'),
+      still || known !== limits,
+    );
+    limits = known;
+    scene.heat(
+      maxOf(pcs.map(cardHeat)),
+      maxOf(pcs.map((p) => p.cpu)),
+      [...pcs.map((p) => p.cpu), maxOf(pcs.map((p) => p.now?.hour?.memory ?? null))],
       still,
     );
-    scene.heat(maxOf(pcs.map(cardHeat)), maxOf(pcs.map((p) => p.cpu)), [
-      ...pcs.map((p) => p.cpu),
-      maxOf(pcs.map((p) => p.now?.hour?.memory ?? null)),
-    ]);
     const stuck = pcs.find((p) => needsPerson(p, view.t));
     scene.help(stuck !== undefined, still);
     scene.say(
@@ -275,6 +287,8 @@ export function createDirector(scene: ScenePort): Director {
       show(view, false);
     },
     quiet(word, view) {
+      // Only the change sets the scene at once. A repeat would stop the idle motion each time.
+      const still = view === null && !isQuiet;
       if (!isQuiet) {
         isQuiet = true;
         watched = null;
@@ -285,12 +299,13 @@ export function createDirector(scene: ScenePort): Director {
       }
       for (const id of PCS) {
         const who = LEAD_OF[id];
-        scene.leadState(who, 'waiting', view === null);
+        scene.leadState(who, 'waiting', still);
         scene.leadPace(who, 0);
         scene.tag(who, word, null, 'off');
       }
-      scene.cash(null, false, view === null);
-      scene.heat(null, null, [null, null, null]);
+      limits = '';
+      scene.cash(null, false, still);
+      scene.heat(null, null, [null, null, null], still);
       if (view) return;
       if (total() + floor.michael + floor.freddy > 0) {
         for (const id of PCS) {

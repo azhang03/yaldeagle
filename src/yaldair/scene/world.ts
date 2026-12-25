@@ -183,10 +183,11 @@ export function buildWorld(
         beast.setLevel(left);
         beast.setEmpty(empty, at);
       },
-      heat(card, load, dials) {
+      heat(card, load, dials, at) {
         jensen.setHeat(card);
         jensen.setLoad(load);
         jensen.setDials(dials.map((share) => ({ share })));
+        if (at) jensen.settle();
       },
       help(on, at) {
         ring.setUp(on, at);

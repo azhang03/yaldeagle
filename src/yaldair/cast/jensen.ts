@@ -32,6 +32,8 @@ export interface Jensen extends Model {
   setLoad(k: number | null): void;
   /** The needles of the dials, from the left. A share is 0 to 1. Null is no value. */
   setDials(values: { share: number | null }[]): void;
+  /** Shows the last values at once, for a jump in time. */
+  settle(): void;
 }
 
 const SKIN = '#f4cba6';
@@ -482,12 +484,36 @@ export function buildJensen(): Jensen {
   glow.position.set(0, 0.03, 0.1);
   S.root.add(glow);
 
-  // The invisible box that a tap hits. The mesh on the skeleton takes no taps.
-  const hit = new Mesh(unitBox, new MeshBasicMaterial());
-  hit.scale.set(2.3, 1.95, 1.3);
-  hit.position.set(-0.15, 0.97, -0.2);
-  hit.visible = false;
-  S.root.add(hit);
+  // The unseen boxes that a tap hits: the racks, the man, his card, and the dials. One big box
+  // would also take the taps for the ones who stand behind him. The skeleton takes no taps.
+  const unseen = new MeshBasicMaterial();
+  const cardAt: Vec3 = [PLACE[0] + CARD[0], PLACE[1] + CARD[1], PLACE[2] + CARD[2]];
+  const taps: readonly (readonly [Vec3, Vec3])[] = [
+    [
+      [0.62, 1.95, 0.5],
+      [-0.22, 0.97, -0.62],
+    ],
+    [
+      [0.62, 1.95, 0.5],
+      [0.7, 0.97, -0.62],
+    ],
+    [
+      [0.62, 1.75, 0.45],
+      [PLACE[0], 0.87, PLACE[2]],
+    ],
+    [[0.85, 0.65, 0.2], cardAt],
+    [
+      [0.95, 1.15, 0.2],
+      [-0.86, 0.75, 0.42],
+    ],
+  ];
+  for (const [size, at] of taps) {
+    const hit = new Mesh(unitBox, unseen);
+    hit.scale.set(...size);
+    hit.position.set(...at);
+    hit.visible = false;
+    S.root.add(hit);
+  }
 
   const COOL = new Color('#46e07c');
   const WARM = new Color('#ffa32b');
@@ -643,20 +669,31 @@ export function buildJensen(): Jensen {
     root: S.root,
     height: 2.1,
     update,
+    // The first known value comes with no motion: before it, there was nothing to move from.
     setHeat(v) {
-      known = v !== null;
       heatTo = clamp01(v ?? 0);
+      if (!known) heat = heatTo;
+      known = v !== null;
     },
     setLoad(v) {
-      loadKnown = v !== null;
       loadTo = clamp01(v ?? 0);
+      if (!loadKnown) load = loadTo;
+      loadKnown = v !== null;
     },
     setDials(values) {
       dials.forEach((n, i) => {
         const share = values[i]?.share ?? null;
+        const first = !n.live && share !== null;
         n.live = share !== null;
         n.to = share === null ? Math.PI : dialAngle(share);
+        if (first) n.a = n.to;
       });
+    },
+    settle() {
+      heat = heatTo;
+      load = loadTo;
+      run = loadKnown ? 1 : 0;
+      for (const n of dials) n.a = n.to;
     },
   };
 }

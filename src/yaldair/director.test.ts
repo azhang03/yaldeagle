@@ -149,6 +149,19 @@ describe('the state', () => {
     expect(d.bags()).toEqual({ back: 5, floor: { michael: 0, freddy: 0 } });
   });
 
+  it('takes a new level with no motion when another PC becomes the known one', () => {
+    d.jump(view({ weekUsed: 0.9 }, { weekUsed: 0.2 }));
+    d.apply(view({ weekUsed: null }, { weekUsed: 0.2 }));
+    d.apply(view({ weekUsed: null }, { weekUsed: 0.1 }));
+    expect(of('cash').map(([, , still]) => still)).toEqual([true, true, false]);
+  });
+
+  it('sets the scene at once only at the first call with no feed', () => {
+    d.quiet('No signal yet', null);
+    d.quiet('No signal yet', null);
+    expect(of('cash').map(([, , still]) => still)).toEqual([true, false]);
+  });
+
   it('calls for help only while a PC needs a person', () => {
     d.jump(view());
     calls = [];

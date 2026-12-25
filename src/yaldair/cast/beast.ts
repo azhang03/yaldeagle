@@ -255,6 +255,8 @@ function buildCash(): Cash {
   leaf.rotateX(-Math.PI / 2);
   const loose = new InstancedMesh(leaf, material, LOOSE + 1);
   loose.raycast = () => undefined;
+  // With the same kind of colors as the pile, both share one shader in each frame.
+  for (let i = 0; i <= LOOSE; i++) loose.setColorAt(i, tone);
   // The bundles and notes move, so Three.js gets one fixed sphere for all of them.
   for (const mesh of [pile, loose]) mesh.boundingSphere = new Sphere(new Vector3(0, 1.3, 0), 2.2);
   root.add(pile, loose);
@@ -508,7 +510,7 @@ function buildMan(): { model: LeadModel; last: Object3D; counts: Object3D } {
   // The hands hold cash here. The cash has its own mesh, so it can turn grey without him.
   const last = S.joint([0, -0.12, 0.03], rig.arms[RIGHT].end);
   const counts = S.joint([0, -0.1, 0.04], rig.arms[LEFT].end);
-  const skin = S.finish(() => undefined);
+  const skin = S.finish();
 
   const viewer = new Quaternion();
   const inHands = [last, counts];
@@ -688,9 +690,9 @@ export function buildBeast(): Beast {
   let known = false;
   let green = 0;
   let empty = false;
-  let goal = LEAST;
-  let level = LEAST;
-  let mood: Mood = 'tuning';
+  let goal = 0;
+  let level = 0;
+  let mood: Mood = 'limit';
   let jump = JUMP;
   let seat = 0;
   let rain = RAIN_TIME;
@@ -699,13 +701,14 @@ export function buildBeast(): Beast {
 
   /** Finds the new goal and the new mood. `at`: with no motion. */
   function aim(at: boolean): void {
-    const next = empty ? 0 : Math.max(LEAST, last);
+    // Nothing left, or nothing known yet: no pile. A last small rest still shows.
+    const next = empty || last === 0 ? 0 : Math.max(LEAST, last);
     if (!at && next - goal > REFILL) {
       rain = 0;
       man.act('batch');
     }
     goal = next;
-    const to: Mood = empty
+    const to: Mood = !next
       ? 'limit'
       : goal >= 0.7
         ? 'finished'
