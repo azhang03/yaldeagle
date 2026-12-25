@@ -145,6 +145,11 @@ const BEFORE: Plan['flight'] = [
   [-2.2, 4.0, 2.4],
 ];
 
+/** The staging that Andrew chose: his place in the lab, and the room that goes with it. */
+export function stagePeerless(base: Layout): Staging {
+  return STAGINGS.clearing!(base);
+}
+
 export const STAGINGS: Versions<(layout: Layout) => Staging> = {
   // No change. For the comparison.
   asis: (layout) => ({

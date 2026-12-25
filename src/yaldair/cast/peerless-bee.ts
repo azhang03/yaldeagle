@@ -668,6 +668,11 @@ function show(c: AuraContext, version: Version): Aura {
   };
 }
 
+/** The version that Andrew chose. */
+export function buildBee(c: AuraContext): Aura {
+  return BEES.brush!(c);
+}
+
 export const BEES: Versions<(c: AuraContext) => Aura> = {
   // The ink of the manga. The egg stands upright and each ring is level, so they go straight down.
   // A dry brush paints them, with ragged edges and pale scratches. The bee is a drawing in black

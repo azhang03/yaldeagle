@@ -1214,7 +1214,7 @@ interface Recipe {
   fall?: Fall;
 }
 
-function buildGarden(beds: readonly Bed[], recipe: Recipe): Garden {
+function makeGarden(beds: readonly Bed[], recipe: Recipe): Garden {
   const random = createRandom(2207);
   const root = new Group();
   const clock: Clock = { uGrow: { value: 0 }, uTime: { value: 0 } };
@@ -1333,11 +1333,19 @@ const BUTTERFLY: Visitor = {
   way: 'wings',
 };
 
+/** The versions that Andrew chose. */
+export function buildGarden(beds: readonly Bed[]): Garden {
+  return GARDENS.lilies!(beds);
+}
+export function buildSwarm(c: AuraContext): Wake {
+  return SWARMS.swallowtails!(c);
+}
+
 export const GARDENS: Versions<(beds: readonly Bed[]) => Garden> = {
   // White lilies lead, with purple irises and pale sweet peas between them. Fine folded petals in
   // soft colors, dragonflies, and white petals that fall.
   lilies: (beds) =>
-    buildGarden(beds, {
+    makeGarden(beds, {
       flowers: [
         [
           lily(
@@ -1412,7 +1420,7 @@ export const GARDENS: Versions<(beds: readonly Bed[]) => Garden> = {
   // A meadow of blocks in the style of the cast: all kinds in equal parts, more color, and red
   // ladybirds on the flowers.
   blocks: (beds) =>
-    buildGarden(beds, {
+    makeGarden(beds, {
       flowers: [
         [blockLily(), 1, -0.4],
         [blockIris(), 0.8, 0.8],
@@ -1446,7 +1454,7 @@ export const GARDENS: Versions<(beds: readonly Bed[]) => Garden> = {
     const leaf = plain('#666a62');
     const black = plain('#1d1430');
     const flag = iris({ fall: black, standard: black, leaf: plain('#17131f'), stem: '#8b8c86', tints: ['#ffffff'] }, true); // prettier-ignore
-    return buildGarden(beds, {
+    return makeGarden(beds, {
       flowers: [
         [{ ...flag, size: [1, 1.35] }, 0.6, 0.5],
         [pea({ petal: paper, keel: paper, leaf, stem: '#8b8c86', tints: ['#ffffff'] }, true), 1, 0],
@@ -1519,7 +1527,7 @@ const stream: Path = (f, t, out) => {
   );
 };
 
-function buildSwarm(
+function makeSwarm(
   c: AuraContext,
   o: { n: number; cut: Cut; veins: boolean; size: Vec3; path: Path; drops: number },
 ): Wake {
@@ -1627,7 +1635,7 @@ export const SWARMS: Versions<(c: AuraContext) => Wake> = {
   // Swallowtails with a cut outline and pale veins, each on its own loose orbit. Ink drips from
   // them.
   swallowtails: (c) =>
-    buildSwarm(c, {
+    makeSwarm(c, {
       n: 14,
       cut: swallowtail(),
       veins: true,
@@ -1637,7 +1645,7 @@ export const SWARMS: Versions<(c: AuraContext) => Wake> = {
     }),
   // Thick butterflies of blocks with steps in their wings. Fewer and larger.
   blocks: (c) =>
-    buildSwarm(c, {
+    makeSwarm(c, {
       n: 11,
       cut: blockButterfly(),
       veins: false,
@@ -1647,7 +1655,7 @@ export const SWARMS: Versions<(c: AuraContext) => Wake> = {
     }),
   // One stream of flat ink: many small black shapes on a band that winds around him two times.
   stream: (c) =>
-    buildSwarm(c, {
+    makeSwarm(c, {
       n: 22,
       cut: swallowtail(),
       veins: false,

@@ -1415,6 +1415,11 @@ function office(
   c.fine = false;
 }
 
+/** The version that Andrew chose. */
+export function buildFigure(): Figure {
+  return FIGURES.folds!();
+}
+
 export const FIGURES: Versions<() => Figure> = {
   // Slim and long, near the manga page: no light of the room, black lines around each shape, pen
   // strokes in the shade, and curved locks of hair.

@@ -1129,6 +1129,11 @@ function spider(c: AuraContext, web: (p: Pen) => void, shape: Shape): Aura {
   };
 }
 
+/** The version that Andrew chose. */
+export function buildSpider(c: AuraContext): Aura {
+  return SPIDERS.brush!(c);
+}
+
 export const SPIDERS: Versions<(c: AuraContext) => Aura> = {
   // Closest to the ink. A loose web from a brush, with drops of ink at its ends, and ovals that a
   // pen fills with loops. The spider is black, with long bowed legs and one pale curl.

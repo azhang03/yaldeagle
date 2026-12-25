@@ -249,8 +249,6 @@ export interface RuinContext {
   readonly live: readonly Object3D[];
   /** Where Peerless is, in room coordinates [u, v]. */
   readonly origin: FloorPoint;
-  /** Makes the plants for beds in room coordinates. */
-  garden(beds: readonly Bed[]): Garden;
 }
 
 /** A proposal for the place where he sits, and for the changes of the room that go with it. */
@@ -259,8 +257,7 @@ export interface Staging {
   readonly layout: Layout;
   /** Builds the wreck for this floor plan, with the changes that a floor plan cannot say. */
   wreck(): Wreck;
-  /** What changes and why, in a few plain sentences. The mockup page shows it. */
-  readonly note: string;
+  readonly note?: string;
 }
 
 /** The room after the malediction: flat rubble with a garden on it. */

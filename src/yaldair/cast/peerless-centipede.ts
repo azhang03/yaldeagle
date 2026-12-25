@@ -627,6 +627,14 @@ function bladeAt([x, , z]: Vec3): [angle: number, radius: number] {
   return [(Math.atan2(z, x) * 180) / Math.PI, Math.hypot(x, z)];
 }
 
+/** The versions that Andrew chose. */
+export function buildCentipede(c: AuraContext): Aura {
+  return CENTIPEDES.ink!(c);
+}
+export function buildTendrils(c: AuraContext): Wake {
+  return TENDRILS.ink!(c);
+}
+
 export const CENTIPEDES: Versions<(c: AuraContext) => Aura> = {
   // The manga. A long string of flat black ovals comes out of the guard of the blade. It winds
   // down around him, lies down flat, and is a drawing on the ground that crawls. Then it dries up.

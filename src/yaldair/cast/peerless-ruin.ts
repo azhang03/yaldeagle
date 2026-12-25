@@ -31,6 +31,7 @@ import { createRandom, type Random } from '../../lib/rng';
 import type { FloorPoint, Layout } from '../scene/layout';
 import { sheet } from '../scene/wreck-kit';
 import { engineSpot } from '../scene/wreck-room';
+import { buildGarden } from './peerless-garden';
 import { INK, type Bed, type Ruin, type RuinContext, type Versions } from './peerless-kit';
 
 /** The circle around him that stays free, and the height that no piece passes. */
@@ -1739,7 +1740,7 @@ function build(
   );
   blades.receiveShadow = true;
   blades.frustumCulled = false;
-  const garden = c.garden(beds);
+  const garden = buildGarden(beds);
   body.add(ground, rubble, blades, garden.root);
   body.visible = false;
   // The light stays in the scene with no strength while the room stands. So the count of the lights
@@ -1833,6 +1834,11 @@ function layScar(heap: Heap, cut: Cut, origin: FloorPoint): void {
 }
 
 const mossy = new Color('#3f5a34');
+
+/** The version that Andrew chose. */
+export function buildRuin(c: RuinContext): Ruin {
+  return RUINS.cut!(c);
+}
 
 export const RUINS: Versions<(c: RuinContext) => Ruin> = {
   /**
