@@ -7,7 +7,7 @@ export function demo(layout: Layout): Demo {
   const root = new Group();
   const m = buildBeast();
   // He has the place at the left wall.
-  const [u, v, turn = 0] = layout.still.koolaid;
+  const [u, v, turn = 0] = layout.still.beast;
   m.root.position.set(u, 0, v);
   m.root.rotation.y = turn;
   root.add(m.root);

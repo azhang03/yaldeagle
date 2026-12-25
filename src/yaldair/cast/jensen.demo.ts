@@ -4,7 +4,7 @@ import { buildJensen } from './jensen';
 
 export function demo(layout: Layout): Demo {
   const m = buildJensen();
-  const [u, v, turn = 0] = layout.still.dog;
+  const [u, v, turn = 0] = layout.still.jensen;
   m.root.position.set(u, 0, v);
   m.root.rotation.y = turn;
   const buttons: Record<string, () => void> = {};
