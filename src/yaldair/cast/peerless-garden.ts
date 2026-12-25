@@ -24,15 +24,7 @@ import {
 } from 'three';
 import { clamp, clamp01, lerpAngle, smooth, type Vec3 } from '../../lib/box-kit';
 import { createRandom, type Random } from '../../lib/rng';
-import {
-  INK,
-  SIZE,
-  type AuraContext,
-  type Bed,
-  type Garden,
-  type Versions,
-  type Wake,
-} from './peerless-kit';
+import { INK, SIZE, type AuraContext, type Bed, type Garden, type Wake } from './peerless-kit';
 
 const TAU = Math.PI * 2;
 /** The limit of the plants of one garden, in triangles. More beds get fewer plants each. */
@@ -40,15 +32,16 @@ const PLANT_TRIANGLES = 26500;
 
 // The cutter.
 
-type Line = readonly [number, number, number, number];
-
 /** A corner of a triangle: its place when open, its place as a bud, and its color. */
 interface Corner {
   p: Vector3;
   bud: Vector3;
   color: string;
-  /** 0 on the rim to 1 inside, -1 to 1 across, 0 to 1 along, and 1 for a petal with a round end. */
-  line: Line;
+  /**
+   * The place on the surface, for the fragment shaders. On a petal: -1 to 1 across, 0 to 1 along,
+   * and 1 if the end is round. On a wing: out, to the head, and 1 for the front wing.
+   */
+  line: Vec3;
 }
 
 /** A petal or a leaf from its foot: how far out, how far up, and half the width. */
@@ -58,9 +51,10 @@ interface Profile {
   /** How far the rims are above the middle line. */
   cup?: number;
 }
+/** The colors of a petal or a leaf. A flat one has no middle. */
 interface PetalLook {
   foot: string;
-  mid: string;
+  mid?: string;
   rim: string;
   end: string;
 }
@@ -75,14 +69,13 @@ interface Cut {
   all: number;
 }
 
-const INSIDE: Line = [1, 0, 0.5, 0];
+/** The `line` of a surface that is not a petal or a wing. */
+const PLAIN: Vec3 = [0, 0, 0];
 const HERE = new Matrix4();
-/** The corners of each face of a unit box, by the first letter of top, under, front, and so on. */
+/** The corners of each face of a unit box, by the first letter of top, front, left, and right. */
 const FACES: Record<string, readonly [Vec3, Vec3, Vec3, Vec3]> = {
   t: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], // prettier-ignore
-  u: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], // prettier-ignore
   f: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], // prettier-ignore
-  b: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], // prettier-ignore
   l: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], // prettier-ignore
   r: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], // prettier-ignore
 };
@@ -125,7 +118,7 @@ class Cutter {
         up + Math.abs(side) * (q.cup ?? 0),
         Math.cos(turn) * out - Math.sin(turn) * side * half,
       ).applyMatrix4(m);
-    const corner = (at: 'mid' | 'end', side: number, color: string, line: Line): Corner => ({
+    const corner = (at: 'mid' | 'end', side: number, color: string, line: Vec3): Corner => ({
       p: place(shape, shape[at], side),
       bud: place(shut, shut[at], side),
       color,
@@ -133,25 +126,24 @@ class Cutter {
     });
     const o = new Vector3().applyMatrix4(m);
     const round = shape.end[2] > 0 ? 1 : 0;
-    const foot: Corner = { p: o, bud: o, color: look.foot, line: [0, 0, 0, round] };
-    const rim = flat ? 1 : 0;
-    const left = corner('mid', -1, look.rim, [rim, -1, 0.55, round]);
-    const right = corner('mid', 1, look.rim, [rim, 1, 0.55, round]);
-    const tip = corner('end', 0, look.end, [0, 0, 1, round]);
+    const foot: Corner = { p: o, bud: o, color: look.foot, line: [0, 0, round] };
+    const left = corner('mid', -1, look.rim, [-1, 0.55, round]);
+    const right = corner('mid', 1, look.rim, [1, 0.55, round]);
+    const tip = corner('end', 0, look.end, [0, 1, round]);
     if (flat) {
       this.tri(w, foot, left, tip);
       this.tri(w, foot, tip, right);
       return;
     }
-    const mid = corner('mid', 0, look.mid, [1, 0, 0.55, round]);
+    const mid = corner('mid', 0, look.mid ?? look.rim, [0, 0.55, round]);
     this.tri(w, foot, left, mid);
     this.tri(w, foot, mid, right);
     if (round === 0) {
       this.tri(w, left, tip, mid);
       this.tri(w, mid, tip, right);
     } else {
-      const a = corner('end', -1, look.end, [0, -1, 1, 1]);
-      const b = corner('end', 1, look.end, [0, 1, 1, 1]);
+      const a = corner('end', -1, look.end, [-1, 1, 1]);
+      const b = corner('end', 1, look.end, [1, 1, 1]);
       this.tri(w, left, a, mid);
       this.tri(w, a, b, mid);
       this.tri(w, mid, b, right);
@@ -164,31 +156,31 @@ class Cutter {
       p: new Vector3(p[0] + dx, p[1], p[2]).applyMatrix4(m),
       bud: new Vector3(q[0] + dx, q[1], q[2]).applyMatrix4(m),
       color,
-      line: INSIDE,
+      line: PLAIN,
     });
     this.tri(w, corner(a, a, -t / 2), corner(a, a, t / 2), corner(b, shut, 0));
   }
 
   /** A stem with two sides. It goes on below the root, so a plant on an edge does not hang. */
-  stem(top: Vec3, t: number, color: string, root = 0.3): void {
-    const corner = ([x, y, z]: Vec3, dx: number, dz: number, l: number): Corner => {
+  stem(top: Vec3, t: number, color: string): void {
+    const corner = ([x, y, z]: Vec3, dx: number, dz: number): Corner => {
       const p = new Vector3(x + dx, y, z + dz);
-      return { p, bud: p, color, line: [l, 0, 0.5, 0] };
+      return { p, bud: p, color, line: PLAIN };
     };
-    const low: Vec3 = [0, -root, 0];
+    const low: Vec3 = [0, -0.3, 0];
     for (const s of [-1, 1]) {
-      const a = corner(low, (s * t) / 2, 0, 0);
-      const c = corner(top, 0, t / 2, 1);
-      this.tri(0, a, corner(low, 0, t / 2, 1), c);
-      this.tri(0, a, c, corner(top, (s * t) / 2, 0, 0));
+      const a = corner(low, (s * t) / 2, 0);
+      const c = corner(top, 0, t / 2);
+      this.tri(0, a, corner(low, 0, t / 2), c);
+      this.tri(0, a, c, corner(top, (s * t) / 2, 0));
     }
   }
 
-  /** A box of size s with only the named faces. m and shut put its foot, the middle of its under. */
-  slab(m: Matrix4, s: Vec3, color: string, w: Weight, faces = 'tflr', shut = m): void {
+  /** A box of size s with only the named faces. m puts the middle of its lower face. */
+  slab(m: Matrix4, s: Vec3, color: string, w: Weight, faces = 'tflr'): void {
     const corner = ([x, y, z]: Vec3): Corner => {
-      const q = new Vector3((x - 0.5) * s[0], y * s[1], (z - 0.5) * s[2]);
-      return { p: q.clone().applyMatrix4(m), bud: q.applyMatrix4(shut), color, line: INSIDE };
+      const p = new Vector3((x - 0.5) * s[0], y * s[1], (z - 0.5) * s[2]).applyMatrix4(m);
+      return { p, bud: p, color, line: PLAIN };
     };
     for (const name of faces) {
       const face = FACES[name];
@@ -212,7 +204,7 @@ class Cutter {
     add('aBud', this.bud, 3);
     add('color', this.color, 3);
     add('aPart', this.part, 1);
-    add('aLine', this.line, 4);
+    add('aLine', this.line, 3);
     // The light uses the flat faces. This direction is only for the bias of the shadow.
     add(
       'normal',
@@ -242,14 +234,14 @@ interface Species {
   cut: Cut;
   /** The place on the flower where a butterfly sits, when the flower is open. */
   head: Vec3;
-  /** The colors that the petals are multiplied with. One plant has one. */
+  /** One of these colors multiplies the petals of a plant. */
   tints: readonly string[];
   size: readonly [number, number];
   /** How far a plant can turn from the viewer. */
   turn: number;
 }
 
-const LEAF: PetalLook = { foot: '#2f5d43', mid: '#4f8a57', rim: '#3c7350', end: '#6fa566' };
+const LEAF: PetalLook = { foot: '#2f5d43', rim: '#3c7350', end: '#6fa566' };
 const DEEP: PetalLook = { foot: '#274f3c', mid: '#3f7650', rim: '#32634a', end: '#578f5c' };
 const STEM = '#4c8453';
 
@@ -260,31 +252,24 @@ function shade(c: Cutter, y: number, r: number): void {
   c.slab(pose3([0, 0.1, 0.02], 0.2, 0.7), [0.14, 0.001, 0.1], INK, 0, 't');
 }
 
-interface LilyLook {
-  inner: PetalLook;
-  outer: PetalLook;
-  leaf: PetalLook;
-  stem: string;
-  stamen: string;
-}
-
 /** A lily: a wide star of six petals that bend back, long stamens, and a second bud. */
-function lily(look: LilyLook, outline: boolean): Species {
+function lily(): Species {
+  const outer: PetalLook = { foot: '#a3be76', mid: '#e6e6f3', rim: '#d5d4e8', end: '#f0effa' };
+  const inner: PetalLook = { foot: '#b4cc80', mid: '#fafaff', rim: '#ebebf7', end: '#ffffff' };
   const c = new Cutter();
   const top: Vec3 = [0.02, 0.42, 0.03];
-  c.stem(top, 0.02, look.stem);
+  c.stem(top, 0.02, STEM);
   const m = pose3(top, 0.72, 0.1);
-  const shut = (w: number): Profile => ({ mid: [0.022, 0.075, w], end: [0.004, 0.17, 0] });
   for (let i = 0; i < 6; i++) {
-    const inner = i % 2 === 0;
+    const front = i % 2 === 0;
     c.petal(
       m,
       (i * TAU) / 6 + 0.1,
-      inner
+      front
         ? { mid: [0.085, 0.062, 0.054], end: [0.178, 0.05, 0], cup: 0.016 }
         : { mid: [0.09, 0.05, 0.037], end: [0.19, 0.012, 0], cup: 0.01 },
-      shut(inner ? 0.024 : 0.018),
-      inner ? look.inner : look.outer,
+      { mid: [0.022, 0.075, front ? 0.024 : 0.018], end: [0.004, 0.17, 0] },
+      front ? inner : outer,
       1,
     );
   }
@@ -294,7 +279,7 @@ function lily(look: LilyLook, outline: boolean): Species {
       [0, 0.02, 0],
       [Math.sin(a) * 0.045, 0.12, Math.cos(a) * 0.045],
       0.016,
-      look.stamen,
+      '#b5652a',
       1,
       [0, 0.06, 0],
     );
@@ -306,9 +291,9 @@ function lily(look: LilyLook, outline: boolean): Species {
     0,
     { mid: [0.018, 0.13, 0.026], end: [0, 0.21, 0] },
     { mid: [0.01, 0.1, 0.016], end: [0, 0.15, 0] },
-    { ...look.outer, foot: look.leaf.end },
+    { ...outer, foot: LEAF.end },
     0,
-    !outline,
+    true,
   );
   for (let i = 0; i < 5; i++) {
     c.petal(
@@ -316,9 +301,9 @@ function lily(look: LilyLook, outline: boolean): Species {
       i * 2.4 + 0.5,
       { mid: [0.085, 0.055, 0.021], end: [0.19 - i * 0.012, 0.045, 0], cup: 0.012 },
       { mid: [0.012, 0.06, 0.01], end: [0.01, 0.15, 0] },
-      look.leaf,
+      LEAF,
       0,
-      !outline,
+      true,
     );
   }
   shade(c, 0.4, 0.11);
@@ -331,19 +316,13 @@ function lily(look: LilyLook, outline: boolean): Species {
   };
 }
 
-interface IrisLook {
-  fall: PetalLook;
-  standard: PetalLook;
-  leaf: PetalLook;
-  stem: string;
-  tints: readonly string[];
-}
-
 /** An iris: three broad petals that stand, three that hang, and leaves like swords. */
-function iris(look: IrisLook, outline: boolean): Species {
+function iris(): Species {
+  const fall: PetalLook = { foot: '#f2bf4a', mid: '#c3b2ee', rim: '#5c3fb0', end: '#402a8c' };
+  const standard: PetalLook = { foot: '#d8cbf6', mid: '#8a6fd0', rim: '#6b4dbd', end: '#5238a4' };
   const c = new Cutter();
   const top: Vec3 = [0, 0.4, 0.02];
-  c.stem(top, 0.022, look.stem);
+  c.stem(top, 0.022, STEM);
   const m = pose3(top, 0.3);
   const bud: Profile = { mid: [0.012, 0.08, 0.02], end: [0.004, 0.16, 0.008] };
   for (let i = 0; i < 3; i++) {
@@ -352,7 +331,7 @@ function iris(look: IrisLook, outline: boolean): Species {
       (i * TAU) / 3 + TAU / 6,
       { mid: [0.056, 0.1, 0.066], end: [0.024, 0.205, 0.064], cup: 0.012 },
       bud,
-      look.standard,
+      standard,
       1,
     );
     c.petal(
@@ -360,7 +339,7 @@ function iris(look: IrisLook, outline: boolean): Species {
       (i * TAU) / 3,
       { mid: [0.1, 0.034, 0.056], end: [0.158, -0.088, 0.062], cup: -0.012 },
       bud,
-      look.fall,
+      fall,
       1,
     );
   }
@@ -374,34 +353,28 @@ function iris(look: IrisLook, outline: boolean): Species {
       a,
       { mid: [0.055, h * 0.62, 0.022], end: [0.15, h, 0], cup: 0.012 },
       { mid: [0.01, h * 0.4, 0.012], end: [0.02, h * 0.7, 0] },
-      look.leaf,
+      DEEP,
       0,
-      !outline && h < 0.3,
+      h < 0.3,
     );
   }
   shade(c, 0.4, 0.1);
   return {
     cut: c.cut(),
     head: [0, 0.6, 0.06],
-    tints: look.tints,
+    tints: ['#ffffff', '#ffffff', '#c3c8ff', '#f3b8e4'],
     size: [0.75, 1.1],
     turn: 1.2,
   };
 }
 
-interface PeaLook {
-  petal: PetalLook;
-  keel: PetalLook;
-  leaf: PetalLook;
-  stem: string;
-  tints: readonly string[];
-}
-
 /** A sweet pea: a tall thin stem with soft flowers one over the other. */
-function pea(look: PeaLook, outline: boolean): Species {
+function pea(): Species {
+  const petal: PetalLook = { foot: '#fff6f2', mid: '#fdf1f4', rim: '#f6dfe9', end: '#ffffff' };
+  const keel: PetalLook = { foot: '#f3d3e0', rim: '#fff4f6', end: '#ffffff' };
   const c = new Cutter();
   const lean = 0.05;
-  c.stem([lean, 0.66, 0], 0.016, look.stem);
+  c.stem([lean, 0.66, 0], 0.016, STEM);
   const shut: Profile = { mid: [0.006, 0.03, 0.01], end: [0.01, 0.055, 0.004] };
   for (let i = 0; i < 5; i++) {
     const y = 0.32 + i * 0.075;
@@ -418,7 +391,7 @@ function pea(look: PeaLook, outline: boolean): Species {
         0,
         { mid: [0.006, 0.05, 0.056], end: [0.012, 0.112, 0.058], cup: 0.008 },
         shut,
-        look.petal,
+        petal,
         1,
       );
     }
@@ -427,9 +400,9 @@ function pea(look: PeaLook, outline: boolean): Species {
       0,
       { mid: [0.032, 0.022, 0.024], end: [0.05, 0.052, 0], cup: 0.008 },
       shut,
-      i < 3 ? look.keel : look.petal,
+      i < 3 ? keel : petal,
       1,
-      !outline || i > 2,
+      true,
     );
   }
   for (const [a, y] of [
@@ -442,7 +415,7 @@ function pea(look: PeaLook, outline: boolean): Species {
       a,
       { mid: [0.07, 0.05, 0.03], end: [0.14, 0.035, 0], cup: 0.008 },
       { mid: [0.01, 0.05, 0.01], end: [0.01, 0.09, 0] },
-      look.leaf,
+      LEAF,
       0,
       true,
     );
@@ -451,19 +424,15 @@ function pea(look: PeaLook, outline: boolean): Species {
   return {
     cut: c.cut(),
     head: [0.05, 0.7, 0.02],
-    tints: look.tints,
+    tints: ['#ffffff', '#f5d5e2', '#d9cbf6'],
     size: [0.75, 1.15],
     turn: 1.2,
   };
 }
 
 /** The low plants: grass, two broad leaves, and very small flowers. */
-function tuft(
-  grass: readonly [string, string],
-  leaf: PetalLook,
-  small: PetalLook,
-  tints: readonly string[],
-): Species {
+function tuft(): Species {
+  const small: PetalLook = { foot: '#e9d58c', rim: '#ffffff', end: '#ffffff' };
   const c = new Cutter();
   for (let i = 0; i < 6; i++) {
     const a = i * 1.13 + 0.4;
@@ -476,7 +445,7 @@ function tuft(
       [x * 0.4, -0.05, z * 0.4],
       [x * 1.7, h, z * 1.5],
       0.022,
-      grass[i % 2 === 0 ? 0 : 1],
+      i % 2 === 0 ? '#4b8652' : '#6d9f5c',
       0,
       [x * 0.5, h * 0.7, z * 0.5],
     );
@@ -487,7 +456,7 @@ function tuft(
       a,
       { mid: [0.085, 0.06, 0.036], end: [0.17, 0.05, 0], cup: 0.014 },
       { mid: [0.02, 0.06, 0.012], end: [0.02, 0.12, 0] },
-      leaf,
+      DEEP,
       0,
       true,
     );
@@ -506,164 +475,12 @@ function tuft(
       true,
     );
   }
-  return { cut: c.cut(), head: [0, 0.2, 0], tints, size: [0.7, 1.3], turn: Math.PI };
-}
-
-// The plants of the block version. A plant turns only a little, so it has no back faces.
-
-const BLOCK_GREEN = '#4d8a50';
-const BLOCK_DEEP = '#356a46';
-
-function blockStem(c: Cutter, h: number, leaves: readonly (readonly [number, number])[]): void {
-  c.slab(pose3([0, -0.3, 0]), [0.034, h + 0.3, 0.034], BLOCK_GREEN, 0, 'flr');
-  for (const [side, y] of leaves) {
-    c.slab(
-      pose3([side * 0.075, y, 0.01], 0, 0, side * 0.45),
-      [0.14, 0.026, 0.07],
-      BLOCK_DEEP,
-      0,
-      side > 0 ? 'tfr' : 'tfl',
-      pose3([side * 0.02, y, 0], 0, 0, side * 1.3),
-    );
-  }
-}
-
-/** A lily of blocks: a star of six thick petals around a gold middle. */
-function blockLily(): Species {
-  const c = new Cutter();
-  blockStem(c, 0.36, [
-    [1, 0.12],
-    [-1, 0.2],
-  ]);
-  const head = pose3([0, 0.36, 0], 0.55);
-  for (let i = 0; i < 6; i++) {
-    const a = (i * TAU) / 6 + TAU / 12;
-    const inner = i % 2 === 0;
-    // A thick square on its corner, drawn long, makes a pointed petal.
-    const arm = (out: number, up: number, tilt: number): Matrix4 =>
-      head
-        .clone()
-        .multiply(pose3([Math.sin(a) * out, up, Math.cos(a) * out], tilt, a))
-        .multiply(new Matrix4().makeScale(inner ? 0.082 : 0.062, 1, inner ? 0.135 : 0.15))
-        .multiply(pose3([0, 0, 0], 0, Math.PI / 4));
-    c.slab(
-      arm(0.09, inner ? 0.05 : 0.03, inner ? -0.42 : -0.2),
-      [1, 0.028, 1],
-      inner ? '#fbfaff' : '#dedcec',
-      1,
-      'tfr',
-      arm(0.03, 0.08, -1.45),
-    );
-  }
-  c.slab(head.clone().multiply(pose3([0, 0.02, 0])), [0.05, 0.05, 0.05], '#a9c26c', 1);
-  for (const [x, z] of [
-    [0.03, 0.03],
-    [-0.035, 0.01],
-    [0.005, -0.035],
-  ] as const) {
-    c.slab(head.clone().multiply(pose3([x, 0.09, z])), [0.024, 0.024, 0.024], '#c9782c', 1, 'tf');
-  }
-  shade(c, 0.36, 0.11);
-  return {
-    cut: c.cut(),
-    head: [0, 0.45, 0.08],
-    tints: ['#ffffff', '#ffffff', '#fbf3e4', '#f4e6f4'],
-    size: [0.85, 1.2],
-    turn: 0.35,
-  };
-}
-
-/** An iris of blocks: a tall purple crown and three tongues with gold on them. */
-function blockIris(): Species {
-  const c = new Cutter();
-  blockStem(c, 0.36, []);
-  for (const [x, h, tilt] of [
-    [0.06, 0.34, -0.22],
-    [-0.06, 0.26, 0.26],
-  ] as const) {
-    c.slab(
-      pose3([x, -0.02, -0.02], 0, 0, tilt),
-      [0.045, h, 0.025],
-      BLOCK_DEEP,
-      0,
-      'tf',
-      pose3([x * 0.3, -0.12, -0.02]),
-    );
-  }
-  c.slab(pose3([0, 0.35, -0.012]), [0.085, 0.16, 0.085], '#8468cf', 1, 'tflr');
-  c.slab(pose3([0, 0.36, -0.012]), [0.15, 0.09, 0.06], '#6b4fbb', 1, 'tflr');
-  for (const [x, z, a] of [
-    [0.085, 0.045, 1.05],
-    [-0.085, 0.045, -1.05],
-    [0, 0.09, 0],
-  ] as const) {
-    c.slab(
-      pose3([x, 0.335, z], 0.75, a),
-      [0.085, 0.03, 0.12],
-      '#4b32a0',
-      1,
-      'tf',
-      pose3([x * 0.3, 0.36, z * 0.3], 1.4, a),
-    );
-    c.slab(pose3([x * 0.72, 0.366, z * 0.72], 0.75, a), [0.03, 0.02, 0.05], '#f0bb48', 1, 't');
-  }
-  shade(c, 0.38, 0.1);
-  return {
-    cut: c.cut(),
-    head: [0, 0.52, 0],
-    tints: ['#ffffff', '#ffffff', '#cdd3ff', '#ffc6ee'],
-    size: [0.85, 1.2],
-    turn: 0.35,
-  };
-}
-
-/** A sweet pea of blocks: a tower of small flowers. */
-function blockPea(): Species {
-  const c = new Cutter();
-  blockStem(c, 0.62, [
-    [1, 0.08],
-    [-1, 0.16],
-  ]);
-  for (let i = 0; i < 5; i++) {
-    const s = 1.1 - i * 0.15;
-    const x = (i % 2 === 0 ? 0.03 : -0.03) * s;
-    const m = pose3([x, 0.27 + i * 0.08, 0.012], 0.1, 0);
-    c.slab(m, [0.095 * s, 0.07 * s, 0.075 * s], i % 2 === 0 ? '#fdf4f6' : '#efdfe8', 1, 'tflr');
-  }
-  shade(c, 0.44, 0.07);
-  return {
-    cut: c.cut(),
-    head: [0, 0.68, 0],
-    tints: ['#ffffff', '#f7bfd6', '#d6c2fa', '#ffdfe6'],
-    size: [0.8, 1.15],
-    turn: 0.35,
-  };
-}
-
-function blockTuft(): Species {
-  const c = new Cutter();
-  for (const [x, z, h, tilt] of [
-    [0, -0.03, 0.2, 0.08],
-    [0.06, 0.02, 0.15, -0.35],
-    [-0.065, 0.01, 0.12, 0.42],
-  ] as const) {
-    c.slab(
-      pose3([x, -0.05, z], 0, 0, tilt),
-      [0.034, h + 0.05, 0.034],
-      x === 0 ? BLOCK_DEEP : BLOCK_GREEN,
-      0,
-      'tfr',
-      pose3([x * 0.4, -0.05, z * 0.4]),
-    );
-  }
-  c.slab(pose3([0.09, 0.0, 0.07]), [0.05, 0.09, 0.05], '#ffffff', 1, 'tfr');
-  c.slab(pose3([-0.09, 0.0, 0.08]), [0.045, 0.06, 0.045], '#ffffff', 1, 'tfr');
   return {
     cut: c.cut(),
     head: [0, 0.2, 0],
-    tints: ['#fff4dc', '#d9c9ff', '#f8cddd', '#f3d06b'],
-    size: [0.8, 1.3],
-    turn: 0.4,
+    tints: ['#ffffff', '#e2d6ff', '#fff0c8'],
+    size: [0.7, 1.3],
+    turn: Math.PI,
   };
 }
 
@@ -693,17 +510,16 @@ vec3 transformed = mix(aBud, position, bloom) * vec3(wide, rise, wide);
 float high = max(transformed.y, 0.0);
 transformed.xz += high * high * ${SWAY} * vec2(sin(uTime * 1.1 + aLife.y), sin(uTime * 0.83 + aLife.y * 1.7));`;
 
-function plantMaterial(clock: Clock, hatch: boolean): MeshLambertMaterial {
+function plantMaterial(clock: Clock): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide });
-  if (hatch) m.defines = { HATCH: '' };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, clock);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `${GROWTH_HEAD}
-        attribute vec4 aLine;
-        varying vec4 vLine;
+        attribute vec3 aLine;
+        varying vec3 vLine;
         varying float vPart;`,
       )
       .replace(
@@ -714,35 +530,18 @@ function plantMaterial(clock: Clock, hatch: boolean): MeshLambertMaterial {
         vColor.rgb = color * mix(vec3(0.8 + 0.4 * fract(aLife.y * 7.13)), instanceColor.rgb, aPart);`,
       )
       .replace('#include <begin_vertex>', GROWTH);
-    // The petals let some light through. The ink version draws the rim and strokes on each petal.
+    // The petals let some light through. A round petal gets a wavy end.
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vLine;\nvarying float vPart;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLine;\nvarying float vPart;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float rimward = vLine.x;
-        if (vLine.w > 0.99 && vLine.z > 0.55) {
-          // The round, wavy end of an iris petal, cut from its last straight part.
-          float out1 = (vLine.z - 0.55) / 0.45;
-          float side = abs(vLine.y);
-          float wave = 0.05 * sin(vLine.y * 11.0 + vLine.z * 5.0);
-          rimward = 1.0 - pow(pow(out1, 2.4) + pow(side, 2.4), 1.0 / 2.4) - wave * out1;
-          if (rimward < 0.0) discard;
-        }
-        #ifdef HATCH
-          float dark = step(diffuseColor.g, 0.03);
-          float line = mix(0.12, 0.07, dark);
-          float soft = fwidth(rimward) * 0.7;
-          float rim = 1.0 - smoothstep(line - soft, line + soft, rimward);
-          // The strokes start at the foot and go apart like a fan.
-          float fine = vLine.y / clamp(vLine.z / 0.55, 0.05, 1.0) * mix(3.0, 4.5, dark);
-          float haze = fwidth(fine);
-          float reach = mix(0.6, 0.9, dark) - 0.3 * abs(sin(floor(fine) * 2.4 + 1.0)) - dark * abs(vLine.y) * 0.7;
-          float stroke = smoothstep(0.3 + haze, 0.3 - haze, abs(fract(fine) - 0.5) * 2.0);
-          stroke *= smoothstep(reach, reach - 0.15, vLine.z) * clamp(1.3 - haze * 1.6, 0.0, 1.0);
-          float mark = max(rim * mix(1.0, 0.6, dark), stroke * step(vLine.x, 0.999) * (1.0 - dark * (1.0 - vPart)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.004, 0.003, 0.008), vec3(0.8, 0.78, 0.76), dark), mark);
-        #endif`,
+        if (vLine.z > 0.99 && vLine.y > 0.55) {
+          // The end of the petal is straight. This cuts it round, with a wave.
+          float along = (vLine.y - 0.55) / 0.45;
+          float wave = 0.05 * sin(vLine.x * 11.0 + vLine.y * 5.0);
+          if (pow(pow(along, 2.4) + pow(abs(vLine.x), 2.4), 1.0 / 2.4) + wave * along > 1.0) discard;
+        }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -819,7 +618,7 @@ const FORE_WING = [
   [0.95, 0.52],
   [0.76, 0.12],
   [0.68, -0.03],
-  [0.03, -0.1], // prettier-ignore
+  [0.03, -0.1],
 ] as const;
 const HIND_WING = [
   [0.03, 0.04],
@@ -833,11 +632,11 @@ const HIND_WING = [
   [0.45, -0.86],
   [0.38, -0.58],
   [0.2, -0.52],
-  [0.05, -0.28], // prettier-ignore
+  [0.05, -0.28],
 ] as const;
 
-/** A butterfly with a cut outline. Half its span is 1. Its head points to +z. */
-function swallowtail(body = INK): Cut {
+/** A swallowtail with a cut outline. Half its span is 1. Its head points to +z. */
+function swallowtail(): Cut {
   const c = new Cutter();
   for (const [wing, y, flap] of [
     [FORE_WING, 0.02, 1],
@@ -849,46 +648,16 @@ function swallowtail(body = INK): Cut {
         const [p, q, r] = face.map((i): Corner => {
           const { x, y: z } = outline[i] ?? { x: 0, y: 0 };
           const at = new Vector3(x * side, y, z);
-          return { p: at, bud: at, color: INK, line: [x, z, y > 0 ? 1 : 0, 0] };
+          return { p: at, bud: at, color: INK, line: [x, z, y > 0 ? 1 : 0] };
         });
         if (p && q && r) c.tri(flap, p, q, r);
       }
     }
   }
-  c.slab(pose3([0, -0.05, -0.02]), [0.08, 0.09, 0.62], body, 0, 'tflr');
+  c.slab(pose3([0, -0.05, -0.02]), [0.08, 0.09, 0.62], INK, 0);
   for (const s of [-1, 1]) {
-    c.sliver(HERE, [s * 0.02, 0.03, 0.28], [s * 0.16, 0.12, 0.66], 0.03, body, 0);
+    c.sliver(HERE, [s * 0.02, 0.03, 0.28], [s * 0.16, 0.12, 0.66], 0.03, INK, 0);
   }
-  return c.cut();
-}
-
-/** The same butterfly of blocks. The narrow faces are a little lighter, so the steps show. */
-function blockButterfly(): Cut {
-  const c = new Cutter();
-  const edge = '#2b2738';
-  for (const s of [-1, 1]) {
-    // The turn of a block makes the wings point out to the front and to the back.
-    for (const [x, z, w, d, turn] of [
-      [0.52, 0.36, 0.96, 0.36, 0.52],
-      [0.42, 0.12, 0.62, 0.32, 0.12],
-      [0.33, -0.24, 0.6, 0.36, -0.5],
-      [0.52, -0.62, 0.12, 0.42, 0.2],
-    ] as const) {
-      const m = pose3([s * x, -0.035, z], 0, -s * turn);
-      c.slab(m, [w, 0.075, d], INK, 1, 'tu');
-      c.slab(m, [w, 0.075, d], edge, 1, s > 0 ? 'fr' : 'fl');
-    }
-    // The paler windows of a wing.
-    for (const [x, z, w, d, turn] of [
-      [0.72, 0.47, 0.26, 0.1, 0.52],
-      [0.4, -0.28, 0.24, 0.1, -0.5],
-    ] as const) {
-      c.slab(pose3([s * x, -0.03, z], 0, -s * turn), [w, 0.08, d], '#38334e', 1, 't');
-    }
-  }
-  c.slab(pose3([0, -0.07, 0.08]), [0.14, 0.17, 0.96], INK, 0, 'tlr');
-  c.slab(pose3([0, -0.07, 0.08]), [0.14, 0.17, 0.96], edge, 0, 'f');
-  for (const s of [-1, 1]) c.slab(pose3([s * 0.12, 0.05, 0.74]), [0.05, 0.05, 0.34], INK, 0);
   return c.cut();
 }
 
@@ -898,7 +667,7 @@ function dragonfly(): Cut {
   c.slab(pose3([0, -0.07, 0.24]), [0.15, 0.15, 0.4], '#2f7f86', 0);
   c.slab(pose3([0, -0.04, -0.5]), [0.07, 0.07, 1.1], '#49a7a4', 0, 'tlr');
   c.slab(pose3([0, -0.07, 0.5]), [0.2, 0.13, 0.13], '#1b4a55', 0);
-  const pane: PetalLook = { foot: '#8fb4c4', mid: '#d4e6ee', rim: '#b7d3de', end: '#e6f2f6' };
+  const pane: PetalLook = { foot: '#8fb4c4', rim: '#b7d3de', end: '#e6f2f6' };
   for (const [z, turn, flap] of [
     [0.3, 1.36, 0.5],
     [0.12, 1.75, 0.4],
@@ -911,23 +680,7 @@ function dragonfly(): Cut {
   return c.cut();
 }
 
-/** A ladybird of blocks. */
-function ladybird(): Cut {
-  const c = new Cutter();
-  c.slab(pose3([0, 0, -0.1]), [1.3, 0.75, 1.3], '#c8372d', 0, 'tflr');
-  c.slab(pose3([0, 0.02, 0.68]), [0.8, 0.55, 0.4], INK, 0, 'tflr');
-  c.slab(pose3([0, 0.03, -0.1]), [0.12, 0.75, 1.32], INK, 0, 't');
-  for (const [x, z] of [
-    [0.38, 0.2],
-    [-0.38, -0.05],
-    [0.36, -0.42],
-  ] as const) {
-    c.slab(pose3([x, 0.03, z]), [0.28, 0.75, 0.28], INK, 0, 't');
-  }
-  return c.cut();
-}
-
-/** Flat colors with no light: the animals are ink. veins: fine pale lines on the wings. */
+/** Flat colors that take no light. veins: fine pale lines on the wings. */
 function wingMaterial(veins: boolean): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
   if (veins) m.defines = { VEINS: '' };
@@ -938,8 +691,8 @@ function wingMaterial(veins: boolean): MeshBasicMaterial {
         `#include <common>
         attribute float aFlap;
         attribute float aPart;
-        attribute vec4 aLine;
-        varying vec4 vLine;
+        attribute vec3 aLine;
+        varying vec3 vLine;
         varying float vPart;`,
       )
       .replace(
@@ -954,7 +707,7 @@ function wingMaterial(veins: boolean): MeshBasicMaterial {
         }`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vLine;\nvarying float vPart;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLine;\nvarying float vPart;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -1022,17 +775,20 @@ interface Perch {
 
 /** The top of a flower now. It uses the same sway as the shader. */
 function topOf(perch: Perch, t: number, out: Vector3): Vector3 {
-  const [x, y, z] = perch.head;
-  const b = y * y * SWAY;
+  const { head, phase } = perch;
+  const b = head[1] * head[1] * SWAY;
   return out
-    .set(x + b * Math.sin(t * 1.1 + perch.phase), y, z + b * Math.sin(t * 0.83 + perch.phase * 1.7))
+    .set(
+      head[0] + b * Math.sin(t * 1.1 + phase),
+      head[1],
+      head[2] + b * Math.sin(t * 0.83 + phase * 1.7),
+    )
     .applyMatrix4(perch.m);
 }
 
 /** How one kind of animal lives on the flowers. */
 interface Visitor {
   cut: () => Cut;
-  veins?: boolean;
   /** One animal for this number of beds, and the most of them. */
   beds: number;
   most: number;
@@ -1043,16 +799,41 @@ interface Visitor {
   /** How high it stays over the flower, and how high it goes on the way. */
   over: number;
   lift: number;
-  /** wings: slow when it sits. buzz: always fast. crawl: no wings, it walks on the flower. */
-  way: 'wings' | 'buzz' | 'crawl';
+  /** The wings always beat fast. If not, they open and close slowly while it sits. */
+  buzz: boolean;
 }
 
+const BUTTERFLY: Visitor = {
+  cut: swallowtail,
+  beds: 4,
+  most: 20,
+  size: [0.13, 0.17],
+  round: [6, 10],
+  sit: 0.72,
+  over: 0.02,
+  lift: 0.4,
+  buzz: false,
+};
+const DRAGONFLY: Visitor = {
+  cut: dragonfly,
+  beds: 14,
+  most: 7,
+  size: [0.13, 0.16],
+  round: [3, 5],
+  sit: 0.6,
+  over: 0.22,
+  lift: 0.12,
+  buzz: true,
+};
+
+/** One animal: its flowers, the growth at which it comes, and its own clock. */
 interface Guest {
   route: Perch[];
   from: number;
   round: number;
   offset: number;
   size: number;
+  /** The way that it looks on each flower. */
   turns: number[];
 }
 
@@ -1111,33 +892,21 @@ function live(flock: Flock, i: number, v: Visitor, guest: Guest, k: number, t: n
   pA.z += air * 0.05 * Math.cos(wild * 0.8) + (1 - here) * 0.6 * Math.cos(i * 1.3);
   const from = guest.turns[n % count] ?? 0;
   const to = guest.turns[(n + 1) % count] ?? 0;
-  let turn = lerpAngle(lerpAngle(from, heading, smooth(way * 6)), to, smooth((way - 0.8) * 5));
-  let flap = 0;
-  if (v.way === 'wings') {
-    const rest = 0.75 + 0.55 * Math.sin(t * 1.3 + i * 1.9);
-    flap = rest + (0.35 + Math.sin(t * 17 + i) * 0.95 - rest) * smooth(air * 4);
-  } else if (v.way === 'buzz') {
+  const turn = lerpAngle(lerpAngle(from, heading, smooth(way * 6)), to, smooth((way - 0.8) * 5));
+  let flap: number;
+  let pitch = 0;
+  if (v.buzz) {
     flap = 0.7 * Math.sin(t * 41 + i * 2);
     pA.y += 0.03 * Math.sin(t * 1.7 + i);
   } else {
-    const a = t * 0.5 + i * 2;
-    pA.x += Math.sin(a) * 0.045 * (1 - air);
-    pA.z += Math.cos(a) * 0.045 * (1 - air);
-    turn = a + Math.PI / 2;
+    const rest = 0.75 + 0.55 * Math.sin(t * 1.3 + i * 1.9);
+    flap = rest + (0.35 + Math.sin(t * 17 + i) * 0.95 - rest) * smooth(air * 4);
+    pitch = 0.25 - 0.7 * (1 - air);
   }
-  const pitch = v.way === 'wings' ? 0.25 - 0.7 * (1 - air) : 0;
   flock.put(i, pA, turn, pitch, 0, guest.size * smooth(here * 4), flap);
 }
 
-// Petals or specks that fall slowly through the air over the beds.
-
-interface Fall {
-  colors: readonly string[];
-  size: number;
-  /** For each bed, and the most of them. */
-  each: number;
-  most: number;
-}
+// White petals that fall slowly through the air over the beds.
 
 function fallMaterial(clock: Clock): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ side: DoubleSide });
@@ -1166,19 +935,19 @@ function fallMaterial(clock: Clock): MeshBasicMaterial {
   return m;
 }
 
-function falling(fall: Fall, beds: readonly Bed[], clock: Clock, random: Random): InstancedMesh {
-  const s = fall.size;
+function falling(beds: readonly Bed[], clock: Clock, random: Random): InstancedMesh {
+  const colors = ['#e9e2dc', '#d9d2d6', '#cdbce6'];
   const geometry = new BufferGeometry();
   // One petal: a long diamond with a fold.
   const corners = [0, 0, -1, -0.55, 0.25, 0.1, 0, 0, 1, 0, 0, -1, 0, 0, 1, 0.55, 0.25, 0.1];
   geometry.setAttribute(
     'position',
     new Float32BufferAttribute(
-      corners.map((x) => x * s),
+      corners.map((x) => x * 0.035),
       3,
     ),
   );
-  const n = Math.min(fall.most, Math.ceil(beds.length * fall.each));
+  const n = Math.min(60, Math.ceil(beds.length * 0.8));
   const mesh = new InstancedMesh(geometry, fallMaterial(clock), n);
   const life = new Float32Array(n * 2);
   const m = new Matrix4();
@@ -1189,7 +958,7 @@ function falling(fall: Fall, beds: readonly Bed[], clock: Clock, random: Random)
     const [x, y, z] = bed.p;
     m.makeTranslation(x + (random() - 0.5) * bed.r * 2, y, z + (random() - 0.5) * bed.r * 2);
     mesh.setMatrixAt(i, m);
-    mesh.setColorAt(i, tint.set(fall.colors[i % fall.colors.length] ?? INK));
+    mesh.setColorAt(i, tint.set(colors[i % colors.length] ?? '#ffffff'));
     life[i * 2] = Math.min(0.7, bed.at);
     life[i * 2 + 1] = random();
   }
@@ -1200,31 +969,31 @@ function falling(fall: Fall, beds: readonly Bed[], clock: Clock, random: Random)
 
 // The garden.
 
-interface Recipe {
-  /** The kinds of flowers. The first number is the share, the second how much it grows in drifts. */
-  flowers: readonly (readonly [Species, number, number])[];
-  low: Species;
-  /** The flowers of a bed: this many, and more for each square unit. */
-  least: number;
-  each: number;
-  /** The low plants for each flower. */
-  lows: number;
-  hatch: boolean;
-  visitors: readonly Visitor[];
-  fall?: Fall;
-}
-
-function makeGarden(beds: readonly Bed[], recipe: Recipe): Garden {
+/**
+ * The plants and the small animals of some beds. White lilies lead, with purple irises and pale
+ * sweet peas between them.
+ */
+export function buildGarden(beds: readonly Bed[]): Garden {
   const random = createRandom(2207);
   const root = new Group();
   const clock: Clock = { uGrow: { value: 0 }, uTime: { value: 0 } };
 
-  // How many plants the beds want, and how many of them the limit lets in.
-  const shares = recipe.flowers.reduce((sum, [, share]) => sum + share, 0);
+  // share: how much of a kind there is. drift: how much this changes across the room.
+  const flowers = [
+    { species: lily(), share: 1, drift: -0.5 },
+    { species: iris(), share: 0.55, drift: 0.9 },
+    { species: pea(), share: 0.45, drift: 0.2 },
+  ];
+  const low = tuft();
+  /** The low plants for each flower. */
+  const lowEach = 1.7;
+
+  // How many flowers the beds want, and how many of them the limit lets in.
+  const shares = flowers.reduce((sum, { share }) => sum + share, 0);
   const cost =
-    recipe.flowers.reduce((sum, [s, share]) => sum + ((s.cut.all / 3) * share) / shares, 0) +
-    (recipe.lows * recipe.low.cut.all) / 3;
-  const wanted = (bed: Bed): number => recipe.least + recipe.each * bed.r * bed.r;
+    flowers.reduce((sum, { species, share }) => sum + ((species.cut.all / 3) * share) / shares, 0) +
+    (lowEach * low.cut.all) / 3;
+  const wanted = (bed: Bed): number => 1.6 + 15 * bed.r * bed.r;
   const total = beds.reduce((sum, bed) => sum + wanted(bed), 0);
   const fit = Math.min(1, PLANT_TRIANGLES / (total * cost));
 
@@ -1248,7 +1017,7 @@ function makeGarden(beds: readonly Bed[], recipe: Recipe): Garden {
   for (const bed of beds) {
     const n = Math.floor(wanted(bed) * fit + random());
     // The kinds grow in drifts: one part of the room has more of one kind.
-    const drift = Math.sin(bed.p[0] * 0.9 - 0.4) * Math.cos(bed.p[2] * 1.1 - 0.6);
+    const here = Math.sin(bed.p[0] * 0.9 - 0.4) * Math.cos(bed.p[2] * 1.1 - 0.6);
     const spots: [number, number][] = [];
     for (let i = 0; i < n; i++) {
       // Of a few places, take the one with the most room.
@@ -1265,12 +1034,10 @@ function makeGarden(beds: readonly Bed[], recipe: Recipe): Garden {
         }
       }
       spots.push(best);
-      const weights = recipe.flowers.map(([, share, more]) =>
-        Math.max(0, share * (1 + more * drift)),
-      );
+      const weights = flowers.map(({ share, drift }) => share * (1 + drift * here));
       let roll = random() * weights.reduce((sum, w) => sum + w, 0);
       const kind = weights.findIndex((w) => (roll -= w) < 0);
-      const species = recipe.flowers[Math.max(0, kind)]?.[0];
+      const species = flowers[Math.max(0, kind)]?.species;
       if (!species) continue;
       const plant = add(species, bed, best[0], best[1], random() * 0.05);
       perches.push({
@@ -1280,26 +1047,26 @@ function makeGarden(beds: readonly Bed[], recipe: Recipe): Garden {
         open: plant.from + 0.28,
       });
     }
-    const lows = Math.floor(wanted(bed) * fit * recipe.lows + random());
+    const lows = Math.floor(wanted(bed) * fit * lowEach + random());
     for (let i = 0; i < lows; i++) {
       const a = random() * TAU;
       const r = Math.sqrt(random()) * bed.r * 0.8;
-      add(recipe.low, bed, Math.cos(a) * r, Math.sin(a) * r, 0);
+      add(low, bed, Math.cos(a) * r, Math.sin(a) * r, 0);
     }
   }
 
-  const look = plantMaterial(clock, recipe.hatch);
+  const look = plantMaterial(clock);
   const shadow = plantShadow(clock);
   for (const [species, list] of plants) {
     const mesh = sow(species, list, look);
     mesh.customDepthMaterial = shadow;
     root.add(mesh);
   }
-  if (recipe.fall) root.add(falling(recipe.fall, beds, clock, random));
+  root.add(falling(beds, clock, random));
 
-  const groups = recipe.visitors.map((v) => {
+  const groups = [BUTTERFLY, DRAGONFLY].map((v) => {
     const guests = invite(v, clamp(Math.round(beds.length / v.beds), 1, v.most), perches, random);
-    const flock = new Flock(v.cut(), wingMaterial(v.veins ?? false), guests.length);
+    const flock = new Flock(v.cut(), wingMaterial(!v.buzz), guests.length);
     root.add(flock.mesh);
     return { v, guests, flock };
   });
@@ -1320,246 +1087,64 @@ function makeGarden(beds: readonly Bed[], recipe: Recipe): Garden {
   };
 }
 
-const BUTTERFLY: Visitor = {
-  cut: swallowtail,
-  veins: true,
-  beds: 4,
-  most: 20,
-  size: [0.13, 0.17],
-  round: [6, 10],
-  sit: 0.72,
-  over: 0.02,
-  lift: 0.4,
-  way: 'wings',
-};
-
-/** The versions that Andrew chose. */
-export function buildGarden(beds: readonly Bed[]): Garden {
-  return GARDENS.lilies!(beds);
-}
-export function buildSwarm(c: AuraContext): Wake {
-  return SWARMS.swallowtails!(c);
-}
-
-export const GARDENS: Versions<(beds: readonly Bed[]) => Garden> = {
-  // White lilies lead, with purple irises and pale sweet peas between them. Fine folded petals in
-  // soft colors, dragonflies, and white petals that fall.
-  lilies: (beds) =>
-    makeGarden(beds, {
-      flowers: [
-        [
-          lily(
-            {
-              inner: { foot: '#b4cc80', mid: '#fafaff', rim: '#ebebf7', end: '#ffffff' },
-              outer: { foot: '#a3be76', mid: '#e6e6f3', rim: '#d5d4e8', end: '#f0effa' },
-              leaf: LEAF,
-              stem: STEM,
-              stamen: '#b5652a',
-            },
-            false,
-          ),
-          1,
-          -0.5,
-        ],
-        [
-          iris(
-            {
-              fall: { foot: '#f2bf4a', mid: '#c3b2ee', rim: '#5c3fb0', end: '#402a8c' },
-              standard: { foot: '#d8cbf6', mid: '#8a6fd0', rim: '#6b4dbd', end: '#5238a4' },
-              leaf: DEEP,
-              stem: STEM,
-              tints: ['#ffffff', '#ffffff', '#c3c8ff', '#f3b8e4'],
-            },
-            false,
-          ),
-          0.55,
-          0.9,
-        ],
-        [
-          pea(
-            {
-              petal: { foot: '#fff6f2', mid: '#fdf1f4', rim: '#f6dfe9', end: '#ffffff' },
-              keel: { foot: '#f3d3e0', mid: '#fff', rim: '#fff4f6', end: '#ffffff' },
-              leaf: LEAF,
-              stem: STEM,
-              tints: ['#ffffff', '#f5d5e2', '#d9cbf6'],
-            },
-            false,
-          ),
-          0.45,
-          0.2,
-        ],
-      ],
-      low: tuft(
-        ['#4b8652', '#6d9f5c'],
-        DEEP,
-        { foot: '#e9d58c', mid: '#ffffff', rim: '#ffffff', end: '#ffffff' },
-        ['#ffffff', '#e2d6ff', '#fff0c8'],
-      ),
-      least: 1.6,
-      each: 15,
-      lows: 1.7,
-      hatch: false,
-      visitors: [
-        BUTTERFLY,
-        {
-          cut: dragonfly,
-          beds: 14,
-          most: 7,
-          size: [0.13, 0.16],
-          round: [3, 5],
-          sit: 0.6,
-          over: 0.22,
-          lift: 0.12,
-          way: 'buzz',
-        },
-      ],
-      fall: { colors: ['#e9e2dc', '#d9d2d6', '#cdbce6'], size: 0.035, each: 0.8, most: 60 },
-    }),
-
-  // A meadow of blocks in the style of the cast: all kinds in equal parts, more color, and red
-  // ladybirds on the flowers.
-  blocks: (beds) =>
-    makeGarden(beds, {
-      flowers: [
-        [blockLily(), 1, -0.4],
-        [blockIris(), 0.8, 0.8],
-        [blockPea(), 0.7, 0],
-      ],
-      low: blockTuft(),
-      least: 1.4,
-      each: 13,
-      lows: 1.3,
-      hatch: false,
-      visitors: [
-        { ...BUTTERFLY, cut: blockButterfly, veins: false, most: 14, size: [0.12, 0.15] },
-        {
-          cut: ladybird,
-          beds: 6,
-          most: 14,
-          size: [0.024, 0.03],
-          round: [14, 22],
-          sit: 0.9,
-          over: -0.01,
-          lift: 0.2,
-          way: 'crawl',
-        },
-      ],
-    }),
-
-  // A drawn page: paper white and ink black, with a drawn rim and strokes on each petal.
-  // Large black irises lead, over a field of white sweet peas and lilies.
-  ink: (beds) => {
-    const paper = plain('#efebe2');
-    const leaf = plain('#666a62');
-    const black = plain('#1d1430');
-    const flag = iris({ fall: black, standard: black, leaf: plain('#17131f'), stem: '#8b8c86', tints: ['#ffffff'] }, true); // prettier-ignore
-    return makeGarden(beds, {
-      flowers: [
-        [{ ...flag, size: [1, 1.35] }, 0.6, 0.5],
-        [pea({ petal: paper, keel: paper, leaf, stem: '#8b8c86', tints: ['#ffffff'] }, true), 1, 0],
-        [
-          lily(
-            {
-              inner: paper,
-              outer: paper,
-              leaf: plain('#17131f'),
-              stem: '#8b8c86',
-              stamen: '#15101f',
-            },
-            true,
-          ),
-          0.6,
-          -0.6,
-        ],
-      ],
-      low: tuft(['#777972', '#17131f'], leaf, paper, ['#ffffff']),
-      least: 1.5,
-      each: 13,
-      lows: 1.6,
-      hatch: true,
-      visitors: [{ ...BUTTERFLY, size: [0.15, 0.2] }],
-      fall: { colors: [INK, INK, '#d9d5cc'], size: 0.022, each: 1.2, most: 90 },
-    });
-  },
-};
-
-function plain(c: string): PetalLook {
-  return { foot: c, mid: c, rim: c, end: c };
-}
-
 // The butterflies around him.
+
+const FLIERS = 14;
+const DROPS = 20;
 
 /** One butterfly of the swarm. */
 interface Flier {
+  /** Its orbit: where it starts, which way it goes, how fast, how far out, and how high. */
   phase: number;
   way: 1 | -1;
   speed: number;
   radius: number;
+  /** Over his chest. */
   height: number;
   size: number;
+  /** The speed of its wings. */
   beat: number;
+  /** Its own part of all the small motions. */
   wild: number;
 }
 
 const pC = new Vector3();
 const pD = new Vector3();
 
-/** Where flier i is when it is out fully: the angle, the radius, and the height over his chest. */
-type Path = (flier: Flier, t: number, out: Vector3) => void;
-
-/** Loose orbits: each one has its own height and wanders in and out. */
-const loose: Path = (f, t, out) => {
-  out.set(
-    f.phase + f.way * f.speed * t + 0.5 * Math.sin(t * 0.7 + f.wild),
-    f.radius + 0.17 * Math.sin(t * 0.9 + f.wild * 2),
-    f.height + 0.22 * Math.sin(t * 0.63 + f.wild * 3) + 0.05 * Math.sin(t * 2.9 + f.wild),
-  );
-};
-
-/** One stream: all of them follow one closed band that goes around him two times. */
-const stream: Path = (f, t, out) => {
-  const u = f.phase + t * 0.32;
-  out.set(
-    u * 2 + 0.12 * Math.sin(t * 1.3 + f.wild),
-    1.12 + 0.3 * Math.cos(u) + 0.16 * Math.sin(t * 0.8 + f.wild * 2),
-    0.02 + 0.9 * Math.sin(u) + 0.2 * Math.sin(t * 0.7 + f.wild * 3),
-  );
-};
-
-function makeSwarm(
-  c: AuraContext,
-  o: { n: number; cut: Cut; veins: boolean; size: Vec3; path: Path; drops: number },
-): Wake {
+/**
+ * Black swallowtails that pour out of the blade and fly around him. Each one has its own loose
+ * orbit, and ink drips from them.
+ */
+export function buildSwarm(c: AuraContext): Wake {
   const random = createRandom(911);
   const root = new Group();
   const [cx, cy, cz] = c.marks.floatChest;
   // They come from the blade before his face.
   const from = new Vector3(cx, cy + 0.35, cz + 0.32);
-  const flock = new Flock(o.cut, wingMaterial(o.veins), o.n);
+  const flock = new Flock(swallowtail(), wingMaterial(true), FLIERS);
   root.add(flock.mesh);
   const top = SIZE.burstTop - cy - 0.35;
-  const fliers = Array.from({ length: o.n }, (_, i): Flier => {
-    const x = (i + 0.5) / o.n;
-    return {
-      phase: (o.path === stream ? x + random() * 0.02 : ((i * 5) % o.n) / o.n) * TAU,
-      way: i % 5 === 3 ? -1 : 1,
-      speed: 0.5 + random() * 0.12,
-      radius: 0.92 + random() * 0.55,
-      // The heights are even, in an order that looks free.
-      height: -1.05 + (((i * 3) % o.n) / o.n) * (top + 1.05),
-      size: o.size[0] + random() ** o.size[2] * (o.size[1] - o.size[0]),
-      beat: 11 + random() * 5,
-      wild: random() * TAU,
-    };
-  });
+  const fliers = Array.from({ length: FLIERS }, (_, i): Flier => ({
+    // The angles and the heights are even, in an order that looks free.
+    phase: (((i * 5) % FLIERS) / FLIERS) * TAU,
+    way: i % 5 === 3 ? -1 : 1,
+    speed: 0.5 + random() * 0.12,
+    radius: 0.92 + random() * 0.55,
+    height: -1.05 + (((i * 3) % FLIERS) / FLIERS) * (top + 1.05),
+    size: 0.16 + random() ** 1.3 * 0.11,
+    beat: 11 + random() * 5,
+    wild: random() * TAU,
+  }));
 
-  /** Puts out at the place of flier f. e: 0 (on the blade) to 1 (on its path). */
+  /** Moves `out` to the place of flier f. e: 0 (on the blade) to 1 (on its path). */
   function place(f: Flier, e: number, t: number, out: Vector3): Vector3 {
-    o.path(f, t, out);
-    const a = out.x - (1 - e) * 2.6 * f.way;
-    const r = Math.min(SIZE.burst - f.size * 0.6, out.y) * e;
-    const y = cy + Math.min(top, out.z);
+    const a =
+      f.phase + f.way * f.speed * t + 0.5 * Math.sin(t * 0.7 + f.wild) - (1 - e) * 2.6 * f.way;
+    const wide = f.radius + 0.17 * Math.sin(t * 0.9 + f.wild * 2);
+    const r = Math.min(SIZE.burst - f.size * 0.6, wide) * e;
+    const high =
+      f.height + 0.22 * Math.sin(t * 0.63 + f.wild * 3) + 0.05 * Math.sin(t * 2.9 + f.wild);
+    const y = cy + Math.min(top, high);
     return out.set(
       from.x + (cx - from.x) * e + Math.sin(a) * r,
       from.y + (y - from.y) * e,
@@ -1568,29 +1153,27 @@ function makeSwarm(
   }
 
   // Drops of ink that fall from the butterflies.
-  let drops: InstancedMesh | null = null;
-  if (o.drops > 0) {
-    const cut = new Cutter();
-    cut.sliver(HERE, [0, 0, 0], [0, 2.4, 0], 1, INK, 0);
-    cut.sliver(HERE, [0, 0, 0], [0, -0.7, 0], 1, INK, 0);
-    drops = new InstancedMesh(
-      cut.cut().geometry,
-      new MeshBasicMaterial({ color: INK, side: DoubleSide }),
-      o.drops,
-    );
-    drops.frustumCulled = false;
-    root.add(drops);
-  }
+  const drop = new Cutter();
+  drop.sliver(HERE, [0, 0, 0], [0, 2.4, 0], 1, INK, 0);
+  drop.sliver(HERE, [0, 0, 0], [0, -0.7, 0], 1, INK, 0);
+  const drops = new InstancedMesh(
+    drop.cut().geometry,
+    new MeshBasicMaterial({ color: INK, side: DoubleSide }),
+    DROPS,
+  );
+  drops.instanceMatrix.setUsage(DynamicDrawUsage);
+  drops.frustumCulled = false;
+  root.add(drops);
 
   return {
     root,
     pose(k, t) {
-      for (let i = 0; i < o.n; i++) {
+      for (let i = 0; i < FLIERS; i++) {
         const f = fliers[i];
         if (!f) continue;
-        const own = clamp01(k * 2 - i / o.n);
+        const own = clamp01(k * 2 - i / FLIERS);
         const e = 1 - (1 - own) ** 2;
-        // Three quick beats and then a short glide, with a small jump at each beat.
+        // It beats its wings for some seconds, with a small jump at each beat, then it glides.
         const wing = t * f.beat + f.wild;
         const glide = smooth(Math.sin(t * 0.9 + f.wild * 5) * 3 - 1.6) * own;
         const flap = (0.3 + 0.95 * Math.sin(wing)) * (1 - glide) + 0.5 * glide;
@@ -1610,9 +1193,8 @@ function makeSwarm(
         );
       }
       flock.done();
-      if (!drops) return;
-      for (let i = 0; i < o.drops; i++) {
-        const f = fliers[i % o.n];
+      for (let i = 0; i < DROPS; i++) {
+        const f = fliers[i % FLIERS];
         if (!f) continue;
         // A drop starts where its butterfly was and falls for 1.1 seconds.
         const beat = t / 1.7 + i * 0.37;
@@ -1630,37 +1212,3 @@ function makeSwarm(
     },
   };
 }
-
-export const SWARMS: Versions<(c: AuraContext) => Wake> = {
-  // Swallowtails with a cut outline and pale veins, each on its own loose orbit. Ink drips from
-  // them.
-  swallowtails: (c) =>
-    makeSwarm(c, {
-      n: 14,
-      cut: swallowtail(),
-      veins: true,
-      size: [0.16, 0.27, 1.3],
-      path: loose,
-      drops: 20,
-    }),
-  // Thick butterflies of blocks with steps in their wings. Fewer and larger.
-  blocks: (c) =>
-    makeSwarm(c, {
-      n: 11,
-      cut: blockButterfly(),
-      veins: false,
-      size: [0.18, 0.26, 1],
-      path: loose,
-      drops: 0,
-    }),
-  // One stream of flat ink: many small black shapes on a band that winds around him two times.
-  stream: (c) =>
-    makeSwarm(c, {
-      n: 22,
-      cut: swallowtail(),
-      veins: false,
-      size: [0.1, 0.22, 1.8],
-      path: stream,
-      drops: 0,
-    }),
-};
