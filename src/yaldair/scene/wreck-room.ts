@@ -19,7 +19,7 @@ import {
   floorLamp,
   lockers,
   monitor,
-  papers,
+  papers as scatter,
   plant,
   rubble,
   soil,
@@ -310,16 +310,28 @@ function floorSign(root: Group, text: string, u: number, v: number): void {
   root.add(k.g);
 }
 
+/** Gives the new place of a loose piece from its usual place. null: the piece is not there. */
+export type Rearrange = (place: FloorPoint) => FloorPoint | null;
+
 /** Builds everything of the room that stays still. The meshes are not merged yet. */
-export function buildRoom(L: Layout): Group {
+export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): Group {
   const root = new Group();
   const big = kit(paint, true);
   const small = kit(paint, false);
   root.add(big.g, small.g);
   const line = lineOf(L);
   const B = L.bounds;
-  const put = (u: number, v: number, o: DropOptions, build: (k: Kit) => void): void =>
-    void drop(root, u, v, o, build);
+  const put = (u: number, v: number, o: DropOptions, build: (k: Kit) => void): void => {
+    const to = rearrange([u, v]);
+    if (to) drop(root, to[0], to[1], o, build);
+  };
+  const papers: typeof scatter = (k, n, place, color) => {
+    const moved = (): FloorPoint => {
+      const p = place();
+      return rearrange([p[0], p[1]]) ?? [p[0], p[1]];
+    };
+    scatter(k, n, moved, color);
+  };
   /** A toppled desk with its two screens on the floor in front of it. */
   const deadDesk = (u: number, v: number, yaw: number, w: number, side: 1 | -1): void => {
     put(u, v, { yaw, rx: side > 0 ? 1.42 : -1.42, y: -0.01 }, (k) =>
@@ -328,7 +340,8 @@ export function buildRoom(L: Layout): Group {
   };
   const pot = (u: number, v: number, s: number, yaw: number): void => {
     put(u, v, { yaw, rz: 1.5 }, (k) => plant(k, s));
-    soil(small, u + Math.cos(yaw) * 0.1, v + 0.1);
+    const to = rearrange([u, v]);
+    if (to) soil(small, to[0] + Math.cos(yaw) * 0.1, to[1] + 0.1);
   };
 
   plinth(small, L);
