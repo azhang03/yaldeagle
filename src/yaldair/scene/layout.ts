@@ -30,7 +30,7 @@ export const DEAD = [
 export type DeadName = (typeof DEAD)[number];
 
 /** The living that stay in one place. */
-export const STILL = ['michael', 'freddy', 'monkeys', 'dog', 'koolaid', 'clippy', 'moai'] as const;
+export const STILL = ['michael', 'freddy', 'monkeys', 'jensen', 'beast', 'clippy', 'moai'] as const;
 export type StillName = (typeof STILL)[number];
 
 export interface Layout {
@@ -71,8 +71,8 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
       michael: [-2.0, 2.7, 0.12],
       freddy: [2.15, 2.7, -0.12],
       monkeys: [-6.6, 0.9, 0.2],
-      dog: [6.95, 1.85, -0.25],
-      koolaid: [-6.9, -1.9, 0.35],
+      jensen: [6.95, 1.85, -0.25],
+      beast: [-6.9, -1.9, 0.35],
       clippy: [-3.2, -1.3, 0.2],
       moai: [4.05, 2.45, -0.15],
     },
@@ -142,8 +142,8 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
       michael: [-2.05, 2.1, 0.1],
       freddy: [1.75, 2.1, -0.1],
       monkeys: [-2.5, 5.7, 0.15],
-      dog: [2.6, 5.7, -0.15],
-      koolaid: [-2.9, -4.75, 0.35],
+      jensen: [2.6, 5.7, -0.15],
+      beast: [-2.9, -4.75, 0.35],
       clippy: [-2.9, -1.95, 0.2],
       moai: [3.12, 3.35, -0.1],
     },

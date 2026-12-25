@@ -121,7 +121,7 @@ export function mountCrash(
     setBags: (...a) => world.port.setBags(...a),
     dropBag: (...a) => world.port.dropBag(...a),
     unload: (...a) => world.port.unload(...a),
-    jug: (...a) => world.port.jug(...a),
+    cash: (...a) => world.port.cash(...a),
     heat: (...a) => world.port.heat(...a),
     help: (...a) => world.port.help(...a),
     cool: () => world.port.cool(),
