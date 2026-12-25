@@ -260,7 +260,7 @@ export function createReplay(host: HTMLElement, deps: ReplayDeps): Replay {
   function redraw(part: HTMLElement, draw: () => void): void {
     const inside = part.contains(document.activeElement);
     draw();
-    if (!inside) return;
+    if (!inside || part.contains(document.activeElement)) return;
     const next = part.querySelector<HTMLElement>('[aria-pressed="true"], button, select');
     (next ?? play).focus({ preventScroll: true });
   }

@@ -35,8 +35,11 @@ export interface ScenePort {
   setBags(back: number, floor: Readonly<Record<LeadName, number>>): void;
   /** A new bag falls beside this lead. */
   dropBag(who: LeadName, floor: Readonly<Record<LeadName, number>>): void;
-  /** Didicamel brings n bags to the plane. Bags that still lie on the floor count too. */
-  unload(n: number, floor: Readonly<Record<LeadName, number>>): void;
+  /**
+   * Didicamel brings n bags to the plane. Bags that still lie on the floor count too. After it,
+   * `back` bags stay on him and `floor` on the floor.
+   */
+  unload(n: number, back: number, floor: Readonly<Record<LeadName, number>>): void;
   /** The jug: what is left of the weekly limit, 0 to 1. null: not known. */
   jug(left: number | null, empty: boolean, still: boolean): void;
   /** The heat of the hotter card and the load of the busier PC, 0 to 1. */
@@ -242,7 +245,7 @@ export function createDirector(scene: ScenePort): Director {
             const n = back[id] + floor[who];
             back[id] = 0;
             floor[who] = 0;
-            if (n > 0) scene.unload(n, { ...floor });
+            if (n > 0) scene.unload(n, total(), { ...floor });
           } else if (e.kind === 'copy_bad') {
             scene.say('didicamel', EVENT_WORD.copy_bad);
           }
@@ -289,14 +292,17 @@ export function createDirector(scene: ScenePort): Director {
       scene.jug(null, false, view === null);
       scene.heat(null, null, [null, null, null]);
       if (view) return;
-      for (const id of PCS) {
-        back[id] = 0;
-        floor[LEAD_OF[id]] = 0;
+      if (total() + floor.michael + floor.freddy > 0) {
+        for (const id of PCS) {
+          back[id] = 0;
+          floor[LEAD_OF[id]] = 0;
+        }
+        showBags();
       }
-      showBags();
     },
     reset() {
       isQuiet = false;
+      showBags();
     },
     pickedUp(who, n) {
       const id = PCS.find((x) => LEAD_OF[x] === who);

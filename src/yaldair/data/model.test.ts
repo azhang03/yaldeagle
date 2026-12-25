@@ -44,6 +44,17 @@ describe('stateAt', () => {
     expect(stateAt(m, at('11:55')).pcs.sonnet.batch).toMatchObject({ n: 1, done: 59 });
   });
 
+  it('keeps the last batch when the file still tells it after its end', () => {
+    const batch = { n: 8, of: 8, done: 9, steps: 9 };
+    const events = [
+      { t: T('11:58'), pc: 'sonnet', kind: 'step_done' },
+      { t: T('11:58'), pc: 'sonnet', kind: 'batch_done' },
+    ] as const;
+    const pcs = [makePc('sonnet', { batch }), makePc('opus')];
+    const m = buildModel(filesOf({ pcs, events: [...events] }));
+    expect(stateAt(m, at('11:57')).pcs.sonnet.batch).toMatchObject({ n: 8, done: 8, steps: 9 });
+  });
+
   it('holds the values of an hour back until 5 minutes after its end', () => {
     const hour = makePc('sonnet').hour;
     if (!hour) throw new Error('The sample has no hour.');
@@ -55,6 +66,12 @@ describe('stateAt', () => {
       stateAt(buildModel(f), at(hm)).pcs.sonnet.now?.hour?.memory ?? null;
     expect(memory(files, '12:05')).toBe(0.9);
     expect(memory(files, '12:03')).toBeNull();
+    // The last hour of a PC that gave no answer for long is not the hour of the heading.
+    const old = filesOf({
+      built_at: T('12:06'),
+      pcs: [makePc('sonnet', { hour: { ...hour, from: T('08:00') } }), makePc('opus')],
+    });
+    expect(memory(old, '12:06')).toBeNull();
     const before = new Map([['sonnet' as const, { ...hour, from: T('10:00'), memory: 0.2 }]]);
     expect(memory({ ...files, hourBefore: before }, '12:03')).toBe(0.2);
   });

@@ -178,7 +178,9 @@ function known<
 /** True when the page has the events of the whole time from `from` to `to`. */
 function hasEvents(m: Model, from: number, to: number): boolean {
   if (from >= m.liveFrom) return true;
-  for (let day = Math.floor(from / 864e5) * 864e5; day <= to; day += 864e5) {
+  // The live file covers the last part, also when the file of a new day is not there yet.
+  const last = Math.min(to, m.liveFrom);
+  for (let day = Math.floor(from / 864e5) * 864e5; day <= last; day += 864e5) {
     if (!m.files.days.has(new Date(day).toISOString().slice(0, 10))) return false;
   }
   return true;
@@ -209,9 +211,9 @@ function pcAt(m: Model, id: PcId, t: number): PcView {
   const i = lastAt(list, t);
   const found = list[i];
   const row = found && t < found.until ? found.row : null;
-  // The last full hour of the newest file can be ahead of t for some minutes.
+  // The hour of the newest file can be ahead of t for some minutes, and that of a silent PC is old.
   const shown = (h: Pc['hour'] | undefined): boolean =>
-    h?.from != null && ms(h.from) + HOUR_SHOWS_MS <= t;
+    h?.from != null && ms(h.from) === meanHour(t);
   const now =
     snap && t >= m.end - NEAR_MS
       ? { ...snap, hour: [snap.hour, m.files.hourBefore.get(id)].find(shown) ?? null }
@@ -225,12 +227,15 @@ function pcAt(m: Model, id: PcId, t: number): PcView {
     const later = m.events.filter((e) => e.pc === id && e.at > t);
     const after = later.filter((e) => e.kind === 'step_done').length;
     const ended = later.filter((e) => e.kind === 'batch_done').length;
-    let had: number | null = null;
-    if (done !== null && !ended) had = Math.max(0, done - after);
-    // At t the batch before it ran, and it misses the steps that came after t and before its end.
-    else if (done !== null && ended === 1 && steps !== null)
-      had = steps - Math.max(0, after - done);
-    batch = { n: Math.max(1, n - ended), of: batches, done: had, steps };
+    if (!ended || (done !== null && steps !== null && done >= steps)) {
+      // The same batch ran at t. After the last one, the file still tells it.
+      batch = { n, of: batches, done: done === null ? null : Math.max(0, done - after), steps };
+    } else {
+      // At t the batch before it ran. All batches have one size, but the last one can be smaller.
+      const size = ended === 1 && n !== batches ? steps : null;
+      const had = size === null || done === null ? null : size - Math.max(0, after - done);
+      batch = { n: Math.max(1, n - ended), of: batches, done: had, steps: size };
+    }
   }
   const slow = m.slow[id][lastAt(m.slow[id], t)];
   const kept = row && slow && t - slow.at < SLOW_ROW_MS ? slow.row : null;

@@ -272,7 +272,10 @@ export function mountCrash(
 
   stage.start((dt, t) => {
     if (model && clock) {
+      const ran = clock.playing;
       const { from, to, jumped } = clock.tick(dt);
+      // A replay that reached the live time goes on as the live page.
+      if (ran && !clock.playing) clock.goLive();
       if (jumped) {
         view = stateAt(model, to);
         director.jump(view);

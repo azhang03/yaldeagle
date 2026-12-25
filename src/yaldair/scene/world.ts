@@ -166,7 +166,9 @@ export function buildWorld(
         camel.still({ load: back, waiting: floor });
       },
       dropBag: (_who, floor) => camel.setWaiting(floor),
-      unload(n, floor) {
+      unload(n, back, floor) {
+        // The bags from the floor go with him too, so no bag of the other PC leaves in their place.
+        camel.setLoad(back + n);
         camel.setWaiting(floor);
         camel.unload(n);
       },

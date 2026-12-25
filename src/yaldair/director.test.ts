@@ -83,7 +83,7 @@ describe('the bags', () => {
     d.play(ev('opus', 'step_done'), view({ bags: 2 }, { bags: 1 }), 1);
     // The copy of one PC takes only the bags of this PC.
     d.play(ev('sonnet', 'copy_ok'), view({ bags: 0 }, { bags: 1 }), 1);
-    expect(of('unload')).toEqual([[2, { michael: 0, freddy: 1 }]]);
+    expect(of('unload')).toEqual([[2, 0, { michael: 0, freddy: 1 }]]);
     expect(d.bags()).toEqual({ back: 0, floor: { michael: 0, freddy: 1 } });
   });
 
@@ -139,6 +139,14 @@ describe('the state', () => {
     d.apply(view({}, { state: 'silent', task: null }));
     d.apply(view());
     expect(of('watch')).toEqual([['freddy'], [null]]);
+  });
+
+  it('leaves the bags of the other PC on the camel at a copy', () => {
+    d.jump(view({ bags: 1 }, { bags: 5 }));
+    d.play(ev('sonnet', 'step_done', 'step_done'), view({ bags: 3 }, { bags: 5 }), 60);
+    d.play(ev('sonnet', 'copy_ok'), view({ bags: 0 }, { bags: 5 }), 60);
+    expect(of('unload')).toEqual([[3, 5, { michael: 0, freddy: 0 }]]);
+    expect(d.bags()).toEqual({ back: 5, floor: { michael: 0, freddy: 0 } });
   });
 
   it('calls for help only while a PC needs a person', () => {
