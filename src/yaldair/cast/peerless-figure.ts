@@ -1461,7 +1461,9 @@ export function buildFigure(): Figure {
   const seat = new Group();
   root.add(seat, body.hips);
   cast(buildRubble(), material, seat);
-  cast(body.clay, material, root);
+  // The man has bones, so he has a material of his own. With one material on both kinds of mesh,
+  // Three.js looks for the shader again at each change of the kind, in each frame.
+  cast(body.clay, material.clone(), root);
   const { sword, sheath } = buildSword(material);
   root.add(sword);
 
