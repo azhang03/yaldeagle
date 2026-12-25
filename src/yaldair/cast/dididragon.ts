@@ -1,10 +1,11 @@
-// Dididragon, the watcher: a long bone-white skull on a limbless body that slithers through the
-// air. The head plans its path a little ahead. The body follows that same path, with a wave that
-// runs from the head to the tail.
+// Dididragon, the watcher: a long bone-white skull on a snake body with two tiny arms. He
+// slithers through the air. The head plans its path a little ahead. The body follows that same
+// path, with a wave that runs from the head to the tail.
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
+  Euler,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -60,6 +61,11 @@ const WAVE = (2 * Math.PI) / 2.5;
 const LOW = 1.9;
 const RING = 1.2;
 const RING_Y = 2.12;
+/** The bone of the back that holds the arms. */
+const ARM_BONE = 4;
+/** The length of the upper arm, and of the forearm. */
+const LIMB = 0.27;
+const FINGERS = 3;
 
 const BONE = '#eef3fa';
 const SHADE = '#b9c8dc';
@@ -146,6 +152,25 @@ function bone(): BufferGeometry {
   return mesh ? mesh.geometry : new BufferGeometry();
 }
 
+/** One half of an arm, from the joint at the origin down to the next joint. */
+function limb(): BufferGeometry {
+  const k = kit();
+  k.box([0.105, LIMB, 0.105], [0, -LIMB / 2, 0], BONE);
+  k.box([0.16, 0.12, 0.16], [0, 0, 0], BONE);
+  k.box([0.17, 0.1, 0.14], [0, -LIMB, 0], BONE);
+  const [mesh] = k.fuse();
+  return mesh ? mesh.geometry : new BufferGeometry();
+}
+
+/** One finger with its claw, from the hand at the origin down. */
+function finger(): BufferGeometry {
+  const k = kit();
+  k.box([0.062, 0.12, 0.068], [0, -0.06, 0], BONE);
+  k.box([0.048, 0.11, 0.052], [0, -0.15, -0.017], DARK, [0.35, 0, 0]);
+  const [mesh] = k.fuse();
+  return mesh ? mesh.geometry : new BufferGeometry();
+}
+
 /** The width of the body at the part f (0 the neck, 1 the tip of the tail). */
 function girth(f: number): number {
   const neck = 0.34 + 0.1 * smooth(f / 0.25);
@@ -228,6 +253,14 @@ export function buildDididragon(layout: Layout): Dragon {
   body.frustumCulled = false;
   body.castShadow = true;
   root.add(body);
+  // The tiny arms: an upper arm and a forearm for each side, then the fingers.
+  const limbs = new InstancedMesh(limb(), material, 4);
+  const fingers = new InstancedMesh(finger(), material, 2 * FINGERS);
+  for (const mesh of [limbs, fingers]) {
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    root.add(mesh);
+  }
   const glow = lights();
   root.add(glow.mesh);
 
@@ -493,6 +526,11 @@ export function buildDididragon(layout: Layout): Dragon {
   const bones = Array.from({ length: BONES + 1 }, () => new Vector3());
   const quat = new Quaternion();
   const headQuat = new Quaternion();
+  const chest = new Matrix4();
+  const joint = new Matrix4();
+  const wrist = new Matrix4();
+  const fold = new Matrix4();
+  const euler = new Euler();
 
   /** The spine at the path distance e behind the head (before the head when below 0) into `out`. */
   function wavePoint(e: number, out: Vector3): void {
@@ -544,6 +582,65 @@ export function buildDididragon(layout: Layout): Dragon {
   let burst = 0;
   let quiet = 2;
   let bursts = 0;
+
+  /** Moves `joint` to the point (x, y, z) of its own space, and turns it there. */
+  function hinge(x: number, y: number, z: number, rx: number, rz: number): void {
+    fold.makeRotationFromEuler(euler.set(rx, 0, rz, 'ZXY')).setPosition(x, y, z);
+    joint.multiply(fold);
+  }
+
+  /**
+   * Sets the arms on the chest. They paddle in the air, drag behind him when he is fast, and type
+   * when he watches a person (`watch`). In bed (`awake` is 0) they are folded and still.
+   */
+  function poseArms(awake: number, watch: number): void {
+    const free = awake * (1 - watch);
+    const busy = awake * watch;
+    const rest = 1 - awake;
+    const drag = free * smooth((speed - 1.5) / 1.3);
+    // In a visit the head turns to the person, so the arm on that side makes room for the jaw.
+    L.copy(focus).sub(head.position).setY(0).normalize();
+    const side = L.dot(S.setFromMatrixColumn(chest, 0));
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1;
+      const room = busy * clamp(s * side * 1.5, 0, 1);
+      const paddle = Math.sin(phase + i * Math.PI);
+      const follow = Math.sin(phase + i * Math.PI - 1.1);
+      const tap = Math.sin(clock * 11 + i * Math.PI);
+      joint.copy(chest);
+      // A turn about x above 0 goes to the back, and below 0 to the front.
+      hinge(
+        s * (0.18 + 0.05 * rest),
+        -0.1 * awake,
+        0,
+        (0.3 + 0.38 * paddle) * free + 0.6 * drag + 0.45 * busy + 0.85 * room + 1.6 * rest,
+        s * (0.8 * free + 0.75 * busy + 0.4 * rest),
+      );
+      limbs.setMatrixAt(i * 2, joint);
+      hinge(
+        0,
+        -LIMB,
+        0,
+        (-1.55 + 0.6 * drag + 0.3 * follow) * free +
+          (-1.45 + 0.25 * tap) * busy +
+          0.3 * room -
+          2.75 * rest,
+        s * (0.35 * rest - 0.25 * awake),
+      );
+      limbs.setMatrixAt(i * 2 + 1, joint);
+      wrist.copy(joint);
+      for (let n = 0; n < FINGERS; n++) {
+        const spread = n - (FINGERS - 1) / 2;
+        const type = Math.max(0, Math.sin(clock * 15 + n * 2.1 + i * 1.3));
+        const curl = (0.3 + 0.2 * follow) * free + (0.05 + 0.9 * type) * busy + 1.4 * rest;
+        joint.copy(wrist);
+        hinge(spread * 0.06, -LIMB - 0.02, 0, curl, spread * 0.5);
+        fingers.setMatrixAt(i * FINGERS + n, joint);
+      }
+    }
+    limbs.instanceMatrix.needsUpdate = true;
+    fingers.instanceMatrix.needsUpdate = true;
+  }
 
   /** Sets the bones, the skull, and the lights from the path. `k`: how far the head turns. */
   function pose(k: number): void {
@@ -612,6 +709,7 @@ export function buildDididragon(layout: Layout): Dragon {
       M.makeBasis(R.copy(S).multiplyScalar(g), L.copy(U).multiplyScalar(g), T);
       M.setPosition(b);
       body.setMatrixAt(i, M);
+      if (i === ARM_BONE) chest.makeBasis(S, U, T).setPosition(b);
     }
     body.instanceMatrix.needsUpdate = true;
 
@@ -631,6 +729,7 @@ export function buildDididragon(layout: Layout): Dragon {
     if (L.lengthSq() > 1e-4) T.addScaledVector(L.normalize(), 0.9 * awake).normalize();
     let turn = Math.atan2(T.x, T.z);
     let nod = Math.asin(clamp(T.y, -1, 1)) * 0.7;
+    poseArms(awake, watch);
     const free = awake * (1 - watch);
     turn += free * (0.26 * Math.sin(clock * 0.83) + 0.16 * Math.sin(clock * 1.57 + 1));
     nod += free * (0.12 * Math.sin(clock * 0.61 + 2) - 0.04) - 0.3 * (1 - awake);
