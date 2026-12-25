@@ -27,14 +27,18 @@ export const SIZE = {
   /** The blade: the grip above the guard, and the sheath below the guard. */
   grip: 0.34,
   sheath: 0.95,
-  /** How far the tip of the sheath bends to the back. The bend grows with the square of the way. */
-  sheathBend: 0.05,
   /** The idle: the largest radius of a thing that is drawn onto the ground. */
   reach: 1.5,
-  /** Awake: the largest radius and height of the tendrils and the butterflies. */
+  /** Awake: the largest radius and height of the butterflies around him. */
   burst: 1.7,
   burstTop: 3.2,
 } as const;
+
+/** How far the sheath bends to the back at the distance y from the guard. The tip bends most. */
+export const sheathBend = (y: number): number => 0.05 * (y / SIZE.sheath) ** 2;
+
+/** The seconds from the stroke of the blade to the garden in full flower. */
+export const MALEDICTION_SECONDS = 8;
 
 // The ink.
 
@@ -58,15 +62,15 @@ export function inkOnGround(): MeshBasicMaterial {
 export interface Ground {
   /** The height of the ground at a point. */
   height(x: number, z: number): number;
-  /** The direction that the ground faces at a point, with length 1. */
-  normal(x: number, z: number, out: Vector3): Vector3;
 }
 
 /**
  * Measures the rubble from above, one ray for each cell. Call it while the model is at the origin
  * with no turn and no parent, so the space of the scene is the space of the model.
  */
-export function groundOf(seat: Object3D, cell = 0.04): Ground {
+export function groundOf(seat: Object3D): Ground {
+  /** The width of one cell. */
+  const cell = 0.04;
   seat.updateWorldMatrix(true, true);
   const box = new Box3().setFromObject(seat);
   const x0 = box.min.x - cell * 2;
@@ -118,26 +122,13 @@ export function groundOf(seat: Object3D, cell = 0.04): Ground {
     const far = at(i + nx) + (at(i + nx + 1) - at(i + nx)) * ax;
     return near + (far - near) * az;
   }
-  return {
-    height,
-    normal(x, z, out) {
-      const e = cell;
-      return out
-        .set(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e))
-        .normalize();
-    },
-  };
+  return { height };
 }
 
 // The parts.
 
 /** Points of the model that other parts aim at. */
 export interface Marks {
-  /** The top of the rubble under him. */
-  seat: Vec3;
-  /** His chest and the middle of his head while he sits. */
-  chest: Vec3;
-  head: Vec3;
   /** The guard of the blade while it floats in the idle. */
   sword: Vec3;
   /** His chest when he floats. */
@@ -171,7 +162,7 @@ export interface AuraContext {
   readonly marks: Marks;
   /** The rubble. An aura can hide it or change its scale, and puts it back at k = 0. */
   readonly seat: Object3D;
-  /** The blade. A part can add its own child to it, to ride with it. */
+  /** The blade. A part can read its place in each frame, to ride with it. */
   readonly sword: Object3D;
 }
 

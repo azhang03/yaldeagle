@@ -22,17 +22,29 @@ export function startOf(aura: AuraName): number {
   return at;
 }
 
+/** The aura that has its turn, and the seconds since its show began. Below 0: the pause before it. */
+export interface Turn {
+  name: AuraName;
+  s: number;
+}
+
 /**
- * The aura that has its turn at a time, and the seconds since its show began. Below 0 is the
- * pause before the show. `seconds` is any clock in seconds, for example the wall clock.
+ * Finds the turn at a time. `seconds` is any clock in seconds, for example the wall clock. It
+ * writes into `out`, so a caller that asks in each frame gives its own object.
  */
-export function auraAt(seconds: number): { name: AuraName; s: number } {
+export function auraAt(seconds: number, out: Turn = { name: AURAS[0], s: 0 }): Turn {
   let left = ((seconds % PERIOD) + PERIOD) % PERIOD;
+  // The sum of the spans can be one rounding step below PERIOD. Then the first pause starts.
+  out.name = AURAS[0];
+  out.s = -GAP;
   for (const name of AURAS) {
     const span = GAP + SHOW[name];
-    if (left < span) return { name, s: left - GAP };
+    if (left < span) {
+      out.name = name;
+      out.s = left - GAP;
+      break;
+    }
     left -= span;
   }
-  // The sum of the spans can be one rounding step below PERIOD.
-  return { name: AURAS[0], s: -GAP };
+  return out;
 }

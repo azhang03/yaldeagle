@@ -24,7 +24,7 @@ import {
 } from 'three';
 import { type Vec3, clamp, smooth } from '../../lib/box-kit';
 import { createRandom } from '../../lib/rng';
-import { type Figure, SIZE } from './peerless-kit';
+import { type Figure, SIZE, sheathBend } from './peerless-kit';
 
 const { lerp } = MathUtils;
 
@@ -1229,9 +1229,6 @@ function drawing(): Stance {
 // ---------------------------------------------------------------------------------------------
 // The blade.
 
-/** The blade and the sheath bend a little to the back, both on the same line. */
-const curve = (y: number): number => SIZE.sheathBend * (y / SIZE.sheath) ** 2;
-
 /**
  * The guard, seen along the blade: a row of nine ovals on each flat side of the blade, and an open
  * ring at its edge and at its back. The ovals make the soft outline.
@@ -1339,11 +1336,11 @@ function buildSword(material: Material): { sword: Group; sheath: Group } {
   const long = SIZE.sheath - 0.045;
   const steel = (x: number, wide: number, thick: number, tip: number): Ring[] => [
     ...[0, 0.3, 0.62, 0.92].map((u): Ring => ({
-      p: [x, -u * long, -curve(u * long)],
+      p: [x, -u * long, -sheathBend(u * long)],
       w: wide,
       d: thick,
     })),
-    { p: [tip, -long, -curve(long)], w: 0, d: 0 },
+    { p: [tip, -long, -sheathBend(long)], w: 0, d: 0 },
   ];
   const b = 0.0175;
   c.loft(null, steel(-b * 0.55, b * 0.8, b * 0.42, b * 0.6), 4, '#8f99a6');
@@ -1355,7 +1352,7 @@ function buildSword(material: Material): { sword: Group; sheath: Group } {
   const l = new Clay();
   const lacquer = (x: number, z: number, wide: number, thick: number, y0: number): Ring[] =>
     [y0, 0.25, 0.5, 0.75, 1].map((u): Ring => ({
-      p: [x, -0.018 - u * (SIZE.sheath - 0.018), z - curve(u * SIZE.sheath)],
+      p: [x, -0.018 - u * (SIZE.sheath - 0.018), z - sheathBend(u * SIZE.sheath)],
       w: wide * (u === 1 ? 0.8 : 1),
       d: thick * (u === 1 ? 0.8 : 1),
     }));
@@ -1530,9 +1527,6 @@ export function buildFigure(): Figure {
     seat,
     sword,
     marks: {
-      seat: [0, SIZE.seatTop, 0],
-      chest: [0, 0.93, 0],
-      head: [-0.03, 1.29, 0.01],
       sword: IDLE,
       floatChest: [0, 1.9, 0],
     },

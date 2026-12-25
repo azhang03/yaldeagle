@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { planPeerless } from '../cast/peerless-plan';
 import { type FloorPoint, LAYOUTS, type Layout } from './layout';
 
 /** The radius of the fuselage in plane.ts. This test does not load Three.js. */
@@ -42,7 +43,10 @@ function planeLine({ plane: { nose, yaw, tail } }: Layout): [FloorPoint, FloorPo
   return [nose, [nose[0] + tail * Math.cos(yaw), nose[1] - tail * Math.sin(yaw)]];
 }
 
-describe.each(Object.values(LAYOUTS))('the $name floor plan', (L) => {
+/** Each floor plan as it is, and with the place of Peerless. */
+const PLANS = Object.values(LAYOUTS).flatMap((L) => [L, planPeerless(L).layout]);
+
+describe.each(PLANS)('the $name floor plan', (L) => {
   const B = L.bounds;
   const [nose, tail] = planeLine(L);
 

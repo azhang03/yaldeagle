@@ -4,16 +4,24 @@
 //
 // This file is the director: it runs the idle cycle and the wake, and it joins the parts. Each
 // part is a pure function of a few numbers, so a jump in time needs no special code.
-import { MathUtils, type Object3D } from 'three';
-import { clamp01, smooth } from '../../lib/box-kit';
+import { MathUtils, Mesh, MeshBasicMaterial, type Object3D } from 'three';
+import { clamp01, smooth, unitBox } from '../../lib/box-kit';
 import { createRandom } from '../../lib/rng';
 import type { Model } from '../scene/types';
 import { buildBee } from './peerless-bee';
 import { buildCentipede, buildTendrils } from './peerless-centipede';
-import { AURAS, auraAt, type AuraName } from './peerless-cycle';
+import { AURAS, auraAt, type AuraName, type Turn } from './peerless-cycle';
 import { buildFigure } from './peerless-figure';
 import { buildGarden, buildSwarm } from './peerless-garden';
-import { SIZE, groundOf, type Aura, type AuraContext, type Bed } from './peerless-kit';
+import {
+  MALEDICTION_SECONDS,
+  SIZE,
+  groundOf,
+  type Aura,
+  type AuraContext,
+  type Bed,
+  type Ground,
+} from './peerless-kit';
 import { buildSpider } from './peerless-spider';
 
 /**
@@ -26,12 +34,15 @@ const WAKE = {
   draw: [0.9, 2.0],
   tendrils: [1.7, 2.3],
   swarm: [1.9, 3.4],
-  malediction: [2.1, 10.1],
-  end: 10.1,
+  malediction: [2.1, 2.1 + MALEDICTION_SECONDS],
+  end: 2.1 + MALEDICTION_SECONDS,
   back: 3,
 } as const;
 /** The seconds that an aura needs to come in, when the visitor finds it in the middle of its show. */
 const COME_IN = 0.6;
+
+/** The measured rubble. It is the same at each build, so one measure serves all of them. */
+let measured: Ground | undefined;
 
 /** How far a thing of the wake is, 0 to 1, at a second of the wake. */
 const part = (phase: number, [a, b]: readonly [number, number]): number =>
@@ -53,7 +64,7 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
   const figure = buildFigure();
   const root = figure.root;
   // The model is still at the origin with no turn, so this measures in model space.
-  const ground = groundOf(figure.seat);
+  const ground = (measured ??= groundOf(figure.seat));
   const context: AuraContext = {
     ground,
     marks: figure.marks,
@@ -81,20 +92,28 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
   }
   const garden = buildGarden(beds);
 
+  // A tap finds him by a box that nobody sees. It grows with him when he floats. The energy, the
+  // butterflies, and the flowers reach far from him and take no tap.
+  const hit = new Mesh(unitBox, new MeshBasicMaterial());
+  hit.visible = false;
+  root.add(hit);
   const extras: Object3D[] = [tendrils.root, swarm.root, garden.root];
   for (const name of AURAS) extras.push(auras[name].root);
   for (const extra of extras) {
     extra.visible = false;
+    extra.traverse((o) => {
+      o.raycast = () => {};
+    });
     root.add(extra);
   }
 
   let up = false;
   /** The clock of the wake: 0 (asleep) to WAKE.end. */
   let phase = 0;
-  let rise = 0;
   /** How much of the aura is there after he sat down or the page came back: 0 to 1. */
   let come = 0;
   let last = now();
+  const turn: Turn = { name: AURAS[0], s: 0 };
 
   function hide(aura: Aura, t: number): void {
     if (!aura.root.visible) return;
@@ -107,8 +126,11 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
 
     // He rises a little too far and comes back.
     const x = part(phase, WAKE.rise) - 1;
-    rise = 1 + 2.1 * x * x * x + 1.1 * x * x;
+    const rise = 1 + 2.1 * x * x * x + 1.1 * x * x;
     figure.pose(rise, smooth(part(phase, WAKE.draw)), t);
+    const top = MathUtils.lerp(SIZE.seatTop + 1.05, SIZE.float + SIZE.tall, clamp01(rise));
+    hit.scale.set(1.1, top, 0.9);
+    hit.position.y = top / 2;
 
     // The idle cycle follows the clock, also while he is awake. So an aura can be in the middle
     // of its show when he sits down again, or when the page was not in view for a time. It then
@@ -118,7 +140,7 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
     else if (phase === 0) come = Math.min(1, come + dt / COME_IN);
     last = clock;
     const there = Math.min(come, 1 - part(phase, WAKE.aura));
-    const turn = auraAt(clock);
+    auraAt(clock, turn);
     for (const name of AURAS) {
       const aura = auras[name];
       if (name !== turn.name || turn.s <= 0 || there <= 0) hide(aura, t);
@@ -145,7 +167,7 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
     root,
     // The tag and the bubble go up with him.
     get height() {
-      return MathUtils.lerp(SIZE.seatTop + 1.05, SIZE.float + SIZE.tall, clamp01(rise));
+      return hit.scale.y;
     },
     update,
     setUp(on, still = false) {

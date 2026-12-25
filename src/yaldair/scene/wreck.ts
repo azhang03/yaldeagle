@@ -212,18 +212,20 @@ export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
   const sheetMat = new MeshLambertMaterial({ color: '#efece4', side: DoubleSide });
   const paper = new Mesh(new PlaneGeometry(0.26, 0.19), sheetMat);
   root.add(paper);
-  const paperSpots: readonly (readonly [number, number])[] = wide
-    ? [
-        [-4.6, -2.0],
-        [4.3, 1.2],
-        [-5.6, 2.9],
-        [0.4, -4.3],
-      ]
-    : [
-        [-1.8, -3.8],
-        [2.9, 4.8],
-        [-2.2, 4.9],
-      ];
+  const paperSpots = (
+    wide
+      ? ([
+          [-4.6, -2.0],
+          [4.3, 1.2],
+          [-5.6, 2.9],
+          [0.4, -4.3],
+        ] as const)
+      : ([
+          [-1.8, -3.8],
+          [2.9, 4.8],
+          [-2.2, 4.9],
+        ] as const)
+  ).map((spot) => rearrange?.(spot) ?? spot);
   let paperIndex = 0;
   let paperAge = 0;
   const FALL = 7;

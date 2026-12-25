@@ -23,7 +23,15 @@ import {
 import { type Vec3, UP, clamp, clamp01, smooth } from '../../lib/box-kit';
 import { type Random, createRandom } from '../../lib/rng';
 import { SHOW } from './peerless-cycle';
-import { INK, SIZE, inkOnGround, type Aura, type AuraContext, type Ground } from './peerless-kit';
+import {
+  INK,
+  SIZE,
+  inkOnGround,
+  sheathBend,
+  type Aura,
+  type AuraContext,
+  type Ground,
+} from './peerless-kit';
 
 const { lerp } = MathUtils;
 const BLACK = new Color(INK);
@@ -674,7 +682,7 @@ function way(c: AuraContext): Way {
         (rising
           ? lerp(upAt, length, (at - up) / (summit - up))
           : lerp(length, downAt, (at - summit) / (down - summit))) - SIZE.sheath;
-      const back = y < 0 ? SIZE.sheathBend * (y / SIZE.sheath) ** 2 : 0;
+      const back = y < 0 ? sheathBend(y) : 0;
       const t = rising ? -0.026 : 0.026;
       const s = Math.sign(x) * 0.026;
       out

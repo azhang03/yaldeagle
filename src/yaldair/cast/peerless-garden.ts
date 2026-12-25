@@ -716,9 +716,9 @@ function wingMaterial(veins: boolean): MeshBasicMaterial {
             vec2 way = vLine.xy - vec2(-0.12, mix(0.2, -0.05, vLine.z));
             float ray = atan(way.y, way.x) * mix(4.2, 5.2, vLine.z);
             float haze = fwidth(ray);
-            float vein = smoothstep(0.2 + haze, 0.2 - haze, abs(fract(ray) - 0.5) * 2.0);
+            float vein = 1.0 - smoothstep(0.2 - haze, 0.2 + haze, abs(fract(ray) - 0.5) * 2.0);
             float from = length(way);
-            vein *= smoothstep(0.3, 0.42, from) * smoothstep(1.12, 0.85, from) * clamp(1.2 - haze * 1.5, 0.0, 1.0);
+            vein *= smoothstep(0.3, 0.42, from) * (1.0 - smoothstep(0.85, 1.12, from)) * clamp(1.2 - haze * 1.5, 0.0, 1.0);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.19), vein * 0.9);
           }
         #endif`,
@@ -925,7 +925,7 @@ function fallMaterial(clock: Clock): MeshBasicMaterial {
         `float turn = uTime * 0.075 + aLife.y;
         float down = fract(turn);
         float spin = uTime * 1.3 + aLife.y * 40.0;
-        vec3 transformed = position * smoothstep(0.0, 0.12, down) * smoothstep(1.0, 0.9, down)
+        vec3 transformed = position * smoothstep(0.0, 0.12, down) * (1.0 - smoothstep(0.9, 1.0, down))
           * smoothstep(aLife.x + 0.2, aLife.x + 0.3, uGrow);
         transformed.yz = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * transformed.yz;
         transformed.xy = mat2(cos(spin * 0.6), sin(spin * 0.6), -sin(spin * 0.6), cos(spin * 0.6)) * transformed.xy;

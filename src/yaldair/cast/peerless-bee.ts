@@ -418,7 +418,8 @@ export function buildBee(c: AuraContext): Aura {
   // The egg and the hole are a little toward the blade, so the sheath stays inside the rings.
   const [bladeX, , bladeZ] = c.marks.sword;
   const center = new Vector3(bladeX * 0.15, EGG.y, bladeZ * 0.15);
-  hole.position.set(center.x, 0.012, center.z);
+  // Above the pool of light of his place (0.012) and under the web and the centipede.
+  hole.position.set(center.x, 0.014, center.z);
 
   const low = new Vector3();
   function fly(s: number, out: Vector3): void {

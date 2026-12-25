@@ -5,8 +5,8 @@ describe('the idle cycle of Peerless', () => {
   it('finds each aura in the middle of its show from the clock alone', () => {
     for (const name of AURAS) {
       const middle = startOf(name) + SHOW[name] / 2;
-      // A visitor who comes in at this second of the wall clock, many cycles after the start.
-      const found = auraAt(1_798_000_000 * PERIOD + middle);
+      // A visitor who comes in at a time like the wall clock of today: about 1.8e9 seconds.
+      const found = auraAt(Math.round(1.8e9 / PERIOD) * PERIOD + middle);
       expect(found.name).toBe(name);
       expect(found.s).toBeCloseTo(SHOW[name] / 2, 3);
     }
@@ -25,6 +25,17 @@ describe('the idle cycle of Peerless', () => {
     }
     expect(seen).toEqual([...AURAS]);
     expect(shown).toBeCloseTo(SHOW.centipede + SHOW.spider + SHOW.bee, 0);
+  });
+
+  it('changes at the exact second where a show starts and where it ends', () => {
+    const start = startOf('spider');
+    expect(auraAt(start - 0.001).s).toBeLessThan(0);
+    expect(auraAt(start + 0.001)).toMatchObject({ name: 'spider' });
+    expect(auraAt(start + 0.001).s).toBeGreaterThan(0);
+    const end = start + SHOW.spider;
+    expect(auraAt(end - 0.001).name).toBe('spider');
+    expect(auraAt(end + 0.001).name).toBe('bee');
+    expect(auraAt(end + 0.001).s).toBeLessThan(0);
   });
 
   it('starts again after one period, and works before time 0', () => {
