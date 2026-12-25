@@ -1749,6 +1749,9 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
 
   return {
     root,
+    get flat() {
+      return body.visible;
+    },
     pose(k, t) {
       const s = k * MALEDICTION_SECONDS;
       const gone = s >= GONE;

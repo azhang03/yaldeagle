@@ -19,7 +19,7 @@ import {
   floorLamp,
   lockers,
   monitor,
-  papers as scatter,
+  papers,
   plant,
   rubble,
   soil,
@@ -310,27 +310,26 @@ function floorSign(root: Group, text: string, u: number, v: number): void {
   root.add(k.g);
 }
 
-/** Gives the new place of a loose piece from its usual place. null: the piece is not there. */
-export type Rearrange = (place: FloorPoint) => FloorPoint | null;
+/** The bare floor around Peerless. The ink that he draws on the ground reaches 1.5. */
+const CLEAR = 1.65;
 
 /** Builds everything of the room that stays still. The meshes are not merged yet. */
-export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): Group {
+export function buildRoom(L: Layout): Group {
   const root = new Group();
   const big = kit(paint, true);
   const small = kit(paint, false);
   root.add(big.g, small.g);
   const line = lineOf(L);
   const B = L.bounds;
-  const put = (u: number, v: number, o: DropOptions, build: (k: Kit) => void): void => {
-    const to = rearrange([u, v]);
-    if (to) drop(root, to[0], to[1], o, build);
-  };
-  const papers: typeof scatter = (k, n, place, color) => {
-    const moved = (): FloorPoint => {
-      const p = place();
-      return rearrange(p) ?? p;
-    };
-    scatter(k, n, moved, color);
+  const put = (u: number, v: number, o: DropOptions, build: (k: Kit) => void): void =>
+    void drop(root, u, v, o, build);
+  /** A sheet or a letter that would lie on the ink of Peerless lies farther from him. */
+  const offInk = (u: number, v: number): FloorPoint => {
+    const [pu, pv] = L.still.peerless;
+    const d = Math.hypot(u - pu, v - pv);
+    if (d >= CLEAR) return [u, v];
+    const far = (CLEAR + 0.25 * d) / d;
+    return [pu + (u - pu) * far, pv + (v - pv) * far];
   };
   /** A toppled desk with its two screens on the floor in front of it. */
   const deadDesk = (u: number, v: number, yaw: number, w: number, side: 1 | -1): void => {
@@ -340,8 +339,7 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
   };
   const pot = (u: number, v: number, s: number, yaw: number): void => {
     put(u, v, { yaw, rz: 1.5 }, (k) => plant(k, s));
-    const to = rearrange([u, v]);
-    if (to) soil(small, to[0] + Math.cos(yaw) * 0.1, to[1] + 0.1);
+    soil(small, u + Math.cos(yaw) * 0.1, v + 0.1);
   };
 
   plinth(small, L);
@@ -395,10 +393,8 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
     }
     put(-7.3, -2.95, { yaw: 0.35, rz: -1.52 }, (k) => floorLamp(k, true));
     deadDesk(-2.35, -4.55, -0.22, 1.5, 1);
-    put(-2.75, -3.95, { yaw: 0.4, rx: -1.35 }, (k) => monitor(k, [0, 0, 0], 0, 'crash'));
-    put(-1.85, -3.85, { yaw: -0.5, rz: 1.4 }, (k) => chair(k));
     pot(-6.05, -5.0, 1.25, 2.6);
-    pot(-3.6, -1.95, 0.95, 0.5);
+    pot(-5.7, -1.75, 0.95, 0.5);
     put(-6.2, -3.75, { yaw: 0.4, rx: 1.5 }, (k) => armchair(k));
 
     // The fill desk with the coffee corner.
@@ -408,7 +404,6 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
       k.box([0.4, 0.03, 0.3], [0, 0.015, 0], PAL.black);
       k.box([0.05, 0.9, 0.05], [0, 0.47, -0.03], '#3a3f46');
     });
-    put(0.45, -3.95, { yaw: 0.25, rz: 1.45 }, (k) => chair(k));
 
     // The data vault. The engine sits between the two halves of the lockers.
     put(3.95, -4.45, { rz: 0.1, yaw: 0.16, y: -0.42 }, (k) => lockers(k, 2, 0));
@@ -432,7 +427,7 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
     rubble(big, small, 6.3, 1.0, 0.4, 7, 0.24);
     rubble(big, small, -3.2, 0.75, 0.3, 6, 0.2);
 
-    papers(small, 13, () => [between(-7.6, -1.6), between(-4.6, -1.3)]);
+    papers(small, 13, () => offInk(between(-7.6, -1.6), between(-4.6, -1.3)));
     papers(small, 7, () => [between(-1, 2.1), between(-4.9, -3.6)]);
     papers(small, 9, () => [between(-7.7, -3.7), between(-0.6, 4.2)]);
     papers(small, 7, () => [between(3.8, 7.7), between(0.9, 4.2)]);
@@ -465,11 +460,7 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
     big.box([7.6, 0.16, WALL_T], [0, 0.08, 7.4], PAL.plasterDark);
 
     // The lab at the back left.
-    put(-0.35, -8.25, {}, (k) => coffee(k, 1.0));
-    put(-1.75, -7.4, { yaw: 0.3, rz: -1.52 }, (k) => floorLamp(k, true));
-    deadDesk(-1.75, -5.0, -0.2, 1.3, 1);
-    put(-1.2, -4.45, { yaw: 0.4, rx: -1.35 }, (k) => monitor(k, [0, 0, 0], 0, 'crash'));
-    pot(-0.45, -7.3, 1.05, 0.5);
+    put(-2.6, -7.6, { yaw: 0.3, rz: -1.52 }, (k) => floorLamp(k, true));
 
     // The vault. The engine sits in front of the broken lockers.
     put(2.85, -7.1, { rz: -0.13, yaw: -0.12, y: -0.5 }, (k) => lockers(k, 2, 0));
@@ -487,7 +478,7 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
     put(-2.92, -0.3, { yaw: 1.4 }, (k) => clubDoor(k));
     rubble(big, small, 3.3, 0.9, 0.35, 7, 0.24);
 
-    papers(small, 8, () => [between(-3.5, 0), between(-7.6, -3.4)]);
+    papers(small, 8, () => offInk(between(-3.5, 0), between(-7.6, -3.4)));
     papers(small, 13, () => [between(-3.6, 3.6), between(4.2, 7.2)]);
     papers(small, 6, () => [between(-3.6, -2.9), between(-0.2, 3.4)]);
     papers(small, 6, () => [between(3.0, 3.6), between(1.0, 3.6)]);
@@ -513,13 +504,10 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
       envelope,
     );
   }
-  for (let i = 0; i < 7; i++)
-    put(
-      E[0] + between(-1.8, 1.8),
-      E[2] + between(0.55, 1.1),
-      { yaw: between(-1.5, 1.5), y: 0.012 },
-      envelope,
-    );
+  for (let i = 0; i < 7; i++) {
+    const [u, v] = offInk(E[0] + between(-1.8, 1.8), E[2] + between(0.55, 1.1));
+    put(u, v, { yaw: between(-1.5, 1.5), y: 0.012 }, envelope);
+  }
   return root;
 }
 

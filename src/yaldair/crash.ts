@@ -16,18 +16,11 @@ import {
   type Model,
   type ViewState,
 } from './data/model';
-import { createDirector } from './director';
+import { FAST, createDirector } from './director';
 import { createBoardTexture } from './hud/board';
 import { boardPage, type BoardPage } from './hud/board-content';
 import { createBoardPanel } from './hud/board-panel';
-import {
-  LEAD_NAME,
-  PASSES,
-  isLead,
-  isTag,
-  type HudContext,
-  type Subject,
-} from './hud/card-content';
+import { isLead, isTag, nameOf, type HudContext, type Subject } from './hud/card-content';
 import { createCard } from './hud/cards';
 import { createMap } from './hud/map';
 import { createReplay } from './hud/replay';
@@ -106,11 +99,15 @@ export function mountCrash(
   const tags = createTags<LivingName>(part('ya-names'), {
     stage,
     keys: LIVING,
-    name: (key) => (isLead(key) ? LEAD_NAME[key] : PASSES[key].name),
-    anchor: (key) => world.anchor(key),
+    name: nameOf,
+    // During a shot, only the one in it has a name.
+    anchor: (key) => (visit.shot && visit.shot !== key ? null : world.anchor(key)),
     lead: isLead,
     onTap: (key) => open(key),
   });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** Peerless is up, because a PC needs a person. */
+  let up = false;
   const director = createDirector({
     leadState: (...a) => world.port.leadState(...a),
     leadPace: (...a) => world.port.leadPace(...a),
@@ -123,7 +120,15 @@ export function mountCrash(
     unload: (...a) => world.port.unload(...a),
     cash: (...a) => world.port.cash(...a),
     heat: (...a) => world.port.heat(...a),
-    help: (...a) => world.port.help(...a),
+    help(on, still) {
+      world.port.help(on, still || calm.matches);
+      const wakes = on && !up && !still && !calm.matches;
+      up = on;
+      // In a fast replay he is down again before the camera is there. A visitor who is with him
+      // already, or who reads the board, stays.
+      if (!wakes || (clock && clock.speed > FAST)) return;
+      if (visit.subject !== 'peerless' && !panel.isOpen()) visit.shoot('peerless');
+    },
     cool: () => world.port.cool(),
     tag: (who, line, detail, tone) => tags.setLine(who, line, detail, tone),
     say: (who, text, secs) => tags.say(who, text, secs),
@@ -167,6 +172,10 @@ export function mountCrash(
       host.classList.toggle('ya-visiting', visiting);
       hint.classList.add('ya-gone');
       opts.onVisitChange(visiting);
+    },
+    onShot(on) {
+      host.classList.toggle('ya-shot', on);
+      hint.classList.add('ya-gone');
     },
   });
   function open(subject: Hit): void {
@@ -307,6 +316,7 @@ export function mountCrash(
       applyState();
     }
     world.update(dt, t);
+    visit.update(dt);
     board.update(page, dt);
     tags.position(dt, { visiting: visit.subject !== null || panel.isOpen(), top: 70 });
   });

@@ -5,15 +5,10 @@
 import { Group, Mesh, MeshLambertMaterial, PlaneGeometry } from 'three';
 import type { Layout } from '../scene/layout';
 import type { Demo } from '../scene/types';
-import { buildPeerless, type Peerless } from './peerless';
+import { buildPeerless } from './peerless';
 import { AURAS, PERIOD, startOf } from './peerless-cycle';
-import { stagePeerless } from './peerless-stage';
 
-/** Peerless at his place of a floor plan, with the buttons and the options of his demo pages. */
-export function peerlessAt(layout: Layout): {
-  model: Peerless;
-  buttons: Record<string, () => void>;
-} {
+export function demo(layout: Layout): Demo {
   const q = new URLSearchParams(location.search);
   const held = AURAS.find((name) => name === q.get('aura'));
   const second = Number(q.get('s'));
@@ -22,7 +17,7 @@ export function peerlessAt(layout: Layout): {
   const model = buildPeerless(
     held ? () => startOf(held) + (Number.isFinite(second) ? second : 0) : () => wall() + shift,
   );
-  const [u, v, turn = 0] = layout.still.clippy;
+  const [u, v, turn = 0] = layout.still.peerless;
   model.root.position.set(u, 0, v);
   model.root.rotation.y = turn;
   if (q.get('up') === '1') model.setUp(true, true);
@@ -38,13 +33,7 @@ export function peerlessAt(layout: Layout): {
       shift = startOf(name) - (wall() % PERIOD);
     };
   }
-  return { model, buttons };
-}
 
-export function demo(layout: Layout): Demo {
-  const staged = stagePeerless(layout).layout;
-  const { model, buttons } = peerlessAt(staged);
-  const [u, v] = staged.still.clippy;
   const floor = new Mesh(new PlaneGeometry(14, 14), new MeshLambertMaterial({ color: '#4d5266' }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(u, 0, v);

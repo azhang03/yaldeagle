@@ -19,7 +19,7 @@ import type { BoxStage } from '../../lib/box-stage';
 import type { Layout } from './layout';
 import { beamMaterial, buildEngine, buildPlane, buildSlide, lightBeam } from './plane';
 import { PAL, bake, between, paint, pool, poolMat, resetRandom, screenTex } from './wreck-kit';
-import { buildRoom, engineSpot, type Rearrange } from './wreck-room';
+import { buildRoom, engineSpot } from './wreck-room';
 
 export interface Wreck {
   root: Group;
@@ -68,10 +68,10 @@ function buildBoard(L: Layout): Wreck['board'] {
   return { root: k.g, plane, w, h };
 }
 
-export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
+export function buildWreck(L: Layout): Wreck {
   resetRandom(L.name === 'wide' ? 11 : 23);
   const wide = L.name === 'wide';
-  const root = bake(buildRoom(L, rearrange));
+  const root = bake(buildRoom(L));
   const plane = buildPlane(L);
   root.add(plane.root, buildSlide(plane.door, L.slideFoot));
 
@@ -92,7 +92,10 @@ export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
   const soft = poolMat('#ffb870', 0.2);
   const glow = kit(paint, false);
   const midU = (mu + fu) / 2;
+  // Cool light under Peerless, so his black stands out. It lies below his ink.
+  const [pu, pv] = L.still.peerless;
   glow.g.add(
+    pool(pu, pv, wide ? 2.3 : 2.0, wide ? 1.7 : 1.6, poolMat('#a9c8ff', 0.3), 0.012),
     pool(midU, mv - 0.1, wide ? 4.6 : 3.7, wide ? 2.3 : 2.1, soft, 0.032),
     pool(mu, mv + 0.1, 1.35, 1.0, warm, 0.036),
     pool(fu, fv + 0.1, 1.35, 1.0, warm, 0.04),
@@ -106,7 +109,7 @@ export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
     );
   else
     glow.g.add(
-      pool(-1.3, -7.0, 1.2, 1.0, warm),
+      pool(-2.2, -7.2, 1.2, 1.0, warm),
       pool(eu, ev + 0.9, 1.5, 1.0, poolMat('#7fc8ff', 0.34), 0.034),
       pool(0.4, 6.1, 1.6, 0.9, poolMat('#7fa8ff', 0.16)),
     );
@@ -212,20 +215,19 @@ export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
   const sheetMat = new MeshLambertMaterial({ color: '#efece4', side: DoubleSide });
   const paper = new Mesh(new PlaneGeometry(0.26, 0.19), sheetMat);
   root.add(paper);
-  const paperSpots = (
-    wide
-      ? ([
-          [-4.6, -2.0],
-          [4.3, 1.2],
-          [-5.6, 2.9],
-          [0.4, -4.3],
-        ] as const)
-      : ([
-          [-1.8, -3.8],
-          [2.9, 4.8],
-          [-2.2, 4.9],
-        ] as const)
-  ).map((spot) => rearrange?.(spot) ?? spot);
+  // None of them is near Peerless, so no sheet lies on his ink.
+  const paperSpots: readonly (readonly [number, number])[] = wide
+    ? [
+        [-4.9, -4.3],
+        [4.3, 1.2],
+        [-5.6, 2.9],
+        [0.9, -3.6],
+      ]
+    : [
+        [-1.8, -3.8],
+        [2.9, 4.8],
+        [-2.2, 4.9],
+      ];
   let paperIndex = 0;
   let paperAge = 0;
   const FALL = 7;

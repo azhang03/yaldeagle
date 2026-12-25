@@ -13,7 +13,6 @@ import {
 } from 'three';
 import type { Vec3 } from '../../lib/box-kit';
 import type { FloorPoint, Layout } from '../scene/layout';
-import type { Wreck } from '../scene/wreck';
 
 /** The sizes that the parts agree on, in model units. Michael is 1.65 tall. */
 export const SIZE = {
@@ -221,14 +220,6 @@ export interface RuinContext {
   readonly origin: FloorPoint;
 }
 
-/** The place where he sits, and the changes of the room that go with it. */
-export interface Staging {
-  /** The floor plan with the changes: his place (`still.clippy`), the dead, the walk, the flight. */
-  readonly layout: Layout;
-  /** Builds the wreck for this floor plan, with the changes that a floor plan cannot say. */
-  wreck(): Wreck;
-}
-
 /** The room after the malediction: flat rubble with a garden on it. */
 export interface Ruin {
   /** In room space: x is u, z is v, y is up. */
@@ -238,4 +229,6 @@ export interface Ruin {
    * t: the running time. A pure function of its arguments.
    */
   pose(k: number, t: number): void;
+  /** The room is down, and nothing of `live` shows. */
+  readonly flat: boolean;
 }

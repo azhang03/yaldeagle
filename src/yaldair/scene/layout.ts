@@ -30,7 +30,15 @@ export const DEAD = [
 export type DeadName = (typeof DEAD)[number];
 
 /** The living that stay in one place. */
-export const STILL = ['michael', 'freddy', 'monkeys', 'jensen', 'beast', 'clippy', 'moai'] as const;
+export const STILL = [
+  'michael',
+  'freddy',
+  'monkeys',
+  'jensen',
+  'beast',
+  'peerless',
+  'moai',
+] as const;
 export type StillName = (typeof STILL)[number];
 
 export interface Layout {
@@ -48,6 +56,10 @@ export interface Layout {
   slideFoot: FloorPoint;
   /** The middle of the departures board on the back wall: [u, y], with its size. */
   board: { u: number; y: number; w: number; h: number };
+  /**
+   * Peerless is black, so he sits on the light wood of the lab. The flight of Dragon and the walk
+   * of Camel do not cross him on the screen.
+   */
   still: Record<StillName, Spot>;
   /** Pricer is not here: the pricer lies on the cockpit window, in the space of the plane. */
   dead: Record<Exclude<DeadName, 'pricer'>, Spot>;
@@ -73,19 +85,19 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
       monkeys: [-6.6, 0.9, 0.2],
       jensen: [6.95, 1.85, -0.25],
       beast: [-6.9, -1.9, 0.35],
-      clippy: [-3.2, -1.3, 0.2],
+      peerless: [-3.65, -2.75, 0.15],
       moai: [4.05, 2.45, -0.15],
     },
     dead: {
-      grandpa: [-4.9, -5.45],
-      claude: [-3.4, -5.45],
+      grandpa: [-5.3, -5.45],
+      claude: [-2.1, -5.45],
       librarian: [-6.9, -4.4],
-      actuary: [-5.3, -2.7],
-      mechanic: [-2.9, -3.3],
+      actuary: [0.2, -4.35],
+      mechanic: [-1.75, -4.3],
       clerk: [6.85, 4.0],
       twin: [5.55, 4.0],
-      bouncer: [-4.0, 0.2],
-      clock: [-4.25, 1.75],
+      bouncer: [-4.2, -0.1],
+      clock: [-4.3, 1.95],
       auditor: [-4.3, 3.8],
       scout: [-7.1, 3.3],
       foreman: [-5.9, 3.9],
@@ -102,12 +114,12 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
         [0.2, 4.1],
         [-2.6, 4.05],
         [-3.7, 3.1],
-        [-3.75, 1.2],
-        [-3.75, -0.6],
-        [-4.2, -1.5],
-        [-4.9, -0.9],
-        [-4.9, 0.6],
-        [-4.9, 2.4],
+        [-3.7, 1.9],
+        [-3.85, 1.15],
+        [-4.35, 0.85],
+        [-4.85, 1.15],
+        [-4.95, 1.9],
+        [-4.9, 2.5],
         [-4.5, 3],
         [-3.4, 3.5],
         [-1, 3.8],
@@ -119,12 +131,14 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
       hatch: [5.2, 1.5],
     },
     flight: [
-      [-2.2, 2.4, 2.5],
-      [-4.8, 1.2, 2.2],
-      [-5.6, -2.0, 2.7],
-      [-3.2, -3.4, 3.1],
-      [0.4, -1.6, 3.2],
-      [3.6, -2.0, 2.9],
+      [-2.2, 2.5, 2.4],
+      [-5.0, 1.9, 2.2],
+      [-6.7, -1.0, 2.6],
+      [-6.3, -4.0, 2.9],
+      [-3.6, -4.7, 3.05],
+      [-0.6, -4.2, 3.1],
+      [1.4, -2.7, 3.0],
+      [3.8, -1.9, 2.9],
       [6.4, -0.4, 3.0],
       [6.2, 2.2, 2.3],
       [3.2, 3.2, 2.7],
@@ -144,15 +158,15 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
       monkeys: [-2.5, 5.7, 0.15],
       jensen: [2.6, 5.7, -0.15],
       beast: [-2.9, -4.75, 0.35],
-      clippy: [-2.9, -1.95, 0.2],
+      peerless: [-0.75, -6.3, 0.1],
       moai: [3.12, 3.35, -0.1],
     },
     dead: {
       grandpa: [-3.0, -8.45],
       claude: [-1.6, -8.45],
       librarian: [-2.9, -6.2],
-      actuary: [-1.0, -6.0],
-      mechanic: [0.7, -6.6],
+      actuary: [-3.0, -2.2],
+      mechanic: [3.1, -5.5],
       clerk: [3.0, 4.2],
       twin: [1.8, 4.2],
       bouncer: [-3.0, 0.4],
@@ -184,12 +198,13 @@ export const LAYOUTS: Record<'wide' | 'tall', Layout> = {
       hatch: [2.45, 0.75],
     },
     flight: [
-      [-2.0, 1.8, 2.5],
-      [-2.9, -0.8, 2.6],
-      [-2.2, -4.0, 2.7],
-      [0.4, -4.6, 3.0],
-      [2.4, -2.6, 3.0],
-      [2.6, 0.6, 2.7],
+      [-1.8, 2.0, 2.5],
+      [-2.9, 1.0, 2.4],
+      [-2.6, -0.2, 2.5],
+      [-1.0, -0.4, 2.75],
+      [1.0, -0.4, 2.8],
+      [2.6, -0.4, 2.8],
+      [2.8, 1.4, 2.6],
       [1.6, 3.2, 2.5],
       [2.0, 5.2, 2.2],
       [-0.6, 5.6, 2.4],

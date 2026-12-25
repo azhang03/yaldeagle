@@ -52,6 +52,8 @@ export interface Peerless extends Model {
   readonly update: (dt: number, t: number) => void;
   /** Up: a person is needed. `still`: take the end state at once, with no motion. */
   setUp(on: boolean, still?: boolean): void;
+  /** How far he is up: 0 (he sits) to 1 (he floats). */
+  readonly risen: number;
   /** How far the malediction is: 0 (the room stands) to 1 (all is flat and in flower). */
   readonly malediction: number;
 }
@@ -175,6 +177,9 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
       if (!still) return;
       phase = on ? WAKE.end : 0;
       come = 1;
+    },
+    get risen() {
+      return smooth(part(phase, WAKE.rise));
     },
     get malediction() {
       return part(phase, WAKE.malediction);

@@ -1,19 +1,19 @@
 // The world of the crash for one floor plan: the wreck with the plane, the old staff, and the
 // living, each at its place. It gives the director its scene port, and the visit its places.
 import {
+  Color,
   Group,
   InstancedMesh,
-  Mesh,
+  MathUtils,
   SkinnedMesh,
   Sphere,
   Texture,
   Vector3,
-  type Material,
+  type Mesh,
   type Object3D,
 } from 'three';
 import { AZ } from '../../lib/box-kit';
 import type { BoxStage } from '../../lib/box-stage';
-import { buildRing } from '../cast/ring';
 import { buildDead } from '../cast/dead';
 import { buildDragon } from '../cast/dragon';
 import { buildCamel } from '../cast/camel';
@@ -22,9 +22,11 @@ import { buildFreddy } from '../cast/freddy';
 import { buildMichael } from '../cast/michael';
 import { buildMoai } from '../cast/moai';
 import { buildMonkeys } from '../cast/monkeys';
+import { buildPeerless } from '../cast/peerless';
+import { buildRuin } from '../cast/peerless-ruin';
 import { buildBeast } from '../cast/beast';
 import type { LeadName, ScenePort } from '../director';
-import type { LeadId, PassId, Subject } from '../hud/card-content';
+import type { AliveId, Subject } from '../hud/card-content';
 import type { Place } from '../visit';
 import { DEAD, LAYOUTS, type DeadName, type Layout, type Spot, type StillName } from './layout';
 import type { Model } from './types';
@@ -38,9 +40,9 @@ export const LIVING = [
   'monkeys',
   'jensen',
   'beast',
-  'clippy',
+  'peerless',
   'moai',
-] as const satisfies readonly (LeadId | PassId)[];
+] as const satisfies readonly AliveId[];
 export type LivingName = (typeof LIVING)[number];
 /** What a tap can hit. */
 export type Hit = Subject | 'board';
@@ -52,10 +54,10 @@ export interface World {
   readonly layout: Layout;
   readonly wreck: Wreck;
   readonly port: WorldPort;
-  /** The scene point over the head of a living character. */
-  anchor(name: LivingName): Vector3;
-  /** Where the camera looks for a subject. */
-  place(subject: Subject): Place;
+  /** The scene point over the head of a living character. null: the malediction hides him. */
+  anchor(name: LivingName): Vector3 | null;
+  /** Where the camera looks for a subject. null: the malediction hides it. */
+  place(subject: Subject): Place | null;
   /** On: the visitor looks at one of the dead. */
   showDead(on: boolean): void;
   update(dt: number, t: number): void;
@@ -71,9 +73,18 @@ const SPAN: Readonly<Record<LivingName, number>> = {
   monkeys: 3.2,
   jensen: 3.4,
   beast: 3.4,
-  clippy: 2.8,
+  // His energy reaches far around him. See SPAN_UP.
+  peerless: 4.6,
   moai: 2.6,
 };
+
+/**
+ * The same for Peerless while he floats: the four tendrils and the butterflies fit in. On a tall
+ * screen he would get too small, so the ends of the tendrils leave the picture.
+ */
+const SPAN_UP = { wide: 7, tall: 5 } as const;
+/** The sky while the room is flat: the paper of the ground, so no edge of the ground shows. */
+const PAPER_SKY = new Color('#ece8e4');
 
 export function buildWorld(
   stage: BoxStage,
@@ -88,13 +99,14 @@ export function buildWorld(
   wreck.windshield.add(dead.bodies.pricer);
   root.add(wreck.root, dead.root);
   lightWreck(stage, layout);
+  const night = stage.scene.background;
 
   const michael = buildMichael();
   const freddy = buildFreddy();
   const jensen = buildJensen();
   const beast = buildBeast();
   const monkeys = buildMonkeys();
-  const ring = buildRing();
+  const peerless = buildPeerless();
   const moai = buildMoai();
   const still: Record<StillName, Model> = {
     michael,
@@ -102,7 +114,7 @@ export function buildWorld(
     jensen,
     beast,
     monkeys,
-    clippy: ring,
+    peerless,
     moai,
   };
   for (const [key, model] of Object.entries(still) as [StillName, Model][]) {
@@ -123,8 +135,19 @@ export function buildWorld(
       if (o instanceof InstancedMesh) o.boundingSphere = new Sphere(new Vector3(), 40);
     });
   }
+  // The ruin reads the room to make the rubble, so all of it must stand at its place now.
+  const [peerlessU, peerlessV] = layout.still.peerless;
+  const ruin = buildRuin({
+    layout,
+    live: root.children.filter((part) => part !== peerless.root),
+    origin: [peerlessU, peerlessV],
+  });
+  root.add(ruin.root);
   stage.scene.add(root);
   root.updateMatrixWorld(true);
+  // The shaders of the hidden parts compile now, so the first wake does not wait for them. The
+  // shapes go to the graphics card at the stroke, while the picture is one white page.
+  void stage.renderer.compileAsync(stage.scene, stage.camera);
 
   const leads = { michael, freddy };
   /** With no cash left, a lead with no work looks at the bare floor beside him. */
@@ -190,18 +213,24 @@ export function buildWorld(
         if (at) jensen.settle();
       },
       help(on, at) {
-        ring.setUp(on, at);
+        peerless.setUp(on, at);
         wreck.setAlarm(on ? 1 : 0);
       },
       cool: () => moai.cool(),
     },
     anchor(key) {
+      if (ruin.flat && key !== 'peerless') return null;
       if (key === 'dragon') dragon.head.getWorldPosition(point).y += 0.55;
       else if (key === 'camel') camel.anchor.getWorldPosition(point).y += camel.height + 0.2;
-      else still[key].root.getWorldPosition(point).y += still[key].height + 0.12;
+      else {
+        // The hair of Peerless moves above his height.
+        const gap = key === 'peerless' ? 0.3 : 0.12;
+        still[key].root.getWorldPosition(point).y += still[key].height + gap;
+      }
       return point;
     },
     place(subject) {
+      if (ruin.flat && subject !== 'peerless') return null;
       if (subject === 'pricer') {
         const p = roomOf(dead.bodies.pricer);
         return { u: p.x, v: p.z, y: p.y, span: 3.2 };
@@ -219,13 +248,17 @@ export function buildWorld(
         return { u: p.x, v: p.z, y, span: SPAN[key] };
       }
       const [u, v] = layout.still[key];
-      return { u, v, y: still[key].height * 0.55, span: SPAN[key] };
+      const span =
+        key === 'peerless' ? MathUtils.lerp(SPAN[key], SPAN_UP[name], peerless.risen) : SPAN[key];
+      return { u, v, y: still[key].height * 0.55, span };
     },
     showDead: dead.show,
     update(dt, t) {
       wreck.update(dt, t);
       dead.update(dt);
       for (const m of models) m.update?.(dt, t);
+      ruin.pose(peerless.malediction, t);
+      stage.scene.background = ruin.flat ? PAPER_SKY : night;
     },
     dispose() {
       for (const obj of marked) stage.removeHit(obj);
@@ -233,11 +266,12 @@ export function buildWorld(
       // This frees the memory of the graphics card. Shapes and pictures that the next world shares
       // go up again at their first use. The materials stay, so no shader compiles again.
       root.traverse((o) => {
-        if (!(o instanceof Mesh)) return;
-        (o as Mesh).geometry.dispose();
+        // Lines have a shape too, and they are not a mesh.
+        const { geometry, material } = o as Partial<Mesh>;
+        geometry?.dispose();
         if (o instanceof InstancedMesh) o.dispose();
         if (o instanceof SkinnedMesh) o.skeleton.dispose();
-        for (const m of [o.material].flat() as Material[]) {
+        for (const m of [material ?? []].flat()) {
           for (const v of Object.values(m)) if (v instanceof Texture) v.dispose();
         }
       });

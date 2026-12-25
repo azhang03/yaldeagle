@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../scene/layout';
 import { closedPath } from './path';
-import { planPeerless } from './peerless-plan';
 
-/** Each floor plan as it is, and with the place of Peerless. */
-const plans = Object.values(LAYOUTS).flatMap((l) => [l, planPeerless(l).layout]);
-const curves = plans.flatMap((l) => [
+const curves = Object.values(LAYOUTS).flatMap((l) => [
   { name: `${l.name} walk`, points: l.walk.points, soften: 0.5 },
   { name: `${l.name} flight`, points: l.flight, soften: 0 },
 ]);

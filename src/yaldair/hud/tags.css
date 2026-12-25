@@ -162,8 +162,8 @@
       transform: none;
     }
   }
-  /* A visit needs the screen for the character and its card. */
-  &.ya-visiting .ya-mm {
+  /* A visit needs the screen for the character and its card, and a shot needs all of it. */
+  &:is(.ya-visiting, .ya-shot) .ya-mm {
     visibility: hidden;
   }
   @media (max-aspect-ratio: 1/1) {

@@ -17,7 +17,7 @@ export const LEAD_OF: Readonly<Record<PcId, LeadName>> = { sonnet: 'michael', op
 export const PCS: readonly PcId[] = ['sonnet', 'opus'];
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'off';
-export type Speaker = LeadName | 'dragon' | 'camel' | 'clippy';
+export type Speaker = LeadName | 'dragon' | 'camel' | 'peerless';
 
 /** What the director needs from the scene. `still`: take the end state at once. */
 export interface ScenePort {
@@ -49,6 +49,7 @@ export interface ScenePort {
     dials: readonly (number | null)[],
     still: boolean,
   ): void;
+  /** Peerless rises while a PC needs a person. */
   help(on: boolean, still: boolean): void;
   /** The sunglasses of the stone head drop. */
   cool(): void;
@@ -74,7 +75,7 @@ const FULL_PACE = 6;
 const COOL_C = 35;
 const HOT_C = 85;
 /** Above this replay speed the small motions would only pile up. The states still change. */
-const FAST = 10;
+export const FAST = 10;
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
@@ -217,11 +218,13 @@ export function createDirector(scene: ScenePort): Director {
       [...pcs.map((p) => p.cpu), maxOf(pcs.map((p) => p.now?.hour?.memory ?? null))],
       still,
     );
-    const stuck = pcs.find((p) => needsPerson(p, view.t));
-    scene.help(stuck !== undefined, still);
+    const stuck = pcs.filter((p) => needsPerson(p, view.t)).map((p) => p.label);
+    scene.help(stuck.length > 0, still);
     scene.say(
-      'clippy',
-      stuck ? `It looks like ${stuck.label} needs a person.` : null,
+      'peerless',
+      stuck.length
+        ? `${stuck.join(' and ')} ${stuck.length > 1 ? 'need' : 'needs'} a person.`
+        : null,
       Number.POSITIVE_INFINITY,
     );
     watch(view);
@@ -295,7 +298,7 @@ export function createDirector(scene: ScenePort): Director {
         scene.watch(null);
         scene.sleep(true, view === null);
         scene.help(false, view === null);
-        scene.say('clippy', null);
+        scene.say('peerless', null);
       }
       for (const id of PCS) {
         const who = LEAD_OF[id];

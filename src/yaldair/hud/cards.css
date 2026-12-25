@@ -1,6 +1,7 @@
-/* The cards beside a character: the pilot license, the boarding pass, and the luggage tag. Each
-   is a real object of paper or plastic, so it has its own light colors. The accents come from the
-   custom properties of the HUD, with a fallback. No rule sets visibility: visible. */
+/* The cards beside a character: the pilot license, the boarding pass, the prisoner card, and the
+   luggage tag. Each is a real object of paper or plastic, so it has its own light colors. The
+   accents come from the custom properties of the HUD, with a fallback. No rule sets
+   visibility: visible. */
 #yaldaq {
   .ya-cardbox {
     --c-blue: var(--ya-accent, #1f63c4);
@@ -838,6 +839,191 @@
     }
   }
 
+  /* The prisoner card: a ruled form in Japanese and English, with a dark spine and a red stamp. */
+  .ya-inmate {
+    --i-line: #8f9c94;
+    --i-red: #c22f1f;
+    display: flex;
+    border-radius: 10px;
+    background: #f5f3e8;
+    box-shadow: 0 12px 30px rgba(5, 10, 25, 0.45);
+    overflow: hidden;
+
+    [lang='ja'] {
+      font-family:
+        'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', 'Noto Serif JP', 'MS PMincho',
+        serif;
+      font-style: normal;
+      font-weight: 700;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0 8px;
+      padding: 0 20px 5px 0;
+      border-bottom: 2px solid #22262b;
+
+      b {
+        font-size: 16px;
+        letter-spacing: 0.08em;
+      }
+      span {
+        color: #4d5a52;
+        font-size: 11.5px;
+      }
+    }
+    h4 {
+      margin-top: 9px;
+      font-size: 13px;
+    }
+    ol {
+      margin: 3px 0 0;
+      padding: 0 0 0 20px;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+    li {
+      padding: 2px 0;
+      border-bottom: 1px dotted var(--i-line);
+
+      &::marker {
+        color: var(--i-red);
+        font-weight: 800;
+      }
+    }
+    .ya-quip {
+      margin-top: 4px;
+    }
+    .ya-about,
+    .ya-news {
+      margin: 8px 0;
+    }
+    .ya-main {
+      border-radius: 0;
+      border: 1px solid var(--i-line);
+      background: #e4eae2;
+
+      > span {
+        color: #46574c;
+      }
+    }
+    .ya-both span {
+      color: #46574c;
+    }
+    dt {
+      color: #4d5a52;
+      font-size: 11px;
+    }
+  }
+  .ya-inmate-spine {
+    flex: none;
+    width: 34px;
+    padding: 14px 0;
+    background: #1b1a24;
+    color: #efe9da;
+    font-size: 17px;
+    line-height: 34px;
+    letter-spacing: 0.32em;
+    writing-mode: vertical-rl;
+  }
+  .ya-inmate-main {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px 12px;
+    background: repeating-linear-gradient(
+      135deg,
+      rgba(70, 110, 88, 0.07) 0 1px,
+      transparent 1px 6px
+    );
+  }
+  .ya-inmate-who {
+    position: relative;
+    display: grid;
+    grid-template-columns: 84px 84px 1fr;
+    gap: 7px;
+    margin-top: 8px;
+
+    figure {
+      margin: 0;
+      border: 1px solid #5b6660;
+      background: #fff;
+    }
+    svg {
+      display: block;
+      width: 100%;
+    }
+    figcaption {
+      padding: 1px 4px 2px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    dl {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    dd {
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.1;
+
+      i {
+        margin-left: 5px;
+        font-size: 14px;
+      }
+    }
+  }
+  .ya-inmate-stamp {
+    position: absolute;
+    right: -2px;
+    bottom: -4px;
+  }
+  .ya-hanko {
+    padding: 2px 8px 3px;
+    border: 3px solid var(--i-red);
+    border-radius: 5px;
+    color: var(--i-red);
+    line-height: 1.1;
+    text-align: center;
+    transform: rotate(-9deg);
+    mix-blend-mode: multiply;
+    opacity: 0.9;
+    animation: ya-stamp 0.3s 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+    pointer-events: none;
+
+    b {
+      display: block;
+      font-size: 24px;
+      letter-spacing: 0.06em;
+    }
+    span {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+  }
+  .ya-inmate-facts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 9px;
+    border: 1px solid var(--i-line);
+
+    > div {
+      padding: 4px 6px 5px;
+    }
+    > div + div {
+      border-left: 1px solid var(--i-line);
+    }
+    dd {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+  }
+
   /* The luggage tag of the dead, on a grey toe. */
   .ya-cardbox[data-kind='tag'] {
     width: 270px;
@@ -965,6 +1151,9 @@
     .ya-id-band,
     .ya-pass header {
       padding-right: 44px;
+    }
+    .ya-inmate header {
+      padding-right: 34px;
     }
     /* A smaller photo, so the state and the task show at once. */
     .ya-id {
