@@ -1,5 +1,5 @@
 // The view switch: the toggle at the top, the address (/, /yaldaq, or /yaldawn), the lifts
-// between the three floors, and the lazy load of the firm's and the sky's code.
+// between the three floors, and the lazy load of the code of the crash and the sky.
 //
 // Each view has its own container and canvas. A view that is not shown stops its frame loop.
 // During a lift the views on the way show, and their containers and the floor slab move with CSS
@@ -39,7 +39,7 @@ const LABEL: Readonly<Record<ViewName, string>> = {
 };
 const TITLE: Readonly<Partial<Record<ViewName, string>>> = { yaldaq: 'YALDAQ', yaldawn: 'YALDAWN' };
 
-const loadFirm = () => import('./yaldaq/entry');
+const loadCrash = () => import('./yaldair/entry');
 const loadSky = () => import('./yaldawn/entry');
 const loadClouds = () => import('./clouds');
 
@@ -82,7 +82,7 @@ export function startSwitch(): void {
   function mount(view: 'yaldaq' | 'yaldawn'): Promise<View> {
     const host = containers[view];
     const opts = { onVisitChange: onVisitChange(view) };
-    if (view === 'yaldaq') return loadFirm().then((m) => m.mountFirm(host, opts));
+    if (view === 'yaldaq') return loadCrash().then((m) => m.mountCrash(host, opts));
     return Promise.all([loadSky(), loadClouds()]).then(([m, c]) => {
       clouds = c.createCloudLayer();
       document.body.append(clouds.canvas);
@@ -233,7 +233,7 @@ export function startSwitch(): void {
   const preload = (): void => {
     const idle = (): void => {
       // Only a cache warm-up: a failure here is not an error. A click loads it again.
-      if (shown !== 'yaldaq') loadFirm().catch(() => {});
+      if (shown !== 'yaldaq') loadCrash().catch(() => {});
       if (shown !== 'yaldawn') {
         loadSky().catch(() => {});
         loadClouds().catch(() => {});

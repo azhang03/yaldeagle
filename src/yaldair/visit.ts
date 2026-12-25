@@ -27,8 +27,11 @@ export interface Visit<S extends string> {
   resized(): void;
 }
 
-/** The camera of a close view: lower than the overview, but it still looks over the rubble. */
-const POV = { fov: 28, el: deg(24) };
+/**
+ * The camera of a close view: lower than the overview, but it still looks over the rubble. On a
+ * tall screen the room is deep, and the ones in front would hide the ones behind. So it is higher.
+ */
+const POV = { fov: 28, wide: deg(24), tall: deg(40) };
 const FLY_S = 1.2;
 const BACK_S = 1.0;
 
@@ -36,19 +39,19 @@ export function createVisit<S extends string>(deps: {
   stage: BoxStage;
   /** null: the subject is not in the scene now. The place can move, so it is read each frame. */
   place(subject: S): Place | null;
-  /** Shows the card and gives its box in the stage, or null. */
-  show(subject: S): Box | null;
+  show(subject: S): void;
   hide(): void;
+  /** The place of the card in the stage. It can change while the card is open. */
+  box(): Box | null;
   onChange(visiting: boolean): void;
 }): Visit<S> {
   const { stage } = deps;
   let subject: S | null = null;
-  let box: Box | null = null;
-
   function closeView(s: S): CameraState {
     const { width, height } = stage.size();
     const p = deps.place(s) ?? { u: 0, v: 0, y: 0.8, span: 3 };
     const a = width / height;
+    const box = deps.box();
     const target = at(p.u, p.v, p.y);
     let h: number;
     let fx = 0;
@@ -67,7 +70,7 @@ export function createVisit<S extends string>(deps: {
     }
     target.addScaledVector(RIGHT, -fx * h * a);
     target.y -= fy * h;
-    return { target, az: AZ, el: POV.el, fov: POV.fov, h };
+    return { target, az: AZ, el: a >= 1 ? POV.wide : POV.tall, fov: POV.fov, h };
   }
 
   function open(s: S): void {
@@ -75,14 +78,13 @@ export function createVisit<S extends string>(deps: {
     const was = subject !== null;
     subject = s;
     // The size of the card sets the close view, so the card opens first.
-    box = deps.show(s);
+    deps.show(s);
     if (!was) deps.onChange(true);
     void stage.flyTo(() => closeView(s), FLY_S);
   }
   function leave(): void {
     if (subject === null) return;
     subject = null;
-    box = null;
     deps.hide();
     deps.onChange(false);
     void stage.flyTo(stage.overview, BACK_S);
@@ -101,7 +103,6 @@ export function createVisit<S extends string>(deps: {
         leave();
         return;
       }
-      box = deps.show(s);
       void stage.flyTo(() => closeView(s), 0.4);
     },
   };

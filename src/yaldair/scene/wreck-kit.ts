@@ -118,7 +118,10 @@ export function sheet(w: number, h: number): [HTMLCanvasElement, CanvasRendering
 
 // Textures.
 
-/** The night behind the back windows: a navy sky, a moon, and low lit houses. It repeats. */
+/**
+ * The night behind the back windows: a navy sky, a moon, and hills with pines. It repeats. It has
+ * no city, and it must stay so: the picture shows no towers near the plane.
+ */
 let nightTex: Texture | null = null;
 export function night(): Texture {
   if (nightTex) return nightTex;
@@ -140,22 +143,23 @@ export function night(): Texture {
   x.beginPath();
   x.arc(W * 0.6, H * 0.17, 26, 0, Math.PI * 2);
   x.fill();
-  for (let layer = 0; layer < 2; layer++) {
-    let px = -20;
-    while (px < W) {
-      const w = 50 + r() * 90;
-      const h = (layer ? 100 : 160) + r() * (layer ? 130 : 130);
-      x.fillStyle = layer ? '#0a0f24' : '#141c3c';
-      x.fillRect(px, H - h, w, h);
-      if (layer) {
-        for (let wy = H - h + 12; wy < H - 8; wy += 16)
-          for (let wx = px + 8; wx < px + w - 8; wx += 13)
-            if (r() < 0.3) {
-              x.fillStyle = r() < 0.8 ? 'rgba(255,214,140,0.85)' : 'rgba(190,220,255,0.8)';
-              x.fillRect(wx, wy, 6, 8);
-            }
+  for (const [color, base, swing, pines] of [
+    ['#1b2550', 210, 44, 0],
+    ['#131b3c', 150, 30, 46],
+    ['#0b1128', 84, 18, 34],
+  ] as const) {
+    // Whole waves over the width, so the picture repeats with no edge.
+    const top = (px: number): number =>
+      H - base - swing * Math.sin(((px / W) * 2 + base / 90) * Math.PI * 2);
+    x.fillStyle = color;
+    for (let px = 0; px < W; px += 8) x.fillRect(px, top(px), 8, H);
+    for (let i = 0; i < pines; i++) {
+      const px = 20 + r() * (W - 40);
+      const tall = 26 + r() * 34;
+      for (let part = 0; part < 3; part++) {
+        const wide = tall * (0.2 + part * 0.14);
+        x.fillRect(px - wide / 2, top(px) - tall + (part * tall) / 3, wide, tall / 3 + 4);
       }
-      px += w + 6 + r() * 20;
     }
   }
   const t = texture(cv);

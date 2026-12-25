@@ -20,6 +20,8 @@ import {
 
 export interface FlightMap {
   readonly root: HTMLElement;
+  /** The small screen, which always shows. The room of the view starts under it. */
+  readonly screen: HTMLElement;
   /** Call it as often as you like. It draws only for a new route or a new day. */
   update(route: RouteFile | null, nowMs: number): void;
   open(): void;
@@ -404,6 +406,7 @@ export function createMap(host: HTMLElement): FlightMap {
 
   return {
     root,
+    screen: small,
     update(file, nowMs) {
       const next = file ? new Date(nowMs).toDateString() : '';
       if (file === last && next === key) return;

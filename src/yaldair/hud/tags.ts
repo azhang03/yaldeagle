@@ -40,13 +40,13 @@ export function createTags<K extends string>(
   const items = new Map<K, Item>();
   for (const key of deps.keys) {
     const root = document.createElement('div');
-    root.className = `ya-tag${deps.lead(key) ? ' ya-tag-lead' : ''}`;
+    root.className = `ya-name${deps.lead(key) ? ' ya-name-lead' : ''}`;
     const bubble = document.createElement('div');
     bubble.className = 'ya-bubble';
     bubble.hidden = true;
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = 'ya-tag-chip';
+    chip.className = 'ya-name-chip';
     const name = document.createElement('b');
     name.textContent = deps.name(key);
     const line = document.createElement('span');
