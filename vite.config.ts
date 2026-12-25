@@ -12,6 +12,8 @@ import { checkUpload } from './src/yaldaq/data/check.ts';
 import { FEED_PATH } from './src/yaldaq/data/feed-paths.ts';
 import { checkYaldawnUpload } from './src/yaldawn/data/check.ts';
 import { YALDAWN_PATH, YALDAWN_PREFIX } from './src/yaldawn/data/feed-paths.ts';
+import { checkYaldairUpload } from './src/yaldair/data/check.ts';
+import { YALDAIR_PATH, YALDAIR_PREFIX } from './src/yaldair/data/feed-paths.ts';
 import { checkYaldidiUpload } from './src/yaldidi/data/check.ts';
 import { YALDIDI_PATH, YALDIDI_PREFIX } from './src/yaldidi/data/feed-paths.ts';
 
@@ -165,6 +167,13 @@ export default defineConfig(({ mode }) => {
         YALDAWN_PATH,
         env.YALDAWN_FEED_DIR,
         checkYaldawnUpload,
+      ),
+      feedDevRoute(
+        'yaldair',
+        YALDAIR_PREFIX,
+        YALDAIR_PATH,
+        env.YALDAIR_FEED_DIR,
+        checkYaldairUpload,
       ),
       feedDevRoute('yaldaq', '', FEED_PATH, env.YALDAQ_FEED_DIR, checkUpload),
     ],

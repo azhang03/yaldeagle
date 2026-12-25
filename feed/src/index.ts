@@ -1,14 +1,14 @@
-// The public store of the YALDAQ feed, the YALDAWN feed, and the Yaldidi files. GET serves the
-// files from R2 to every origin. PUT takes uploads from each track's host. The host must send
-// the upload token of its track, and the file must pass its track's check, the same check that
-// the dev server runs. A path under yaldawn/ belongs to YALDAWN. A path under yaldidi/ belongs
-// to Yaldidi. Each other path belongs to YALDAQ.
+// The public store of the YALDAQ feed, the YALDAWN feed, the Yaldidi files, and the YaldAir
+// feed. GET serves the files from R2 to every origin. PUT takes uploads from each track's host.
+// The host must send the upload token of its track, and the file must pass its track's check,
+// the same check that the dev server runs. A path under yaldawn/ belongs to YALDAWN, a path
+// under yaldidi/ to Yaldidi, and a path under yaldair/ to YaldAir. Each other path belongs to
+// YALDAQ.
 
 import { env } from 'cloudflare:workers';
 import { isStale } from '../../src/yaldawn/data/check';
 import { TRACKS, trackOf, type Track } from '../../src/store-tracks';
 
-const MAX_BYTES = 2_000_000;
 const JSON_TYPE = 'application/json; charset=utf-8';
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -55,11 +55,12 @@ async function put(request: Request, path: string, track: Track): Promise<Respon
   ]);
   if (!crypto.subtle.timingSafeEqual(given, wanted)) return json(401, { error: 'unauthorized' });
 
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES) {
+  const { maxBytes } = TRACKS[track];
+  if (Number(request.headers.get('content-length') ?? 0) > maxBytes) {
     return json(413, { error: 'too-large' });
   }
   const text = await request.text();
-  if (text.length > MAX_BYTES) return json(413, { error: 'too-large' });
+  if (text.length > maxBytes) return json(413, { error: 'too-large' });
 
   let data: unknown;
   try {

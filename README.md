@@ -61,6 +61,8 @@ YALDIDI_FEED_DIR="/path/to/a/folder/that/holds/yaldidi"
 
 The dev route runs the Yaldidi check on the file, with the same answers. Without the folder, the file gives 204. A value of `YALDIDI_FEED_DIR` in the shell wins over `.env.local`.
 
+The store holds the files of a fourth track, YaldAir. The dev server reads them at `/feed/v1/yaldair/` from the folder in `YALDAIR_FEED_DIR`. The folder has the store's layout, so it holds a folder `yaldair/`. The dev route runs the YaldAir check on each file, with the same answers. Never put a real YaldAir file in the repo.
+
 Nick's room polls the file each 2 minutes, only while the room shows and the tab is visible. The first poll waits 3 s after the room shows, so the ride between the firm and the sky, which passes the room, fetches nothing. A fresh line makes the eagle squawk, and the line shows in a speech bubble over its head. A line shows when it is less than 6 hours old, the file's `built_at` is less than 45 minutes old, and `state` is `awake`. Each line shows once for each page load. Of the new lines of a file, only the newest can show, and a new line waits while a bubble shows. So a test file needs fresh times. With `?debug`, `yaldeagle.voice.poll()` reads the file at once, without the wait for the next poll.
 
 A click or a tap on the eagle, while it wanders, opens the status card of Yaldidi. The keyboard reaches the eagle with Tab, and Enter opens the card. The card shows the last accepted file of the voice: awake or asleep, the mood and its cause, the last line with its age, and the wish. The mood and the wish show only when the file has them. With no file, or a file built 45 minutes ago or more, the card says that Yaldidi is away. Esc, a click outside, or a visit closes it. While the card is open, the bubble does not show, and a waiting line stays for later.
@@ -169,6 +171,14 @@ The store also holds the files of Yaldidi, a third track, under `yaldidi/`. Yald
 - `src/yaldidi/data/text-rules.fixture.json` lists texts that pass and texts that fail, each with its rule. The Yaldidi host holds the same `text:` rules and tests them with a copy of this file. Change the patterns and the file together, in both repos. `src/yaldidi/data/board-files.fixture.json` lists whole board files that pass and fail, each failing file with its rule.
 - The `stale` rule holds for `yaldidi/` as for `yaldawn/`.
 
+The store also holds the files of YaldAir, a fourth track, under `yaldair/`. Another host writes them, and the YALDAQ tab shows them.
+
+- `GET /v1/yaldair/<path>` serves `live.json`, `route.json`, `totals.json`, and `days/<YYYY-MM-DD>.json` (`src/yaldair/data/feed-paths.ts`), with the same answers as above. Cache time: 60 s for each file, also for an old day, so a corrected file shows at once. The types and the limits are in `src/yaldair/data/contract.ts`.
+- `PUT /v1/yaldair/<path>` needs the token of the third Worker secret, `UPLOAD_TOKEN_YALDAIR`. No other token writes there, and this token writes nowhere else. A file above 300,000 bytes gives 413.
+- The `PUT` runs `checkYaldairUpload` (`src/yaldair/data/check.ts`). The list of keys is closed. The rules: `path`, `schema` (`1`), `track` (`"yaldair"`), `built-at`, `key:<key>` (a key that the contract does not name, at any depth), `missing:<key>`, `value:<key>`, `size:<key>` (a list that is too long), and for each text `text:length`, `text:chars`, `text:link`, `text:address`, `text:path`, `text:webhook`, and `text:secret`. Then `day-date` (the date in a day file matches its path) and `pcs` (each PC once). An answer names the key and never its value.
+- The `stale` rule holds for `yaldair/` as for `yaldawn/`.
+- To take a file out: upload a clean file with a later `built_at`, or delete the object (`cf r2 objects delete yaldair/<path> --bucket-name yaldaq-feed --force`). The next `GET` shows it.
+
 Deploy the Worker with the `cf` CLI and Node 22, from `feed/`. Load the Cloudflare token and account ID from a file outside the repo, and pass the upload tokens in a temporary dotenv file:
 
 ```sh
@@ -178,6 +188,7 @@ set -a; . ~/.config/yaldeagle/cloudflare.env; set +a
 tmp=$(mktemp) && chmod 600 "$tmp"
 printf 'UPLOAD_TOKEN=%s\n' "$(cat ~/.config/yaldeagle/feed-upload-token)" > "$tmp"
 printf 'UPLOAD_TOKEN_YALDIDI=%s\n' "$(cat ~/.config/yaldeagle/feed-upload-token-yaldidi)" >> "$tmp"
+printf 'UPLOAD_TOKEN_YALDAIR=%s\n' "$(cat ~/.config/yaldeagle/feed-upload-token-yaldair)" >> "$tmp"
 cf deploy --secrets-file "$tmp"; rm -f "$tmp"
 ```
 
