@@ -55,7 +55,8 @@ const SKIN = '#fff0ea';
 const SKIN_LOW = '#e6cfc8';
 const WRAP = '#8b8594';
 const BOOT = '#141219';
-const PURPLE = '#9b5cff';
+/** Full black: no light of the room makes it grey, and the ink look puts no strokes on it. */
+const EYE = '#000000';
 const GOLD = '#c19a45';
 const GOLD_LOW = '#8d6d2c';
 
@@ -252,7 +253,8 @@ function inkLook(): Look {
       .replace(
         '#include <opaque_fragment>',
         `float lit = dot(normalize(vNormal), normalize(vec3(-0.55, 0.6, 0.5)));
-        float dark = 1.0 - smoothstep(0.05, 0.12, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+        float tone = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        float dark = 1.0 - smoothstep(0.05, 0.12, tone);
         float at = dot(vRest, vec3(34.0, 58.0, 21.0));
         float soft = fwidth(at);
         float stripe = abs(fract(at) - 0.5) * 2.0;
@@ -263,7 +265,7 @@ function inkLook(): Look {
           dark
         );
         float stroke = smoothstep(-soft, soft, width - stripe) * step(0.02, width);
-        stroke = mix(stroke, width, smoothstep(0.5, 1.2, soft));
+        stroke = mix(stroke, width, smoothstep(0.5, 1.2, soft)) * step(0.0005, tone);
         vec3 pen = mix(vec3(0.1, 0.09, 0.13), vec3(0.42, 0.4, 0.48), dark);
         outgoingLight = mix(diffuseColor.rgb, pen, stroke);
         #include <opaque_fragment>`,
@@ -830,10 +832,22 @@ function face(
     ];
     const r: Vec3 = [0, k * turn, 0];
     clay.box(head, [o.w * 1.15, o.h * 0.5, 0.012], at(0, -o.h * 0.66, -0.004), '#c4a6b2', r);
-    clay.box(head, [o.w, o.h, 0.012], at(0, 0, 0), '#f3eef6', r, 1.2);
-    clay.box(head, [o.w * 0.52, o.h * 0.94, 0.014], at(-o.w * 0.05, 0, 0.002), PURPLE, r, 1.9);
-    clay.box(head, [o.w * 0.2, o.h * 0.5, 0.016], at(-o.w * 0.05, 0, 0.003), INK, r);
-    clay.box(head, [o.w * 1.3, o.h * 0.34, 0.02], at(0, o.h * 0.56, 0.003), dye.hair[0], [
+    // The whole eye is black, with skin between it and the brow.
+    const lid = (x: number, y: number, half: number): Ring => ({
+      p: at(o.w * x, o.h * y, 0.002),
+      w: o.h * half,
+      d: 0.007,
+    });
+    if (b.f.sides === 4) clay.box(head, [o.w * 0.74, o.h * 1.08, 0.014], at(0, 0, 0.002), EYE, r);
+    else
+      clay.loft(
+        head,
+        [lid(-0.5, -0.2, 0), lid(-0.22, -0.02, 0.4), lid(0.2, 0.06, 0.48), lid(0.54, 0.12, 0)],
+        4,
+        EYE,
+        [0, 1, 0],
+      );
+    clay.box(head, [o.w * 1.05, o.h * 0.2, 0.016], at(0, o.h * 0.98, 0.002), dye.hair[0], [
       0,
       k * turn,
       -k * 0.16,
@@ -856,18 +870,32 @@ function face(
       y,
       z - Math.max(0, x) * Math.tan(turn),
     ];
-    clay.box(shade, [o.w * 1.4, o.h * 1.9, 0.02], over(0, 0, 0.01), INK, r);
-    clay.box(shade, [o.w * 1.15, o.h * 2.4, 0.02], over(0, -o.h * 0.12, 0.011), INK, r);
+    // The shadow has the shape of the eye, only larger, so it still reads as an eye.
+    if (b.f.sides === 4) clay.box(shade, [o.w * 0.94, o.h * 1.6, 0.02], over(0, 0, 0.01), EYE, r);
+    else {
+      const pool = (x: number, y: number, half: number): Ring => ({
+        p: over(o.w * x, o.h * y, 0.012),
+        w: o.h * half,
+        d: 0.008,
+      });
+      clay.loft(
+        shade,
+        [pool(-0.62, -0.35, 0), pool(-0.26, -0.1, 0.72), pool(0.24, 0, 0.8), pool(0.7, 0.3, 0)],
+        4,
+        EYE,
+        [0, 1, 0],
+      );
+    }
     for (const [x, len] of [
-      [-0.4, 0.9],
-      [0.1, 1.5],
-      [0.42, 1.0],
+      [-0.27, 0.8],
+      [0.04, 1.4],
+      [0.3, 0.9],
     ] as const)
       clay.box(
         shade,
-        [o.w * 0.15, o.h * len, 0.018],
-        over(o.w * x, -o.h * (1.1 + len / 2), 0.008),
-        INK,
+        [o.w * 0.11, o.h * len, 0.018],
+        over(o.w * x, -o.h * (0.6 + len / 2), 0.008),
+        EYE,
         r,
       );
   }
@@ -1446,8 +1474,8 @@ function buildInk(): Figure {
     [-0.062, 0.1, 0.018, -0.35],
     [-0.022, 0.09, 0.017, -0.1],
     [0.012, 0.2, 0.014, 0.05],
-    [0.04, 0.16, 0.019, 0.15],
-    [0.068, 0.22, 0.019, 0.3],
+    [0.04, 0.1, 0.019, 0.15],
+    [0.068, 0.11, 0.019, 0.3],
     [0.112, 0.25, 0.02, 1.1],
   ] as const) {
     const s = strand(b, head, [x * 0.8, 0.268, 0.085 - Math.abs(x) * 0.25], len, {
@@ -1603,9 +1631,9 @@ function buildBlocks(): Figure {
   for (const [x, w, len] of [
     [-0.18, 0.085, 0.2],
     [-0.095, 0.075, 0.13],
-    [-0.015, 0.08, 0.2],
-    [0.065, 0.08, 0.28],
-    [0.145, 0.08, 0.22],
+    [-0.015, 0.08, 0.27],
+    [0.065, 0.08, 0.17],
+    [0.145, 0.08, 0.14],
     [0.2, 0.07, 0.36],
   ] as const)
     lock(x, 0.51, 0.2, w, len, 0, 0.04);
@@ -1726,7 +1754,7 @@ function buildFolds(): Figure {
     SKIN_LOW,
   );
   face(b, {
-    x: 0.062,
+    x: 0.057,
     y: 0.175,
     z: 0.138,
     w: 0.072,
@@ -1777,7 +1805,7 @@ function buildFolds(): Figure {
   };
   const roll = createRandom(12);
   for (let i = 0; i < 11; i++) {
-    const a = 1.0 + ((2 * Math.PI - 2.0) * i) / 10;
+    const a = 1.3 + ((2 * Math.PI - 2.6) * i) / 10;
     spike(
       [Math.sin(a) * 0.125, 0.34, Math.cos(a) * 0.125 - 0.02],
       a,
@@ -1802,8 +1830,8 @@ function buildFolds(): Figure {
     [-0.13, 0.3, 0.04, -1.0],
     [-0.055, 0.13, 0.036, -0.3],
     [0.012, 0.22, 0.03, 0.05],
-    [0.065, 0.24, 0.042, 0.25],
-    [0.13, 0.36, 0.042, 1.0],
+    [0.065, 0.15, 0.042, 0.25],
+    [0.155, 0.34, 0.036, 1.5],
   ] as const)
     spike([x * 0.8, 0.39, 0.125 - Math.abs(x) * 0.3], yaw, len, w, [0.14, -0.1], hair[1]);
 
