@@ -1,0 +1,1373 @@
+/* The displays over the crash: the flight map, the status pill, and the black box, and the look
+   that all parts of the HUD share. Every rule is inside #yaldaq, so nothing here touches the
+   other views. No rule sets visibility: visible, because that would show through a hidden view.
+
+   The shared properties, on #yaldaq.ya-ui:
+     --ya-ink       the text on a card
+     --ya-muted     the quiet text on a card
+     --ya-card      the paper of a card
+     --ya-line      a line on a card
+     --ya-accent    the YaldAir blue
+     --ya-accent-2  the YaldAir amber
+     --ya-ok  --ya-warn  --ya-err   good, late or old, bad
+     --ya-top       the top of the overlays, under the view toggle
+     --ya-map-h     the height of the small flight map
+   Inside .ya-dark they have the values for a dark screen.
+   Shared classes: .ya-card, .ya-btn (and .on), .ya-seg (buttons in a row), .ya-x (close). */
+#yaldaq.ya-ui {
+  --ya-ink: #1b2540;
+  --ya-muted: #5f6a83;
+  --ya-card: #fffdf6;
+  --ya-line: #dcd7c8;
+  --ya-accent: #1c64d8;
+  --ya-accent-2: #ffb524;
+  --ya-ok: #23854c;
+  --ya-warn: #b45a00;
+  --ya-err: #c9302a;
+  /* The toggle is 40 px high and 10 px from the top. */
+  --ya-top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+  --ya-map-h: 110px;
+
+  overflow: hidden;
+  color: var(--ya-ink);
+  font:
+    14px/1.4 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+
+  .ya-dark {
+    --ya-ink: #eaf3ff;
+    --ya-muted: #a3bbdb;
+    --ya-card: #0d2a52;
+    --ya-line: #2b4f80;
+    --ya-accent: #74b9ff;
+    --ya-accent-2: #ffcf4d;
+    --ya-ok: #6fdc98;
+    --ya-warn: #ff9a3d;
+    --ya-err: #ff7a70;
+    color: var(--ya-ink);
+  }
+}
+
+#yaldaq {
+  .ya-map,
+  .ya-pill,
+  .ya-box {
+    &,
+    & *,
+    & *::before,
+    & *::after {
+      box-sizing: border-box;
+    }
+    [hidden],
+    &[hidden] {
+      display: none !important;
+    }
+  }
+
+  /* Shared look. */
+  .ya-card {
+    background: var(--ya-card);
+    color: var(--ya-ink);
+    border-radius: 12px;
+    box-shadow:
+      0 12px 34px rgba(4, 10, 30, 0.45),
+      0 1px 2px rgba(0, 0, 0, 0.3);
+    padding: 10px 12px;
+  }
+  .ya-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 4px 11px;
+    border: 1px solid var(--ya-line);
+    border-radius: 7px;
+    background: var(--ya-card);
+    color: var(--ya-ink);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ya-btn.on {
+    background-color: var(--ya-accent);
+    border-color: var(--ya-accent);
+    color: #fff;
+  }
+  .ya-seg {
+    display: inline-flex;
+  }
+  .ya-seg .ya-btn {
+    margin-left: -1px;
+    border-radius: 0;
+  }
+  .ya-seg .ya-btn:first-child {
+    margin-left: 0;
+    border-radius: 7px 0 0 7px;
+  }
+  .ya-seg .ya-btn:last-child {
+    border-radius: 0 7px 7px 0;
+  }
+  .ya-seg .ya-btn:only-child {
+    border-radius: 7px;
+  }
+  .ya-x {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font: 400 26px/1 system-ui;
+    cursor: pointer;
+  }
+  .ya-btn:focus-visible,
+  .ya-x:focus-visible,
+  .ya-mm:focus-visible,
+  .ya-box-fold:focus-visible,
+  .ya-track:focus-visible {
+    outline: 3px solid #ffcf4d;
+    outline-offset: 2px;
+  }
+
+  /* The flight map: the screen in the seat. */
+  .ya-mm {
+    position: absolute;
+    z-index: 5;
+    top: var(--ya-top);
+    left: 50%;
+    width: min(640px, calc(100vw - 440px));
+    height: var(--ya-map-h);
+    display: flex;
+    flex-direction: column;
+    padding: 5px 5px 0;
+    border: 0;
+    border-radius: 13px;
+    background: linear-gradient(#3a3f4a, #1c1f27);
+    box-shadow:
+      inset 0 1px 0 #6b7280,
+      0 8px 22px rgba(4, 8, 24, 0.5);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.25;
+    text-align: left;
+    transform: translateX(-50%);
+    cursor: pointer;
+  }
+  .ya-mm:disabled {
+    cursor: default;
+  }
+  .ya-mm-screen {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template: 'top next' 19px 'sky sky' 1fr 'time time' 11px 'work work' 11px / auto minmax(
+        0,
+        1fr
+      );
+    row-gap: 2px;
+    padding: 2px 10px 5px;
+    border-radius: 9px;
+    background: #0c2f63;
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .ya-land {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: #17507a;
+    opacity: 0.75;
+  }
+  .ya-mm-top {
+    grid-area: top;
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    white-space: nowrap;
+  }
+  .ya-mm-top b {
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ya-mm-next {
+    grid-area: next;
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+    padding-left: 14px;
+    white-space: nowrap;
+  }
+  .ya-mm-next span {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ya-mm-next i {
+    flex: none;
+    font-style: normal;
+    color: var(--ya-muted);
+  }
+  .ya-mm-next i.ya-late {
+    align-self: center;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--ya-warn);
+    color: #2a1400;
+    font-weight: 800;
+  }
+  .ya-mm-sky {
+    grid-area: sky;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  /* The route and both bars have the same left and right edge, so the plane stands over the end
+     of the time bar. */
+  .ya-mm-way {
+    position: absolute;
+    inset: 0 30px 0 68px;
+  }
+  .ya-logo {
+    font-size: 12px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: -0.02em;
+    color: var(--ya-accent);
+  }
+  .ya-logo i {
+    color: var(--ya-accent-2);
+  }
+  .ya-route {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    overflow: visible;
+  }
+  .ya-route path {
+    vector-effect: non-scaling-stroke;
+  }
+  .ya-way {
+    stroke: #8fb4df;
+    stroke-width: 1.5;
+    stroke-dasharray: 3 4;
+  }
+  .ya-flown {
+    stroke: #fff;
+    stroke-width: 2.5;
+  }
+  .ya-after {
+    stroke: #8fb4df;
+    stroke-width: 1.5;
+    stroke-dasharray: 1 5;
+    stroke-linecap: round;
+  }
+
+  /* A stop. Done: lit. Next: blinks. Late: amber. No date: a dashed ring. */
+  .ya-dot {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    border: 2px solid #9fc0e6;
+    border-radius: 50%;
+    background: #0c2f63;
+    transform: translate(-50%, -50%);
+  }
+  .ya-dot.ya-s-done,
+  .ya-dot.ya-k-start {
+    border-color: #0c2f63;
+    background: #ffe9a3;
+    box-shadow: 0 0 6px 1px rgba(255, 226, 130, 0.75);
+  }
+  .ya-dot.ya-s-next {
+    border-color: #fff;
+    background: var(--ya-accent);
+  }
+  .ya-dot.ya-s-next::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      transparent 45%,
+      rgba(255, 255, 255, 0.85) 50%,
+      transparent 72%
+    );
+    animation: ya-blink 2.4s ease-in-out infinite;
+  }
+  .ya-dot.ya-s-late {
+    border-color: #fff;
+    background: var(--ya-warn);
+    box-shadow: 0 0 8px 2px rgba(255, 154, 61, 0.8);
+  }
+  /* After the states, because it draws its own ring in their colors. */
+  .ya-dot.ya-undated {
+    --ring: #9fc0e6;
+    --core: #0c2f63;
+    border: 0;
+    background:
+      radial-gradient(circle, var(--core) 0 45%, transparent 50%),
+      repeating-conic-gradient(var(--ring) 0 40deg, #0c2f63 40deg 60deg);
+  }
+  .ya-dot.ya-undated.ya-s-next {
+    --ring: #fff;
+    --core: var(--ya-accent);
+  }
+  .ya-dot.ya-undated.ya-s-late {
+    --ring: #fff;
+    --core: var(--ya-warn);
+  }
+  .ya-dot.ya-undated.ya-s-done {
+    --core: #ffe9a3;
+  }
+  .ya-dot.ya-k-end {
+    border: 2px solid #fff;
+    border-radius: 2px;
+    background: #39414f;
+  }
+  .ya-mm .ya-dot {
+    width: 8px;
+    height: 8px;
+  }
+  .ya-mm .ya-dot.ya-s-done,
+  .ya-mm .ya-dot.ya-k-start {
+    border-width: 1px;
+  }
+  .ya-mm .ya-dot.ya-undated {
+    width: 11px;
+    height: 11px;
+  }
+  .ya-mm .ya-dot.ya-s-next,
+  .ya-mm .ya-dot.ya-s-late {
+    width: 13px;
+    height: 13px;
+  }
+  .ya-mm .ya-dot.ya-k-end {
+    width: 14px;
+    height: 7px;
+  }
+  .ya-mm-bonus {
+    position: absolute;
+    left: calc(100% + 19px);
+    top: 88%;
+    width: 6px;
+    height: 6px;
+    border: 1px dashed #9fc0e6;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+
+  .ya-plane {
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.5));
+  }
+  .ya-plane-b {
+    fill: #fff;
+  }
+  .ya-plane-w {
+    fill: #4d9bf5;
+    stroke: #fff;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+  .ya-plane-t {
+    fill: #ffb524;
+  }
+  .ya-plane-p {
+    fill: #f2b48c;
+  }
+  .ya-here {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+  .ya-here .ya-plane {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    left: -15px;
+    top: -27px;
+  }
+
+  .ya-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    font-size: 11px;
+    line-height: 11px;
+  }
+  .ya-bar-time {
+    grid-area: time;
+  }
+  .ya-bar-work {
+    grid-area: work;
+  }
+  .ya-bar-w {
+    flex: none;
+    width: 68px;
+    white-space: nowrap;
+  }
+  .ya-bar-w b {
+    font-variant-numeric: tabular-nums;
+  }
+  .ya-bar-t {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    margin-right: 30px;
+    border-radius: 3px;
+    background: rgba(3, 14, 36, 0.62);
+    overflow: hidden;
+  }
+  .ya-bar-f,
+  .ya-bar-gap {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+  }
+  .ya-bar-time .ya-bar-f {
+    background: var(--ya-accent);
+  }
+  .ya-bar-work .ya-bar-f {
+    background: var(--ya-accent-2);
+  }
+  /* The way that the time is ahead of the work. */
+  .ya-bar-gap {
+    border-right: 2px solid var(--ya-accent);
+    background: repeating-linear-gradient(
+      -55deg,
+      rgba(255, 207, 77, 0.42) 0 2px,
+      transparent 2px 7px
+    );
+    font-size: 0;
+  }
+  .ya-mm-lip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 15px;
+    padding: 0 10px;
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    color: #b9c0cd;
+  }
+  .ya-mm-tap::after {
+    content: ' ›';
+  }
+  .ya-mm-none {
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .ya-mm-none .ya-plane {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* The large map over the scene. */
+  .ya-veil {
+    position: absolute;
+    z-index: 20;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: var(--ya-top) 14px 12px;
+    background: rgba(5, 9, 24, 0.6);
+    animation: ya-fade 0.18s ease-out;
+  }
+  .ya-seat {
+    position: relative;
+    width: min(1240px, 100%);
+    height: min(740px, 100%);
+    display: flex;
+    flex-direction: column;
+    padding: 4px 14px 22px;
+    border-radius: 24px;
+    background: linear-gradient(#444a56, #1b1e25);
+    box-shadow:
+      inset 0 2px 0 #7b8393,
+      0 24px 70px rgba(0, 0, 0, 0.6);
+    animation: ya-seat-in 0.22s ease-out;
+  }
+  /* The socket for the headphones. */
+  .ya-jack {
+    position: absolute;
+    right: 34px;
+    bottom: 6px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #05070b;
+    box-shadow:
+      0 0 0 2px #8b93a1,
+      -20px 0 0 0 #05070b,
+      -20px 0 0 2px #8b93a1;
+  }
+  .ya-seat-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 46px;
+    padding-left: 6px;
+  }
+  .ya-seat-head .ya-logo {
+    font-size: 20px;
+  }
+  .ya-seat-facts {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    white-space: nowrap;
+  }
+  .ya-seat-facts b {
+    font-size: 18px;
+  }
+  .ya-seat-head .ya-joke {
+    margin-left: auto;
+    color: var(--ya-muted);
+    font-size: 13px;
+  }
+  .ya-seat-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 12px;
+    background: #0c2f63;
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  .ya-sky {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin: 8px 8px 0;
+  }
+  .ya-lead {
+    stroke: #7ea6d6;
+    stroke-width: 1;
+    opacity: 0.6;
+  }
+  .ya-runway {
+    stroke: #79869c;
+    stroke-width: 15;
+  }
+  .ya-runway-c {
+    stroke: #fff;
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+  }
+  .ya-sky > .ya-dot {
+    width: 12px;
+    height: 12px;
+  }
+  .ya-sky > .ya-dot.ya-s-next,
+  .ya-sky > .ya-dot.ya-s-late {
+    width: 16px;
+    height: 16px;
+  }
+  .ya-sky > .ya-dot.ya-k-bonus {
+    border-radius: 2px;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+  .ya-sky > .ya-here .ya-plane {
+    width: 54px;
+    height: 54px;
+    left: -27px;
+    top: -52px;
+  }
+  .ya-sky > .ya-here b {
+    position: absolute;
+    left: 28px;
+    top: -36px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: #fff;
+    color: #0c2f63;
+    font-size: 11px;
+  }
+
+  .ya-stop {
+    padding: 5px 8px 6px;
+    border-top: 3px solid #8fb4df;
+    border-radius: 3px 3px 6px 6px;
+    background: rgba(6, 24, 54, 0.86);
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  .ya-stop b {
+    display: block;
+    font-size: 13px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .ya-stop p {
+    margin: 2px 0 0;
+    color: #c4d6ee;
+    overflow-wrap: anywhere;
+  }
+  .ya-stop-s {
+    display: block;
+    color: var(--ya-muted);
+    font-weight: 600;
+    font-size: 11px;
+  }
+  .ya-stop.ya-s-done {
+    border-color: #ffe9a3;
+  }
+  .ya-stop.ya-s-next {
+    border-color: var(--ya-accent);
+    background: #16477f;
+  }
+  .ya-stop.ya-s-next .ya-stop-s {
+    color: #fff;
+  }
+  .ya-stop.ya-s-late {
+    border-color: var(--ya-warn);
+  }
+  .ya-stop.ya-s-late .ya-stop-s {
+    color: var(--ya-warn);
+  }
+  .ya-stop.ya-k-start,
+  .ya-stop.ya-k-end {
+    border-color: #fff;
+  }
+  .ya-stop.ya-k-bonus {
+    border-top-style: dashed;
+  }
+  .ya-sky > .ya-stop {
+    position: absolute;
+  }
+
+  .ya-seat-bars {
+    flex: none;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 8px;
+    padding: 10px 14px 12px;
+    background: rgba(4, 16, 40, 0.75);
+  }
+  .ya-seat-bars .ya-bar {
+    height: 18px;
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .ya-seat-bars .ya-bar-w {
+    width: 88px;
+  }
+  .ya-seat-bars .ya-bar-t {
+    margin-right: 0;
+  }
+  .ya-seat-bars .ya-bar-gap {
+    font: 700 11px/18px system-ui;
+    letter-spacing: 0.12em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    color: #fff;
+  }
+  .ya-legs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    padding-left: 88px;
+    font-size: 13px;
+    color: var(--ya-muted);
+  }
+  .ya-leg b {
+    margin: 0 7px;
+    color: var(--ya-ink);
+  }
+  .ya-leg i {
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--ya-line);
+    color: var(--ya-ink);
+    font: 700 11px/16px system-ui;
+  }
+  .ya-leg-now i {
+    background: var(--ya-accent-2);
+    color: #2a1f00;
+  }
+
+  /* The large map as a list, from top to bottom. */
+  .ya-tall {
+    width: min(560px, 100%);
+    height: 100%;
+    padding: 2px 9px 20px;
+    border-radius: 20px;
+  }
+  /* The head has no room for the joke, so it moves to the lower edge. */
+  .ya-tall .ya-joke {
+    position: absolute;
+    left: 20px;
+    bottom: 3px;
+    font-size: 10.5px;
+  }
+  .ya-tall .ya-x {
+    margin-left: auto;
+  }
+  .ya-tall .ya-seat-facts {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    line-height: 1.15;
+  }
+  .ya-tall .ya-seat-body {
+    position: relative;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ya-tall .ya-seat-bars {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    margin: 0;
+    background: #071d43;
+  }
+  .ya-tall .ya-sky {
+    flex: none;
+    margin: 0;
+  }
+  .ya-tall .ya-legs {
+    padding-left: 0;
+  }
+  .ya-list {
+    margin: 0;
+    padding: 12px 10px 16px;
+    list-style: none;
+  }
+  .ya-list li {
+    position: relative;
+    padding: 0 0 9px 34px;
+  }
+  .ya-list li::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    bottom: -12px;
+    border-left: 2px dashed #8fb4df;
+  }
+  .ya-list li.ya-past::before {
+    border-left: 3px solid #fff;
+    left: 11.5px;
+  }
+  .ya-list li:last-child::before {
+    display: none;
+  }
+  .ya-list .ya-dot {
+    left: 13px;
+    top: 12px;
+    width: 13px;
+    height: 13px;
+  }
+  .ya-list .ya-dot.ya-k-bonus {
+    border-radius: 2px;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+  .ya-list .ya-list-here {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .ya-list-here .ya-plane {
+    position: absolute;
+    left: -6px;
+    top: 0;
+    width: 38px;
+    height: 38px;
+  }
+  .ya-list-here b {
+    padding: 2px 9px;
+    border-radius: 5px;
+    background: #fff;
+    color: #0c2f63;
+  }
+
+  /* The status pill. */
+  .ya-pill {
+    position: absolute;
+    z-index: 5;
+    top: var(--ya-top);
+    left: 12px;
+    /* It keeps clear of the map in the middle. */
+    max-width: max(200px, calc(50vw - 344px));
+    display: flex;
+    flex-direction: column;
+    padding: 6px 12px 7px;
+    border-radius: 11px;
+    background: rgba(12, 18, 38, 0.88);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 6px 18px rgba(4, 8, 24, 0.4);
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+  }
+  .ya-pill b {
+    font-size: 17px;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  .ya-pill span::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--ya-muted);
+  }
+  .ya-pill .ya-pill-rec {
+    color: var(--ya-muted);
+  }
+  .ya-pill .ya-pill-rec::before {
+    display: none;
+  }
+  .ya-pill[data-kind='live'] span::before {
+    background: #ff5148;
+    animation: ya-live 2.4s ease-in-out infinite;
+  }
+  .ya-pill[data-kind='stale'] {
+    box-shadow:
+      inset 0 0 0 1.5px var(--ya-warn),
+      0 6px 18px rgba(4, 8, 24, 0.4);
+  }
+  .ya-pill[data-kind='stale'] b {
+    font-size: 15px;
+    color: var(--ya-warn);
+  }
+  .ya-pill[data-kind='stale'] span::before {
+    background: var(--ya-warn);
+  }
+  .ya-pill[data-kind='replay'] span::before {
+    border-radius: 0;
+    width: 9px;
+    background: #ff7a2b;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+
+  /* A list of choices looks like a button with an arrow. */
+  select.ya-btn {
+    appearance: none;
+    padding-right: 24px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%238a8f9c'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+  }
+
+  /* The black box. It is orange, as the real ones are. */
+  .ya-box {
+    --ya-line: #c9bfae;
+    --ya-accent: #1b2540;
+    position: absolute;
+    z-index: 7;
+    left: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    color: #2a1206;
+  }
+  .ya-box-fold {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 4px 13px 4px 8px;
+    border: 0;
+    border-radius: 9px;
+    background: #f7721f;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.35),
+      inset 0 -3px 0 rgba(90, 25, 0, 0.35),
+      0 7px 18px rgba(4, 8, 24, 0.45);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    line-height: 1.15;
+    cursor: pointer;
+  }
+  .ya-box-fold b,
+  .ya-box-fold small {
+    display: block;
+  }
+  .ya-box-fold b {
+    font-size: 14px;
+  }
+  .ya-box-fold small {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  /* The can of the recorder, with its reflective stripes. */
+  .ya-box-can {
+    width: 32px;
+    height: 24px;
+    border-radius: 5px;
+    border: 2px solid #7c2a00;
+    background: repeating-linear-gradient(-55deg, #fff 0 5px, #d9421a 5px 10px);
+  }
+  .ya-replaying .ya-box-can {
+    background:
+      linear-gradient(#7c2a00, #7c2a00) 0 50% / 100% 2px no-repeat,
+      repeating-linear-gradient(-55deg, #fff 0 5px, #d9421a 5px 10px);
+  }
+  .ya-box-open {
+    position: relative;
+    width: min(620px, calc(100vw - 24px));
+    padding: 0 22px 14px;
+    border-radius: 14px;
+    background:
+      radial-gradient(circle at 11px 12px, #7c2a00 0 3px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 11px) 12px, #7c2a00 0 3px, transparent 3.5px),
+      linear-gradient(#ff8432, #ec6312);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.4),
+      inset 0 -4px 0 rgba(90, 25, 0, 0.35),
+      0 14px 36px rgba(4, 8, 24, 0.55);
+  }
+  /* The two reflective stripes. */
+  .ya-box-open::before,
+  .ya-box-open::after {
+    content: '';
+    position: absolute;
+    top: 26px;
+    bottom: 14px;
+    left: 5px;
+    width: 12px;
+    border-radius: 3px;
+    background: repeating-linear-gradient(-45deg, #fdfdf8 0 9px, #cf3a14 9px 18px);
+  }
+  .ya-box-open::after {
+    left: auto;
+    right: 5px;
+  }
+  .ya-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 40px;
+  }
+  .ya-box-name {
+    padding-left: 4px;
+    font:
+      800 11px/1 ui-monospace,
+      'SF Mono',
+      Menlo,
+      Consolas,
+      monospace;
+    letter-spacing: 0.07em;
+  }
+  .ya-box-in {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: #fffaf0;
+    font-size: 13px;
+  }
+  .ya-box-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .ya-box .ya-play {
+    display: grid;
+    place-items: center;
+    width: 46px;
+  }
+  .ya-play i {
+    width: 14px;
+    height: 14px;
+    background: var(--ya-ink);
+    clip-path: polygon(8% 0, 100% 50%, 8% 100%);
+  }
+  .ya-play.ya-playing i {
+    clip-path: polygon(
+      0 0,
+      36% 0,
+      36% 100%,
+      64% 100%,
+      64% 0,
+      100% 0,
+      100% 100%,
+      64% 100%,
+      36% 100%,
+      0 100%
+    );
+  }
+  .ya-box .ya-live.on {
+    background: #cf2f27;
+    border-color: #cf2f27;
+  }
+  .ya-box-time {
+    margin-left: auto;
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ya-box-since {
+    margin-left: auto;
+    font-size: 12px;
+    color: #6d5f50;
+  }
+  .ya-loading .ya-box-days {
+    opacity: 0.55;
+  }
+  .ya-scrub {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .ya-lane-names {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 14px;
+  }
+  .ya-track {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    border-radius: 6px;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .ya-lanes {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ya-lane {
+    position: relative;
+    height: 14px;
+    border-radius: 3px;
+    background: #ece5d6;
+    overflow: hidden;
+  }
+  .ya-lane > i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  .ya-thumb-way {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .ya-thumb {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: #1b2540;
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  .ya-hours {
+    grid-column: 2;
+    position: relative;
+    height: 13px;
+    font-size: 11px;
+    line-height: 13px;
+    color: #6d5f50;
+  }
+  .ya-hours span {
+    position: absolute;
+    transform: translateX(-50%);
+  }
+  .ya-hours span:first-child {
+    transform: none;
+  }
+  .ya-hours span:last-child {
+    transform: translateX(-100%);
+  }
+  .ya-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    font-size: 11px;
+    color: #55493c;
+  }
+  .ya-legend i {
+    display: inline-block;
+    width: 14px;
+    height: 9px;
+    margin-right: 5px;
+    border-radius: 2px;
+  }
+  .ya-legend em {
+    margin-left: auto;
+    font-style: normal;
+  }
+  .ya-st-working {
+    background: #3fa568;
+  }
+  .ya-st-building {
+    background: #2f7fd6;
+  }
+  .ya-st-waiting {
+    background: #9db0c6;
+  }
+  .ya-st-limit {
+    background: #9a5fd0;
+  }
+  .ya-st-tuning {
+    background: #19a7a8;
+  }
+  .ya-st-stopped {
+    background: #d6342c;
+  }
+  .ya-st-finished {
+    background: #f0b429;
+  }
+  .ya-st-silent {
+    background: #4d4a52;
+  }
+  .ya-st-none {
+    background: repeating-linear-gradient(-45deg, #b9ad9a 0 2px, #f3ecdd 2px 6px);
+  }
+  .ya-st-unloaded {
+    background: repeating-linear-gradient(90deg, #cfc5b3 0 3px, #e6decd 3px 8px);
+  }
+  .ya-lane > .ya-mark {
+    width: 6px;
+    margin-left: -3px;
+    border: solid #fff;
+    border-width: 0 1px;
+  }
+  .ya-mark,
+  .ya-jumps i {
+    background: #1b2540;
+  }
+  .ya-ev-batch_done,
+  .ya-ev-list_done {
+    background: #f0b429 !important;
+  }
+  .ya-ev-stop,
+  .ya-ev-copy_bad {
+    background: #d6342c !important;
+  }
+  .ya-ev-limit_start {
+    background: #7a3fb4 !important;
+  }
+  .ya-jumps {
+    display: flex;
+    gap: 6px;
+    max-height: 80px;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .ya-jumps .ya-btn {
+    flex: none;
+    font-size: 12px;
+  }
+  .ya-jumps i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 2px;
+  }
+  .ya-box-quiet {
+    font-size: 12px;
+    color: #6d5f50;
+  }
+
+  /* A tall screen: the map takes the whole width, and the pill sits under it. */
+  @media (max-aspect-ratio: 1/1) {
+    .ya-mm {
+      width: min(640px, calc(100vw - 16px));
+    }
+    .ya-veil {
+      padding-right: 8px;
+      padding-left: 8px;
+    }
+    .ya-pill {
+      top: calc(var(--ya-top) + var(--ya-map-h) + 8px);
+      left: 8px;
+      max-width: calc(100vw - 16px);
+    }
+    .ya-box {
+      right: 8px;
+      left: auto;
+      max-width: calc(100vw - 16px);
+    }
+    .ya-box-open {
+      width: min(620px, calc(100vw - 16px));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ya-dot::after,
+    .ya-veil,
+    .ya-seat,
+    .ya-pill span::before {
+      animation: none !important;
+    }
+  }
+}
+
+@media (max-width: 560px) {
+  #yaldaq.ya-ui {
+    --ya-map-h: 98px;
+  }
+  #yaldaq {
+    .ya-mm {
+      padding: 4px;
+    }
+    /* No joke here: the next stop takes its row. The large map still has it. */
+    .ya-mm-lip {
+      display: none;
+    }
+    .ya-mm-screen {
+      grid-template:
+        'top' 17px
+        'sky' 1fr
+        'time' 10px
+        'work' 10px
+        'next' 15px / minmax(0, 1fr);
+      padding: 2px 8px 3px;
+    }
+    .ya-mm-top::after {
+      content: '›';
+      margin-left: auto;
+      font-size: 17px;
+      line-height: 10px;
+    }
+    .ya-mm-top b {
+      font-size: 14px;
+    }
+    .ya-mm-next {
+      justify-content: flex-start;
+      padding: 0;
+    }
+    .ya-mm-way {
+      inset: 0 20px 0 66px;
+    }
+    .ya-mm .ya-bar-w {
+      width: 66px;
+    }
+    .ya-mm .ya-bar-t {
+      margin-right: 20px;
+    }
+    .ya-mm-bonus {
+      left: calc(100% + 14px);
+    }
+    .ya-mm .ya-here .ya-plane {
+      width: 26px;
+      height: 26px;
+      left: -13px;
+      top: -23px;
+    }
+    .ya-mm .ya-dot {
+      width: 7px;
+      height: 7px;
+    }
+    .ya-seat-bars .ya-bar-gap {
+      font-size: 9px;
+      letter-spacing: 0.04em;
+    }
+    .ya-seat-head {
+      gap: 10px;
+    }
+    .ya-seat-head .ya-logo {
+      font-size: 16px;
+    }
+    .ya-tall .ya-seat-facts {
+      gap: 0 8px;
+      font-size: 12px;
+    }
+    .ya-seat-facts b {
+      font-size: 15px;
+    }
+    .ya-box-open {
+      padding: 0 8px 10px;
+    }
+    /* The stripes lie on the lower edge here, so the controls keep the width. */
+    .ya-box-open::before {
+      display: none;
+    }
+    .ya-box-open::after {
+      top: auto;
+      right: 14px;
+      left: 14px;
+      bottom: 3px;
+      width: auto;
+      height: 5px;
+    }
+    .ya-box-in {
+      padding: 9px 8px;
+    }
+    .ya-box .ya-seg .ya-btn {
+      padding: 4px 8px;
+    }
+    .ya-box-name {
+      padding-left: 12px;
+      font-size: 10.5px;
+    }
+    /* The day button says the day. */
+    .ya-box-time span {
+      display: none;
+    }
+  }
+}
+
+@keyframes ya-blink {
+  50% {
+    opacity: 0.1;
+  }
+}
+@keyframes ya-live {
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes ya-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ya-seat-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
