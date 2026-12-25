@@ -83,7 +83,7 @@ const softMax = (a: number, b: number, k: number): number =>
   (a + b + Math.sqrt((a - b) ** 2 + k * k)) / 2;
 
 /** The bone material: flat Lambert, with a cool light on each side that turns from the viewer. */
-function boneMaterial(): MeshLambertMaterial {
+export function boneMaterial(): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ vertexColors: true });
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
