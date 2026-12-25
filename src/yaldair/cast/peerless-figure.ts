@@ -5,6 +5,7 @@
 import {
   BackSide,
   Bone,
+  CatmullRomCurve3,
   Color,
   Euler,
   Float32BufferAttribute,
@@ -1064,38 +1065,10 @@ function drawing(f: Frame, guard: Vec3, fat: number): Stance {
 /** The blade and the sheath bend a little to the back, both on the same line. */
 const curve = (y: number): number => 0.05 * (y / SIZE.sheath) ** 2;
 
-/** `fat`: how thick it is. 1 is true to life. */
-function buildSword(look: Look, sides: number, fat: number): { sword: Group; sheath: Group } {
-  const sword = new Group();
-  const sheath = new Group();
-  sword.add(sheath);
-  const c = new Clay();
-  const g = SIZE.grip;
-  const w = 0.017 * fat;
+type Guard = (c: Clay, sides: number, fat: number) => void;
 
-  // The grip: gold below, black wrap above. The gold shows as diamonds between the bands.
-  c.loft(
-    null,
-    [
-      { p: [0, 0.02, 0], w, d: w * 1.25 },
-      { p: [0, g - 0.03, 0], w: w * 0.94, d: w * 1.18 },
-    ],
-    sides === 4 ? 4 : 6,
-    '#17151c',
-  );
-  const n = fat > 1.3 ? 4 : 5;
-  c.fine = true;
-  for (let i = 0; i < n; i++) {
-    const y = 0.052 + ((g - 0.1) * (i + 0.5)) / n;
-    const s = ((g - 0.1) / n) * 0.52;
-    c.box(null, [s, s, w * 2.62], [0, y, 0], GOLD, [0, 0, Math.PI / 4]);
-    c.box(null, [w * 2.12, s, s], [0, y, 0], GOLD, [Math.PI / 4, 0, 0]);
-  }
-  c.fine = false;
-  c.box(null, [w * 2.5, 0.042, w * 3.0], [0, g - 0.02, 0], '#8f8577');
-  c.box(null, [w * 2.4, 0.04, w * 2.9], [0, 0.03, 0], GOLD_LOW);
-
-  // The guard: two open halves, and small oval lobes around them.
+/** The guard: two open halves, and small lobes around them. */
+const plainGuard: Guard = (c, sides, fat) => {
   const r = 0.056 + 0.012 * fat;
   for (const k of [-1, 1]) {
     const arc: Ring[] = [];
@@ -1126,6 +1099,118 @@ function buildSword(look: Look, sides: number, fat: number): { sword: Group; she
       );
     }
   }
+};
+
+/**
+ * The guard as in the drawings, seen along the blade: a row of nine ovals on each flat side of the
+ * blade, and an open ring at its edge and at its back. The ovals make the soft outline.
+ */
+const petalGuard: Guard = (c) => {
+  const span = 0.285 * Math.PI;
+  const around = (a: number, r: number, y = 0): Vec3 => [Math.sin(a) * r, y, Math.cos(a) * r];
+  for (const k of [0, Math.PI]) {
+    // The plate below the ovals, and the rim on its inner side.
+    for (const [r, reach, high, deep, color] of [
+      [0.092, 1, 0.007, 0.02, GOLD_LOW],
+      [0.069, 0.95, 0.0125, 0.0055, GOLD],
+    ] as const)
+      c.loft(
+        null,
+        Array.from({ length: 7 }, (_, i): Ring => ({
+          p: around(k + span * reach * (i / 3 - 1), r),
+          w: high,
+          d: deep,
+        })),
+        4,
+        color,
+        [0, 1, 0],
+      );
+    c.fine = true;
+    for (let i = 0; i < 9; i++) {
+      const a = k + span * (i / 4 - 1);
+      c.loft(
+        null,
+        [
+          { p: around(a, 0.075), w: 0.0095, d: 0.0115 },
+          { p: around(a, 0.112), w: 0.0135, d: 0.0145 },
+          { p: around(a, 0.125), w: 0.0085, d: 0.0095 },
+        ],
+        6,
+        '#d0a850',
+        [Math.cos(a), 0, -Math.sin(a)],
+        1,
+        true,
+      );
+    }
+    c.fine = false;
+    // The arched bridge from the collar to the row.
+    c.loft(
+      null,
+      [
+        { p: around(k, 0.03, 0.006), w: 0.007, d: 0.006 },
+        { p: around(k, 0.05, 0.013), w: 0.006, d: 0.005 },
+        { p: around(k, 0.07, 0.006), w: 0.007, d: 0.006 },
+      ],
+      4,
+      GOLD,
+    );
+  }
+  // The two open rings. They join the ends of the rows.
+  for (const k of [-1, 1]) {
+    c.loft(
+      null,
+      Array.from({ length: 13 }, (_, i): Ring => {
+        const a = (i / 12) * Math.PI * 2;
+        return {
+          p: [k * (0.074 - Math.cos(a) * 0.044), 0, Math.sin(a) * 0.05],
+          w: 0.0125,
+          d: 0.0065,
+        };
+      }),
+      4,
+      GOLD,
+      [0, 1, 0],
+    );
+  }
+};
+
+/** `fat`: how thick it is. 1 is true to life. */
+function buildSword(
+  look: Look,
+  sides: number,
+  fat: number,
+  guard: Guard,
+): { sword: Group; sheath: Group } {
+  const sword = new Group();
+  const sheath = new Group();
+  sword.add(sheath);
+  const c = new Clay();
+  const g = SIZE.grip;
+  const w = 0.017 * fat;
+
+  // The grip: gold below, black wrap above. The gold shows as diamonds between the bands.
+  c.loft(
+    null,
+    [
+      { p: [0, 0.02, 0], w, d: w * 1.25 },
+      { p: [0, g - 0.03, 0], w: w * 0.94, d: w * 1.18 },
+    ],
+    sides === 4 ? 4 : 6,
+    '#17151c',
+  );
+  const n = fat > 1.3 ? 4 : 5;
+  c.fine = true;
+  for (let i = 0; i < n; i++) {
+    const y = 0.052 + ((g - 0.1) * (i + 0.5)) / n;
+    const s = ((g - 0.1) / n) * 0.52;
+    c.box(null, [s, s, w * 2.62], [0, y, 0], GOLD, [0, 0, Math.PI / 4]);
+    c.box(null, [w * 2.12, s, s], [0, y, 0], GOLD, [Math.PI / 4, 0, 0]);
+  }
+  c.fine = false;
+  c.box(null, [w * 2.5, 0.042, w * 3.0], [0, g - 0.02, 0], '#8f8577');
+  c.box(null, [w * 2.4, 0.04, w * 2.9], [0, 0.03, 0], GOLD_LOW);
+
+  guard(c, sides, fat);
 
   // The bare blade. The edge is brighter than the back.
   const long = SIZE.sheath - 0.045;
@@ -1179,6 +1264,7 @@ interface Setup {
   beside: Vec3;
   ready: Vec3;
   fat: number;
+  guard?: Guard;
   /** The size of the head, on top of its built size. */
   headSize?: number;
   marks: Omit<Figure['marks'], 'sword' | 'seat'>;
@@ -1191,7 +1277,7 @@ function assemble(o: Setup): Figure {
   root.add(seat, body.hips);
   cast(o.seat, look, seat);
   cast(body.clay, look, root);
-  const { sword, sheath } = buildSword(look, body.f.sides, o.fat);
+  const { sword, sheath } = buildSword(look, body.f.sides, o.fat, o.guard ?? plainGuard);
   root.add(sword);
   body.head.scale.setScalar(o.headSize ?? 1);
 
@@ -1335,7 +1421,7 @@ export const FIGURES: Versions<() => Figure> = {
   ink: buildInk,
   // The big head and the straight blocks of the rest of the cast.
   blocks: buildBlocks,
-  // Between them: sharp folded faces, a mane of large spikes, and a haori as wide as a cape.
+  // Between them: sharp folded faces, flat hair with a parting and loose strands, and a wide haori.
   folds: buildFolds,
 };
 
@@ -1737,8 +1823,8 @@ function buildFolds(): Figure {
       { p: [0, 0.01, 0.075], w: 0.045, d: 0.04 },
       { p: [0, 0.075, 0.03], w: 0.105, d: 0.1 },
       { p: [0, 0.17, 0.0], w: 0.13, d: 0.135 },
-      { p: [0, 0.3, 0.0], w: 0.13, d: 0.14 },
-      { p: [0, 0.38, -0.01], w: 0.09, d: 0.1 },
+      { p: [0, 0.3, 0.0], w: 0.124, d: 0.132 },
+      { p: [0, 0.37, -0.01], w: 0.08, d: 0.085 },
     ],
     8,
     SKIN,
@@ -1762,78 +1848,216 @@ function buildFolds(): Figure {
     mouth: [0.005, 0.06, 0.125],
     turn: 0.3,
   });
+  // The hair lies close to the skull. All of it starts at a parting on the crown and falls down.
+  /** A point on the hair of the skull. a: the way out from the front. e: the angle over the ears. */
+  const scalp = (a: number, e: number, out = 1): Vec3 => [
+    Math.sin(a) * Math.cos(e) * 0.156 * out,
+    0.275 + Math.sin(e) * 0.152 * out,
+    -0.02 + Math.cos(a) * Math.cos(e) * 0.162 * out,
+  ];
   clay.loft(
     head,
     [
-      { p: [0, 0.46, -0.04], w: 0.06, d: 0.07 },
-      { p: [0, 0.4, -0.02], w: 0.14, d: 0.15 },
-      { p: [0, 0.28, -0.03], w: 0.165, d: 0.165 },
-      { p: [0, 0.12, -0.09], w: 0.15, d: 0.11 },
-      { p: [0, 0.0, -0.11], w: 0.1, d: 0.06 },
+      ...[1.5, 1.15, 0.8, 0.45, 0.1].map((e): Ring => {
+        const [, y] = scalp(0, e);
+        return { p: [0, y, -0.02], w: Math.cos(e) * 0.155, d: Math.cos(e) * 0.161 };
+      }),
+      { p: [0, 0.19, -0.05], w: 0.143, d: 0.12 },
+      { p: [0, 0.09, -0.08], w: 0.125, d: 0.085 },
+      { p: [0, 0.01, -0.085], w: 0.085, d: 0.055 },
     ],
-    6,
+    12,
     hair[0],
   );
-  // Large spikes, each one a folded blade of paper with a sharp ridge.
-  const spike = (
-    p: Vec3,
+  /**
+   * A flat strand along a soft curve through the points. The part after the share `root` hangs
+   * free and sways.
+   */
+  const tress = (
     yaw: number,
-    len: number,
+    points: readonly Vec3[],
     w: number,
-    lift: readonly [number, number],
     color: string,
+    root: number,
+    o: { rows?: number; lift?: number; sway?: number; blunt?: number } = {},
   ): void => {
-    const s = strand(b, head, p, len, {
-      yaw,
-      sit: lift,
-      fly: [lift[0] + 0.12, lift[1] + 0.2],
-      sway: 0.07,
-      rate: 1.25,
+    const { rows = 6, lift = 0.1, sway = 0.05, blunt = 0 } = o;
+    const curve3 = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
+    const at = (u: number): Vec3 => {
+      const p = curve3.getPoint(u);
+      return [p.x, p.y, p.z];
+    };
+    const s = strand(b, head, at(root), 1, { yaw, sit: [0], fly: [lift], sway, rate: 1.25 });
+    const rings = Array.from({ length: rows + 1 }, (_, i): Ring => {
+      const u = i / rows;
+      const wide = w * (0.3 + 2.5 * u * (1 - u)) * Math.min(1, (1 - u) * 2.4 + blunt);
+      return {
+        p: at(u),
+        w: i === rows ? 0 : wide,
+        d: Math.min(0.012, wide * 0.8),
+        on: u <= root ? head : s.bones[0],
+      };
     });
-    clothe(
-      b,
-      s,
-      len,
-      [
-        [0, -0.02, w * 0.7, 0.03],
-        [0.4, 0.02, w, 0.035],
-        [1, 0, 0, 0],
-      ],
-      3,
-      color,
-    );
+    clay.loft(head, rings, 4, color, [Math.cos(yaw), 0, -Math.sin(yaw)], 1, true);
   };
+  /** A point on the parting: a line on the crown from the front to the back. */
+  const parting = (z: number, side: number): Vec3 => [
+    0.012 + side * 0.01,
+    0.274 + 0.152 * Math.sqrt(1 - ((z + 0.02) / 0.162) ** 2),
+    z,
+  ];
+  const tone = (i: number): string => hair[i % 3] ?? hair[0];
+  // The line of the parting closes the gap between the two sides.
+  clay.loft(
+    head,
+    [0.07, 0.03, -0.02, -0.07, -0.115, -0.15].map((z): Ring => {
+      const [x, y] = parting(z, 0);
+      return { p: [x, y, z], w: 0.016, d: 0.009 };
+    }),
+    4,
+    hair[0],
+  );
   const roll = createRandom(12);
-  for (let i = 0; i < 11; i++) {
-    const a = 1.3 + ((2 * Math.PI - 2.6) * i) / 10;
-    spike(
-      [Math.sin(a) * 0.125, 0.34, Math.cos(a) * 0.125 - 0.02],
+  // The sides and the back: compact locks to the jaw and the shoulders.
+  for (let i = 0; i < 13; i++) {
+    const a = 1.12 + ((2 * Math.PI - 2.24) * i) / 12;
+    const end = [-0.045, 0.02, -0.01, 0.045][i % 4] ?? 0;
+    const [x, , z] = scalp(a, 0);
+    const wave = (i % 2 ? 1 : -1) * (0.012 + roll() * 0.014);
+    const tip = 0.93 + roll() * 0.16;
+    tress(
       a,
-      0.42 + (i % 2) * 0.09 + roll() * 0.05,
-      0.075,
-      [0.22 + roll() * 0.12, 0.15 + (i % 2) * 0.3],
-      hair[i % 3] ?? hair[0],
+      [
+        parting(-0.03 + Math.cos(a) * 0.07, Math.sin(a) > 0 ? 1 : -1),
+        scalp(a, 0.85, 1.02),
+        scalp(a, 0.2, 1.02),
+        [x * 1.0 + wave * Math.cos(a), 0.14, z - wave * Math.sin(a)],
+        [x * tip - wave * Math.cos(a), end, z * tip + wave * Math.sin(a)],
+      ],
+      0.042,
+      tone(i),
+      0.5,
     );
   }
-  for (let i = 0; i < 7; i++) {
-    const a = 0.5 + (i / 7) * Math.PI * 2;
-    spike(
-      [Math.sin(a) * 0.07, 0.43, Math.cos(a) * 0.07 - 0.03],
-      a,
-      0.27 + roll() * 0.08,
-      0.065,
-      [0.75 + roll() * 0.3, 0.1],
-      hair[(i + 1) % 3] ?? hair[0],
+  // The bangs. They leave skin between them, so both eyes stay free. The longest one falls between
+  // the eyes and turns to his left cheek.
+  for (const [start, brow, x, y, w, i] of [
+    [-0.02, -0.03, -0.03, 0.185, 0.026, 1],
+    [-0.05, -0.072, -0.092, 0.196, 0.028, 0],
+    [-0.08, -0.12, -0.132, 0.12, 0.024, 2],
+    [0.0, 0.0, 0.03, 0.085, 0.03, 0],
+    [0.02, 0.025, 0.012, 0.14, 0.018, 2],
+    [0.05, 0.068, 0.082, 0.2, 0.026, 1],
+    [0.08, 0.115, 0.13, 0.11, 0.024, 0],
+  ] as const) {
+    const bow = (v: number): number => Math.sqrt(1 - (v / 0.19) ** 2);
+    tress(
+      x * 5,
+      [
+        parting(0.05, Math.sign(start)),
+        [start * 0.9 + 0.006, 0.378, -0.02 + 0.136 * bow(start)],
+        [brow, 0.285, -0.02 + 0.178 * bow(brow)],
+        [(brow + x) / 2 + (x - brow) * 0.1, (0.27 + y) / 2, -0.02 + 0.187 * bow(brow)],
+        [x, y, -0.02 + 0.182 * bow(x)],
+      ],
+      w,
+      tone(i),
+      0.45,
+      { lift: 0.06, sway: 0.035 },
     );
   }
-  for (const [x, len, w, yaw] of [
-    [-0.13, 0.3, 0.04, -1.0],
-    [-0.055, 0.13, 0.036, -0.3],
-    [0.012, 0.22, 0.03, 0.05],
-    [0.065, 0.15, 0.042, 0.25],
-    [0.155, 0.34, 0.036, 1.5],
-  ] as const)
-    spike([x * 0.8, 0.39, 0.125 - Math.abs(x) * 0.3], yaw, len, w, [0.14, -0.1], hair[1]);
+  // A few thin strays lift away: two at the crown, the others near the ears and at the tips.
+  clay.fine = true;
+  for (const [a, e, points] of [
+    [
+      -1.45,
+      0.05,
+      [
+        [0.028, -0.012],
+        [0.05, -0.06],
+        [0.03, -0.12],
+        [0.05, -0.165],
+      ],
+    ],
+    [
+      -1.8,
+      -0.2,
+      [
+        [0.03, 0.0],
+        [0.052, -0.035],
+        [0.05, -0.08],
+      ],
+    ],
+    [
+      -1.1,
+      -0.6,
+      [
+        [0.016, -0.05],
+        [0.036, -0.09],
+        [0.02, -0.12],
+      ],
+    ],
+    [
+      1.5,
+      0.2,
+      [
+        [0.03, 0.008],
+        [0.066, -0.02],
+        [0.074, -0.075],
+        [0.055, -0.11],
+      ],
+    ],
+    [
+      1.2,
+      -0.45,
+      [
+        [0.022, -0.045],
+        [0.044, -0.09],
+        [0.03, -0.125],
+      ],
+    ],
+    [
+      1.95,
+      -0.3,
+      [
+        [0.03, -0.05],
+        [0.028, -0.1],
+        [0.056, -0.13],
+      ],
+    ],
+    [
+      -2.3,
+      1.0,
+      [
+        [0.022, 0.02],
+        [0.05, 0.012],
+      ],
+    ],
+    [
+      2.6,
+      0.7,
+      [
+        [0.03, 0.012],
+        [0.055, -0.02],
+        [0.05, -0.05],
+      ],
+    ],
+  ] as const) {
+    const from = scalp(a, e);
+    const out = points.map(([r, y]): Vec3 => [
+      from[0] + Math.sin(a) * r,
+      from[1] + y,
+      from[2] + Math.cos(a) * r,
+    ]);
+    tress(a, [scalp(a, e + 0.25, 0.98), from, ...out], 0.0065, hair[0], 0.2, {
+      rows: 7,
+      lift: 0.2,
+      sway: 0.09,
+      blunt: 0.4,
+    });
+  }
+
+  clay.fine = false;
 
   const c = new Clay();
   const dusk = ['#a39bab', '#857e93', '#746d86', '#958da2'] as const;
@@ -1860,6 +2084,7 @@ function buildFolds(): Figure {
     look: flatLook(),
     seat: c,
     fat: 1.4,
+    guard: petalGuard,
     idle: [0.63, 1.25, 0.34],
     beside: [0.62, 1.98, 0.32],
     ready: [0.05, 1.98, 0.32],
