@@ -156,8 +156,7 @@ export function buildWreck(L: Layout, rearrange?: Rearrange): Wreck {
     screen.g.position.set(1.62, 1.12, -4.62);
     screen.g.rotation.set(-0.12, -0.3, -0.2);
   } else {
-    const [su, sv] = rearrange?.([-0.55, 6.35]) ?? [-0.55, 6.35];
-    screen.g.position.set(su, 0.4, sv);
+    screen.g.position.set(-0.55, 0.4, 6.35);
     screen.g.rotation.set(-0.5, 0.4, 0.16);
   }
   root.add(screen.g);

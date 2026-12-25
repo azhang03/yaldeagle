@@ -328,7 +328,7 @@ export function buildRoom(L: Layout, rearrange: Rearrange = (place) => place): G
   const papers: typeof scatter = (k, n, place, color) => {
     const moved = (): FloorPoint => {
       const p = place();
-      return rearrange([p[0], p[1]]) ?? [p[0], p[1]];
+      return rearrange(p) ?? p;
     };
     scatter(k, n, moved, color);
   };
