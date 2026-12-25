@@ -1,0 +1,1012 @@
+/* The cards beside a character: the pilot license, the boarding pass, and the luggage tag. Each
+   is a real object of paper or plastic, so it has its own light colors. The accents come from the
+   custom properties of the HUD, with a fallback. No rule sets visibility: visible. */
+#yaldaq {
+  .ya-cardbox {
+    --c-blue: var(--ya-accent, #1f63c4);
+    --c-amber: var(--ya-accent-2, #f0a21c);
+    --c-ink: #232a36;
+    --c-soft: #626b7a;
+    --c-line: #d9d2bf;
+    --c-ok: var(--ya-ok, #23854c);
+    --c-warn: var(--ya-warn, #b45a00);
+    --c-err: var(--ya-err, #c9302a);
+    position: absolute;
+    z-index: 10;
+    top: calc(var(--ya-top, 60px) + 8px);
+    right: 16px;
+    width: min(380px, calc(100% - 32px));
+    max-height: calc(100% - var(--ya-top, 60px) - 24px);
+    display: flex;
+    flex-direction: column;
+    color: var(--c-ink);
+    font:
+      14px/1.35 system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    outline: none;
+
+    &,
+    & * {
+      box-sizing: border-box;
+    }
+    &[hidden],
+    & [hidden] {
+      display: none;
+    }
+    & :is(p, h3, h4, dl, dd, ul) {
+      margin: 0;
+      padding: 0;
+    }
+    & :focus-visible {
+      outline: 3px solid var(--c-amber);
+      outline-offset: 2px;
+    }
+    small {
+      color: var(--c-soft);
+      font-size: 12px;
+      font-weight: 400;
+    }
+  }
+  .ya-cardbox-in {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-radius: 14px;
+    transform-origin: 85% 0;
+    animation: ya-swing 0.55s cubic-bezier(0.25, 1.45, 0.45, 1) both;
+  }
+  .ya-card-x {
+    position: absolute;
+    z-index: 2;
+    top: -10px;
+    right: -10px;
+    width: 38px;
+    height: 38px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #232a36;
+    color: #fff;
+    font:
+      700 15px/1 system-ui,
+      sans-serif;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Shared parts. */
+  .ya-cardbox .ya-news {
+    margin: 0 0 8px;
+    padding: 6px 9px;
+    border-radius: 5px;
+    background: #ffe2a3;
+    color: #5a3a00;
+    font-size: 12.5px;
+    font-weight: 600;
+
+    &:empty {
+      display: none;
+    }
+  }
+  .ya-cardbox .ya-dim {
+    color: var(--c-soft);
+    font-size: 13px;
+  }
+  .ya-cardbox .ya-quip {
+    color: var(--c-soft);
+    font-size: 13px;
+    font-style: italic;
+  }
+  .ya-cardbox .ya-bad {
+    color: var(--c-err);
+  }
+  .ya-cardbox .ya-meter {
+    display: block;
+    height: 9px;
+    margin-top: 5px;
+    border-radius: 5px;
+    background: rgba(35, 42, 54, 0.13);
+    overflow: hidden;
+
+    i {
+      display: block;
+      height: 100%;
+      border-radius: 5px;
+      background: var(--c-blue);
+    }
+    &.ya-b-amber i {
+      background: var(--c-amber);
+    }
+    &.ya-b-red i {
+      background: #d6453d;
+    }
+  }
+  .ya-cardbox :is(.ya-id-band, .ya-pass header) .ya-eagle {
+    width: 24px;
+    height: 20px;
+    flex: none;
+  }
+  .ya-barcode {
+    display: block;
+  }
+
+  /* The pilot license: a plastic card, tucked into the page of a logbook. */
+  .ya-id {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 104px 1fr;
+    gap: 0 14px;
+    padding: 0 14px 12px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #fff;
+    background:
+      linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.75) 50%, transparent 58%),
+      repeating-radial-gradient(
+        circle at 88% 120%,
+        rgba(31, 99, 196, 0.13) 0 1px,
+        transparent 1px 7px
+      ),
+      linear-gradient(160deg, #eef6ff, #cfe2f6 60%, #f8e9c9);
+    box-shadow:
+      0 3px 8px rgba(10, 16, 34, 0.35),
+      inset 0 0 0 1px rgba(31, 99, 196, 0.25);
+  }
+  .ya-id-band {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 -14px 11px;
+    padding: 8px 14px 7px;
+    background: linear-gradient(#2f76d8, var(--c-blue));
+    border-bottom: 4px solid var(--c-amber);
+    color: #fff;
+    font-size: 15px;
+    letter-spacing: 0.06em;
+
+    span {
+      font-size: 13px;
+      font-weight: 600;
+    }
+  }
+  .ya-id-photo {
+    height: 125px;
+    padding: 3px;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px rgba(35, 42, 54, 0.35);
+    overflow: hidden;
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+  .ya-id dl {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ya-id dt {
+    color: #45618a;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .ya-id-name dd {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .ya-id-flies {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+
+    dd {
+      font-size: 17px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+  }
+  .ya-id-can {
+    margin-top: 5px;
+  }
+  .ya-id-can dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 9px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ya-id-can i {
+    font-style: normal;
+
+    &::before {
+      margin-right: 3px;
+      font-weight: 900;
+    }
+    &.ya-yes::before {
+      content: '✓';
+      color: var(--c-ok);
+    }
+    &.ya-no::before {
+      content: '✗';
+      color: var(--c-err);
+    }
+  }
+  .ya-suspended {
+    position: absolute;
+    right: 7px;
+    bottom: 57px;
+    padding: 2px 9px 1px;
+    border: 4px double #c81d17;
+    border-radius: 6px;
+    color: #c81d17;
+    font:
+      900 25px/1.1 Impact,
+      'Arial Narrow',
+      'Arial Black',
+      sans-serif;
+    letter-spacing: 0.06em;
+    transform: rotate(-13deg);
+    mix-blend-mode: multiply;
+    opacity: 0.88;
+    animation: ya-stamp 0.3s 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+    pointer-events: none;
+  }
+  .ya-log {
+    margin: -12px 8px 0;
+    padding: 24px 14px 12px;
+    border-radius: 0 0 8px 8px;
+    background:
+      linear-gradient(90deg, transparent 0 7px, rgba(214, 69, 61, 0.28) 7px 8px, transparent 8px),
+      #fcf8ec;
+    box-shadow: 0 12px 30px rgba(5, 10, 25, 0.4);
+
+    > div + div,
+    > details {
+      margin-top: 9px;
+    }
+    h4 {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 3px;
+      font-size: 13px;
+    }
+  }
+  .ya-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 7px;
+
+    i {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    b {
+      font-size: 18px;
+    }
+    span {
+      color: var(--c-soft);
+      font-size: 13px;
+    }
+  }
+  .ya-cardbox .ya-t-ok :is(i, b) {
+    color: var(--c-ok);
+  }
+  .ya-cardbox .ya-t-warn :is(i, b) {
+    color: var(--c-warn);
+  }
+  .ya-cardbox .ya-t-err :is(i, b) {
+    color: var(--c-err);
+  }
+  .ya-cardbox .ya-t-off :is(i, b) {
+    color: var(--c-soft);
+  }
+  .ya-job {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 10px;
+    padding: 7px 10px 8px;
+    border-radius: 6px;
+    background: #e7effa;
+
+    > span {
+      width: 100%;
+      color: #45618a;
+      font-size: 12px;
+    }
+    > b {
+      font-size: 19px;
+    }
+    > em {
+      font-size: 15px;
+      font-style: normal;
+      font-weight: 700;
+    }
+    > :is(p, small, .ya-meter) {
+      width: 100%;
+    }
+    p {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 7px;
+      font-size: 13px;
+    }
+    &.ya-none {
+      background: rgba(35, 42, 54, 0.07);
+    }
+  }
+  .ya-pair {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 10px;
+    font-size: 14px;
+
+    b {
+      font-size: 16px;
+    }
+    span + span {
+      color: var(--c-soft);
+    }
+  }
+  .ya-gates {
+    display: flex;
+    gap: 5px;
+
+    i {
+      flex: 1;
+      max-width: 48px;
+      height: 25px;
+      border: 1.5px solid #aeb6c2;
+      border-radius: 5px 5px 0 0;
+      color: #7c8593;
+      font:
+        700 12px/23px system-ui,
+        sans-serif;
+      text-align: center;
+    }
+    .ya-gate-done {
+      border-color: var(--c-ok);
+      background: var(--c-ok);
+      color: #fff;
+    }
+    .ya-gate-now {
+      border-color: var(--c-amber);
+      border-width: 2px;
+      background: linear-gradient(0deg, #ffcf7a var(--k, 0%), #fff var(--k, 0%));
+      color: var(--c-ink);
+      line-height: 22px;
+    }
+  }
+  .ya-tiles {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.15fr;
+    gap: 6px;
+  }
+  .ya-tile {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 7px;
+    border: 1px solid var(--c-line);
+    border-radius: 6px;
+    background: #fff;
+
+    > span {
+      color: var(--c-soft);
+      font-size: 11.5px;
+    }
+    > b {
+      font-size: 15.5px;
+      line-height: 1.2;
+    }
+    .ya-meter {
+      height: 6px;
+      margin: 3px 0;
+    }
+    > small {
+      font-size: 11px;
+      line-height: 1.25;
+    }
+  }
+  .ya-cardbox .ya-stamps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px 8px;
+    padding: 4px 0 2px;
+    list-style: none;
+  }
+  .ya-stamp {
+    --s: #1d4f9e;
+    display: flex;
+    flex-direction: column;
+    padding: 2px 9px 3px;
+    border: 2px solid var(--s);
+    border-radius: 5px;
+    color: var(--s);
+    text-align: center;
+    line-height: 1.2;
+    transform: rotate(-3deg);
+    opacity: 0.9;
+
+    b {
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+    }
+    span {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    &.ya-s1 {
+      --s: #a2281f;
+      border-radius: 16px;
+      transform: rotate(2.5deg);
+    }
+    &.ya-s2 {
+      --s: #21703a;
+      border-style: double;
+      border-width: 4px;
+      padding: 0 7px 1px;
+      transform: rotate(-1.5deg);
+    }
+    &.ya-s3 {
+      --s: #6d3a94;
+      border-radius: 12px 3px;
+      transform: rotate(3.5deg);
+    }
+    &.ya-s-none {
+      --s: #8c93a0;
+      border: 2px dashed;
+      padding: 2px 9px 3px;
+    }
+    &.ya-s-full {
+      background: var(--s);
+      color: #fff;
+    }
+  }
+  .ya-more {
+    border-top: 1px dashed #c4bba2;
+
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      color: var(--c-blue);
+      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+      &::before {
+        content: '▸';
+      }
+    }
+    &[open] summary::before {
+      content: '▾';
+    }
+    /* No feed yet: nothing to unfold. */
+    &:has(> div:empty) {
+      display: none;
+    }
+  }
+  .ya-fact {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 4px 0;
+    border-bottom: 1px solid #ebe4d1;
+    font-size: 13.5px;
+
+    dt {
+      color: var(--c-soft);
+    }
+    dd {
+      font-weight: 700;
+      text-align: right;
+    }
+    small {
+      display: block;
+    }
+  }
+
+  /* The boarding pass: a wide ticket with a torn stub. */
+  .ya-pass {
+    display: flex;
+    filter: drop-shadow(0 8px 16px rgba(5, 10, 25, 0.45));
+    padding: 0 12px 26px 0;
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0 -13px;
+      padding: 7px 13px;
+      background: var(--c-blue);
+      border-bottom: 4px solid var(--c-amber);
+      color: #fff;
+      font-size: 16px;
+
+      span {
+        margin-left: auto;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+    }
+    .ya-quip {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed #b9c2cf;
+    }
+    .ya-news {
+      margin: 8px 0 0;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 7px 0 10px;
+    }
+    dd {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+  }
+  .ya-pass :is(dt, .ya-pass-who span) {
+    color: #55719a;
+    font-size: 11px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .ya-pass-main {
+    flex: 1;
+    min-width: 0;
+    padding: 0 13px 12px;
+    background: #fdfdfb;
+    border-radius: 10px 0 0 10px;
+    overflow: hidden;
+    border-right: 2px dashed #b5bfcc;
+  }
+  .ya-stub {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    width: 60px;
+    flex: none;
+    padding: 30px 0 10px 6px;
+    background: #fdfdfb;
+    border-radius: 0 10px 10px 0;
+    /* The torn edge. */
+    clip-path: polygon(
+      4px 0,
+      100% 0,
+      100% 100%,
+      5px 100%,
+      1px 94%,
+      7px 89%,
+      2px 83%,
+      6px 77%,
+      0 70%,
+      7px 64%,
+      3px 57%,
+      6px 51%,
+      1px 44%,
+      7px 38%,
+      2px 31%,
+      6px 25%,
+      0 18%,
+      6px 12%,
+      2px 6%
+    );
+    transform: translate(5px, 5px) rotate(2.2deg);
+    transform-origin: 0 0;
+
+    b {
+      font-size: 17px;
+      letter-spacing: 0.03em;
+    }
+    i {
+      color: #55719a;
+      font-size: 11px;
+      font-style: normal;
+      line-height: 1;
+    }
+    div {
+      position: relative;
+      flex: 1;
+      width: 34px;
+      min-height: 90px;
+      margin: 8px 0;
+      overflow: hidden;
+    }
+    .ya-barcode {
+      position: absolute;
+      top: 0;
+      left: 34px;
+      width: 400px;
+      height: 34px;
+      transform: rotate(90deg);
+      transform-origin: 0 0;
+    }
+    span {
+      max-width: 54px;
+      font-size: 9.5px;
+      line-height: 1.15;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+  }
+  .ya-pass-who {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-top: 9px;
+
+    svg {
+      width: 74px;
+      height: 58px;
+      flex: none;
+      padding: 3px;
+      border-radius: 7px;
+      background: #27375a;
+    }
+    span {
+      display: block;
+    }
+    b {
+      font-size: 20px;
+      line-height: 1.1;
+    }
+  }
+  .ya-pass-route {
+    display: grid;
+    grid-template-columns: 1fr 56px 1fr;
+    align-items: center;
+    margin-top: 7px;
+
+    b {
+      display: block;
+      font-size: 29px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.02em;
+    }
+    div:last-child {
+      text-align: right;
+    }
+    .ya-route-plane {
+      width: 56px;
+    }
+  }
+  .ya-main {
+    padding: 8px 11px 9px;
+    border-radius: 7px;
+    background: #e7effa;
+
+    > span {
+      display: block;
+      color: #45618a;
+      font-size: 12px;
+    }
+    > b {
+      display: block;
+      font-size: 25px;
+      line-height: 1.15;
+    }
+    > small {
+      display: block;
+      margin-top: 1px;
+    }
+  }
+  .ya-both {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    margin-top: 9px;
+
+    span:not(.ya-meter) {
+      display: block;
+      color: #45618a;
+      font-size: 12px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    b {
+      display: block;
+      font-size: 15px;
+      line-height: 1.2;
+    }
+    small {
+      display: block;
+      line-height: 1.25;
+    }
+    .ya-meter {
+      margin-bottom: 3px;
+    }
+  }
+  .ya-three {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 9px;
+    text-align: center;
+
+    span {
+      display: block;
+      color: #45618a;
+      font-size: 12px;
+    }
+    b {
+      font-size: 15px;
+    }
+  }
+  .ya-next {
+    margin-top: 9px;
+    padding-top: 7px;
+    border-top: 1px solid #dde4ed;
+
+    span,
+    b,
+    small {
+      display: block;
+    }
+    span {
+      color: #45618a;
+      font-size: 12px;
+    }
+    b {
+      font-size: 15px;
+    }
+  }
+  .ya-dials {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+
+    th {
+      padding: 3px 0;
+      font-weight: 400;
+      text-align: left;
+    }
+    td {
+      width: 30%;
+      padding: 3px 0 3px 8px;
+      font-weight: 700;
+      text-align: right;
+    }
+    thead th {
+      color: #45618a;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+    .ya-sub th {
+      padding-top: 5px;
+      color: var(--c-soft);
+      font-size: 12px;
+    }
+    .ya-dial-top b {
+      font-size: 22px;
+      line-height: 1.1;
+    }
+    .ya-dial-top th {
+      font-weight: 700;
+    }
+  }
+
+  /* The luggage tag of the dead, on a grey toe. */
+  .ya-cardbox[data-kind='tag'] {
+    width: 270px;
+
+    .ya-cardbox-in {
+      padding: 0 14px 20px;
+      transform-origin: 50% 40px;
+      animation: ya-dangle 1.5s ease-out both;
+    }
+  }
+  .ya-toe {
+    display: block;
+    width: 170px;
+    margin: 0 auto -27px;
+    position: relative;
+    z-index: 1;
+  }
+  .ya-tag {
+    position: relative;
+    padding: 44px 16px 14px;
+    background:
+      repeating-linear-gradient(100deg, rgba(120, 84, 20, 0.05) 0 2px, transparent 2px 9px), #ecd9a8;
+    clip-path: polygon(24% 0, 76% 0, 100% 40px, 100% 100%, 0 100%, 0 40px);
+    text-align: center;
+
+    h3 {
+      font-size: 19px;
+      line-height: 1.2;
+    }
+    p {
+      margin-top: 7px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    p span {
+      display: block;
+      color: #7a6431;
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .ya-tag-joke {
+      padding: 9px 0 10px;
+      border-top: 1px dashed #a98f52;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+    .ya-barcode {
+      width: 100%;
+      height: 34px;
+      mix-blend-mode: multiply;
+    }
+  }
+  .ya-hole {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    border: 6px solid #c98d2b;
+    border-radius: 50%;
+    background: #1a2340;
+  }
+  .ya-tag-firm {
+    display: block;
+    color: #7a6431;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .ya-tag-code {
+    display: block;
+    font-size: 62px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 0.03em;
+  }
+
+  /* A tall screen: a sheet from the bottom. It scrolls inside. */
+  @media (max-aspect-ratio: 1/1) {
+    .ya-cardbox,
+    .ya-cardbox[data-kind='tag'] {
+      top: auto;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      max-height: 55%;
+      border-radius: 16px 16px 0 0;
+      background: #18233f;
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+      animation: ya-sheet 0.42s cubic-bezier(0.25, 1.25, 0.45, 1) both;
+
+      /* The sheet goes a little too high at first. This part fills the gap under it. */
+      &::after {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        height: 40px;
+        background: #18233f;
+      }
+      .ya-cardbox-in {
+        width: 100%;
+        max-width: 420px;
+        margin: 0 auto;
+        padding: 14px 12px calc(14px + env(safe-area-inset-bottom));
+        border-radius: 0;
+        animation: none;
+      }
+      .ya-card-x {
+        top: 8px;
+        right: 8px;
+      }
+    }
+    .ya-cardbox[data-kind='tag'] .ya-cardbox-in {
+      max-width: 290px;
+      padding-top: 0;
+    }
+    .ya-id-band,
+    .ya-pass header {
+      padding-right: 44px;
+    }
+    /* A smaller photo, so the state and the task show at once. */
+    .ya-id {
+      grid-template-columns: 84px 1fr;
+    }
+    .ya-id-photo {
+      height: 101px;
+    }
+    .ya-id dl {
+      gap: 2px;
+    }
+    .ya-id-can {
+      margin-top: 2px;
+    }
+    .ya-suspended {
+      bottom: 41px;
+      font-size: 21px;
+    }
+    .ya-pass header {
+      border-radius: 10px 0 0 0;
+    }
+  }
+}
+
+@keyframes ya-swing {
+  from {
+    transform: translateX(60px) rotate(9deg);
+    opacity: 0;
+  }
+}
+@keyframes ya-dangle {
+  0% {
+    transform: rotate(26deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  30% {
+    transform: rotate(-13deg);
+  }
+  55% {
+    transform: rotate(7deg);
+  }
+  78% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes ya-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes ya-stamp {
+  from {
+    transform: rotate(-22deg) scale(2.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #yaldaq .ya-cardbox,
+  #yaldaq .ya-cardbox * {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,533 @@
+// The card beside a character after a tap: a pilot license for the two leads, a boarding pass for
+// the other living, and a luggage tag on a toe for the dead. The frames and the pictures are here.
+// The values come from card-content.ts, and update() writes only the parts that changed.
+import './cards.css';
+import type { Model } from '../data/model';
+import {
+  LEAD_NAME,
+  PASSES,
+  TAGS,
+  cardParts,
+  isLead,
+  isPass,
+  type HudContext,
+  type LeadId,
+  type PassId,
+  type Subject,
+} from './card-content';
+
+export type { HudContext, Subject } from './card-content';
+
+export interface Card {
+  readonly root: HTMLElement;
+  show(subject: Subject): void;
+  /** Writes the values at the play time. null: there is no feed yet. */
+  update(ctx: HudContext | null): void;
+  /** The place of the open card in the host, in px. null: no card is open. */
+  measure(): { left: number; top: number; width: number; height: number } | null;
+  hide(): void;
+}
+
+type Box = readonly [x: number, y: number, w: number, h: number, fill: string];
+const boxes = (list: readonly Box[]): string =>
+  list
+    .map(([x, y, w, h, c]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`)
+    .join('');
+const picture = (w: number, h: number, inner: string, cls = 'ya-art'): string =>
+  `<svg class="${cls}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
+
+const HAIR = '#3a2316';
+const SKIN = '#e7b694';
+const FUR = '#94551f';
+const PHOTO: Readonly<Record<LeadId, string>> = {
+  michael: picture(
+    100,
+    120,
+    boxes([
+      [0, 0, 100, 120, '#b7cfe4'],
+      [0, 78, 100, 42, '#a6c0d7'],
+      [8, 100, 84, 20, '#cfd2d7'],
+      [38, 88, 24, 15, '#1f4b9a'],
+      [41, 86, 18, 12, '#d79f7c'],
+      [30, 103, 3, 17, '#2b3350'],
+      [67, 103, 3, 17, '#2b3350'],
+      [38, 111, 24, 3, '#1f4b9a'],
+      [44, 107, 6, 4, '#1f4b9a'],
+      [27, 32, 46, 58, SKIN],
+      [21, 52, 7, 14, '#d79f7c'],
+      [72, 52, 7, 14, '#d79f7c'],
+      [20, 14, 60, 22, HAIR],
+      [14, 22, 14, 28, HAIR],
+      [72, 22, 14, 28, HAIR],
+      [26, 7, 14, 10, HAIR],
+      [44, 4, 16, 12, HAIR],
+      [62, 8, 13, 10, HAIR],
+      [30, 34, 10, 5, HAIR],
+      [52, 34, 12, 4, HAIR],
+      [24, 12, 9, 6, '#5d3b26'],
+      [47, 8, 9, 6, '#5d3b26'],
+      [66, 16, 9, 6, '#5d3b26'],
+      [17, 28, 6, 8, '#5d3b26'],
+      [36, 19, 8, 6, '#5d3b26'],
+      [32, 42, 13, 4, HAIR],
+      [55, 42, 13, 4, HAIR],
+      [32, 49, 14, 12, '#fff'],
+      [54, 49, 14, 12, '#fff'],
+      [37, 51, 7, 8, '#6b3f22'],
+      [57, 51, 7, 8, '#6b3f22'],
+      [39, 53, 3, 4, '#160c06'],
+      [59, 53, 3, 4, '#160c06'],
+      [46, 58, 8, 10, '#d79f7c'],
+      [36, 69, 28, 3, '#5a3a28'],
+      [33, 73, 34, 14, '#5c1420'],
+      [35, 73, 30, 5, '#fff'],
+      [42, 82, 16, 5, '#e2757e'],
+    ]),
+  ),
+  // The bear stands much too close to the camera, so the face does not fit.
+  freddy: picture(
+    100,
+    120,
+    boxes([[0, 0, 100, 120, '#b7cfe4']]) +
+      `<g transform="rotate(-7 50 60)">${boxes([
+        [94, -4, 24, 26, '#7a4417'],
+        [-14, 6, 128, 130, FUR],
+        [-14, 6, 128, 5, '#a8652a'],
+        [-4, -12, 108, 20, '#17161e'],
+        [-4, 2, 108, 3, '#33313f'],
+        [8, 16, 34, 8, '#1a110b'],
+        [58, 16, 34, 8, '#1a110b'],
+        [4, 28, 40, 31, '#1a110b'],
+        [56, 28, 40, 31, '#1a110b'],
+        [9, 32, 30, 24, '#eef5f9'],
+        [61, 32, 30, 24, '#eef5f9'],
+        [20, 34, 15, 19, '#3f93dc'],
+        [65, 34, 15, 19, '#3f93dc'],
+        [24, 39, 7, 9, '#0b1420'],
+        [69, 39, 7, 9, '#0b1420'],
+        [21, 35, 5, 5, '#fff'],
+        [66, 35, 5, 5, '#fff'],
+        [-4, 66, 108, 26, '#c5843f'],
+        [34, 57, 32, 16, '#120e0d'],
+        [38, 59, 10, 4, '#4b4648'],
+        [10, 74, 4, 4, '#7a4417'],
+        [20, 80, 4, 4, '#7a4417'],
+        [76, 80, 4, 4, '#7a4417'],
+        [87, 74, 4, 4, '#7a4417'],
+        [0, 90, 100, 21, '#1c0f08'],
+        [2, 90, 14, 13, '#f3ecd6'],
+        [18, 90, 14, 13, '#f3ecd6'],
+        [34, 90, 14, 13, '#f3ecd6'],
+        [50, 90, 14, 13, '#f3ecd6'],
+        [66, 90, 14, 13, '#f3ecd6'],
+        [82, 90, 14, 13, '#f3ecd6'],
+        [-4, 111, 108, 30, '#b27232'],
+      ])}</g>`,
+  ),
+};
+
+const BONE = '#dfe7ee';
+const DARK = '#26303a';
+const monkey = (x: number, hands: readonly Box[]): Box[] => [
+  [x - 3, 24, 5, 8, '#6d4526'],
+  [x + 16, 24, 5, 8, '#6d4526'],
+  [x, 14, 18, 24, '#6d4526'],
+  [x + 3, 21, 12, 15, '#d9a878'],
+  [x + 5, 23, 3, 4, DARK],
+  [x + 10, 23, 3, 4, DARK],
+  [x + 6, 31, 6, 2, '#5c1420'],
+  [x + 1, 38, 16, 18, '#5b3820'],
+  ...hands.map(([dx, y, w, h, c]): Box => [x + dx, y, w, h, c]),
+];
+const PAW = '#8b5a33';
+const PICTURE: Readonly<Record<PassId, string>> = {
+  dididragon: picture(
+    64,
+    60,
+    boxes([
+      [17, 4, 22, 17, BONE],
+      [3, 11, 20, 11, BONE],
+      [21, 9, 5, 6, DARK],
+      [30, 7, 5, 6, DARK],
+      [5, 13, 3, 3, DARK],
+      [4, 22, 3, 5, BONE],
+      [10, 22, 3, 5, BONE],
+      [16, 22, 3, 5, BONE],
+      [6, 35, 22, 5, BONE],
+      [7, 31, 3, 4, BONE],
+      [13, 31, 3, 4, BONE],
+      [23, 20, 6, 20, BONE],
+      [28, 18, 10, 30, BONE],
+      [30, 45, 26, 11, BONE],
+      [48, 17, 9, 32, BONE],
+      [53, 9, 8, 11, BONE],
+      [38, 53, 18, 3, '#aebccb'],
+      [28, 24, 3, 24, '#aebccb'],
+    ]),
+  ),
+  didicamel: picture(
+    64,
+    60,
+    boxes([
+      [28, 14, 22, 8, '#a3a6ac'],
+      [24, 21, 32, 10, '#a3a6ac'],
+      [18, 29, 42, 13, '#93969d'],
+      [16, 22, 9, 18, '#a3a6ac'],
+      [58, 30, 4, 14, '#83868d'],
+      [20, 42, 6, 15, '#83868d'],
+      [29, 42, 6, 15, '#93969d'],
+      [44, 42, 6, 15, '#83868d'],
+      [53, 42, 6, 15, '#93969d'],
+      [2, 4, 32, 17, BONE],
+      [6, 21, 8, 5, BONE],
+      [21, 21, 8, 5, BONE],
+      [6, 9, 9, 7, DARK],
+      [21, 9, 9, 7, DARK],
+      [15, 17, 6, 2, DARK],
+    ]),
+  ),
+  monkeys: picture(
+    76,
+    60,
+    boxes([
+      ...monkey(5, [[2, 21, 14, 8, PAW]]),
+      ...monkey(29, [
+        [-4, 23, 6, 11, PAW],
+        [16, 23, 6, 11, PAW],
+      ]),
+      ...monkey(53, [[3, 29, 12, 7, PAW]]),
+    ]),
+  ),
+  dog: picture(
+    64,
+    60,
+    boxes([
+      [16, 9, 32, 28, '#e08a35'],
+      [9, 13, 10, 21, '#b5631c'],
+      [45, 13, 10, 21, '#b5631c'],
+      [20, 12, 7, 13, '#f3ab5c'],
+      [29, 12, 6, 10, '#e99a45'],
+      [37, 12, 7, 13, '#f3ab5c'],
+      [22, 23, 20, 12, '#fbe3c4'],
+      [28, 22, 8, 6, '#1d2126'],
+      [29, 31, 7, 9, '#ee7f8c'],
+      [18, 36, 28, 10, '#e08a35'],
+      [19, 3, 26, 9, '#7cc4ee'],
+      [22, 1, 20, 4, '#b7e2f8'],
+      [29, -3, 6, 5, '#e9eef2'],
+      [23, 6, 5, 4, '#fff'],
+      [34, 5, 5, 4, '#fff'],
+      [2, 42, 60, 14, '#2f9fe0'],
+      [2, 42, 60, 4, '#7fd0f7'],
+      [8, 49, 6, 4, '#ffd257'],
+      [24, 49, 6, 4, '#ffd257'],
+      [40, 49, 6, 4, '#ffd257'],
+      [54, 49, 4, 4, '#ffd257'],
+    ]),
+  ),
+  koolaid: picture(
+    64,
+    60,
+    boxes([
+      [17, 4, 30, 24, '#c04f96'],
+      [20, 1, 24, 5, '#d468ab'],
+      [22, 11, 8, 9, '#fff'],
+      [34, 11, 8, 9, '#fff'],
+      [26, 14, 4, 5, DARK],
+      [34, 14, 4, 5, DARK],
+      [28, 23, 9, 3, '#6d1f50'],
+      [4, 28, 56, 20, '#f4f6f8'],
+      [1, 25, 62, 6, '#fff'],
+      [4, 42, 56, 6, '#d3dae1'],
+      [8, 48, 6, 7, '#d8a73a'],
+      [50, 48, 6, 7, '#d8a73a'],
+      [6, 20, 6, 18, '#c04f96'],
+      [15, 24, 6, 12, '#a93f82'],
+      [44, 24, 6, 15, '#a93f82'],
+      [53, 18, 6, 17, '#c04f96'],
+      [53, 15, 9, 6, '#c04f96'],
+      [2, 17, 9, 6, '#c04f96'],
+    ]),
+  ),
+  clippy: picture(
+    64,
+    60,
+    boxes([
+      [16, 4, 32, 12, '#e23d30'],
+      [16, 44, 32, 12, '#e23d30'],
+      [4, 16, 13, 28, '#e23d30'],
+      [47, 16, 13, 28, '#e23d30'],
+      [8, 8, 11, 11, '#fff'],
+      [45, 8, 11, 11, '#fff'],
+      [8, 41, 11, 11, '#fff'],
+      [45, 41, 11, 11, '#fff'],
+      [19, 5, 12, 14, '#fff'],
+      [34, 2, 12, 14, '#fff'],
+      [25, 11, 5, 6, DARK],
+      [35, 9, 5, 6, DARK],
+      [26, 48, 12, 3, '#7a1712'],
+    ]),
+  ),
+  moai: picture(
+    64,
+    60,
+    boxes([
+      [8, 22, 48, 36, '#31588f'],
+      [18, 2, 28, 46, '#8d9195'],
+      [18, 2, 28, 6, '#a4a8ab'],
+      [16, 14, 32, 7, '#767a7f'],
+      [20, 21, 9, 4, '#33373b'],
+      [35, 21, 9, 4, '#33373b'],
+      [28, 18, 8, 17, '#a4a8ab'],
+      [24, 39, 16, 3, '#54585c'],
+      [14, 20, 5, 18, '#7d8185'],
+      [45, 20, 5, 18, '#7d8185'],
+      [8, 48, 48, 5, '#d9dde1'],
+      [28, 46, 9, 9, '#e8b437'],
+    ]),
+  ),
+};
+
+const EAGLE = picture(
+  24,
+  20,
+  boxes([
+    [4, 2, 13, 13, '#fff'],
+    [16, 7, 7, 5, '#ffb02e'],
+    [11, 6, 3, 3, '#1b2a44'],
+    [2, 13, 13, 5, '#fff'],
+  ]),
+  'ya-eagle',
+);
+const PLANE = picture(
+  56,
+  26,
+  boxes([
+    [8, 9, 38, 9, '#2f76d8'],
+    [46, 11, 5, 6, '#2f76d8'],
+    [8, 16, 38, 2, '#174a94'],
+    [4, 1, 8, 13, '#f0a21c'],
+    [1, 11, 10, 3, '#f0a21c'],
+    [41, 10, 6, 3, '#d6ecff'],
+    [17, 11, 3, 3, '#d6ecff'],
+    [23, 11, 3, 3, '#d6ecff'],
+    [29, 11, 3, 3, '#d6ecff'],
+    [35, 11, 3, 3, '#d6ecff'],
+    [19, 16, 15, 4, '#f0a21c'],
+    [16, 20, 12, 4, '#f0a21c'],
+  ]),
+  'ya-route-plane',
+);
+/** The dead wear the tag on a grey toe. */
+const TOE = picture(
+  120,
+  74,
+  `${boxes([
+    [35, 0, 50, 26, '#6f757c'],
+    [30, 18, 60, 20, '#7d838a'],
+    [30, 36, 18, 16, '#868c93'],
+    [50, 36, 9, 12, '#7d838a'],
+    [61, 36, 8, 11, '#7d838a'],
+    [71, 36, 8, 9, '#7d838a'],
+    [81, 36, 8, 7, '#7d838a'],
+    [33, 45, 12, 6, '#a4aab0'],
+  ])}<path d="M29 42h20M39 43 60 74" fill="none" stroke="#d8c08a" stroke-width="2.5"/>`,
+  'ya-toe',
+);
+
+/** The same bars for the same name each time. They stand for nothing. */
+function barcode(name: string): string {
+  let seed = 7;
+  for (const c of name) seed = (seed * 31 + (c.codePointAt(0) ?? 0)) % 99_991;
+  const out: Box[] = [];
+  for (let x = 0; x < 116;) {
+    seed = (seed * 137 + 41) % 99_991;
+    const w = 1 + (seed % 4);
+    out.push([x, 0, w, 40, '#20242c']);
+    x += w + 1 + ((seed >> 3) % 3);
+  }
+  return `<svg class="ya-barcode" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">${boxes(out)}</svg>`;
+}
+
+const slot = (name: string, tag = 'div'): string => `<${tag} data-slot="${name}"></${tag}>`;
+
+function licenseHTML(id: LeadId): string {
+  return `<article class="ya-license">
+    <header class="ya-id">
+      <div class="ya-id-band">${EAGLE}<b>YALDAIR</b><span>· PILOT LICENSE</span></div>
+      <div class="ya-id-photo">${PHOTO[id]}</div>
+      <dl>
+        <div class="ya-id-name"><dt>Name</dt><dd>${LEAD_NAME[id]}</dd></div>
+        <div class="ya-id-flies"><dt>Flies:</dt>${slot('flies', 'dd')}</div>
+        <div class="ya-id-can"><dt>Can do</dt><dd><i class="ya-yes">Takeoff</i><i class="ya-yes">Snacks</i><i class="ya-no">Landing</i></dd></div>
+      </dl>
+      <div class="ya-suspended">SUSPENDED</div>
+    </header>
+    <div class="ya-log">
+      <p class="ya-news" data-slot="news"></p>
+      ${slot('state')}${slot('job')}${slot('progress')}${slot('gates')}${slot('tiles')}${slot('stamps')}
+      <details class="ya-more"><summary>More dials</summary>${slot('more')}</details>
+    </div>
+  </article>`;
+}
+
+function passHTML(id: PassId): string {
+  const p = PASSES[id];
+  const port = ([code, place]: readonly [string, string]): string =>
+    `<div><b>${code}</b><small>${place}</small></div>`;
+  return `<article class="ya-pass">
+    <div class="ya-pass-main">
+      <header>${EAGLE}<b>YaldAir</b><span>BOARDING PASS</span></header>
+      <div class="ya-pass-who">${PICTURE[id]}<div><span>Passenger</span><b>${p.name}</b></div></div>
+      <div class="ya-pass-route">${port(p.from)}${PLANE}${port(p.to)}</div>
+      <dl><div><dt>Seat</dt><dd>${p.seat}</dd></div><div><dt>Gate</dt><dd>${p.gate}</dd></div></dl>
+      <p class="ya-news" data-slot="news"></p>
+      <div class="ya-pass-body" data-slot="body"></div>
+      <p class="ya-quip">${p.joke}</p>
+    </div>
+    <aside class="ya-stub" aria-hidden="true"><b>${p.from[0]}</b><i>to</i><b>${p.to[0]}</b><div>${barcode(p.name)}</div><span>${p.name}</span></aside>
+  </article>`;
+}
+
+function tagHTML(id: keyof typeof TAGS): string {
+  const g = TAGS[id];
+  return `<article class="ya-toetag">${TOE}<div class="ya-tag"><i class="ya-hole" aria-hidden="true"></i>
+    <span class="ya-tag-firm">YaldAir luggage</span><b class="ya-tag-code">${g.code}</b>
+    <h3>${g.name}</h3><p><span>Final destination</span>${g.to}</p><p class="ya-tag-joke">${g.joke}</p>${barcode(g.name)}</div></article>`;
+}
+
+/** Makes the card in host. It is hidden until show(). */
+export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
+  const root = document.createElement('section');
+  root.className = 'ya-cardbox';
+  root.setAttribute('role', 'dialog');
+  root.tabIndex = -1;
+  root.hidden = true;
+  root.innerHTML =
+    '<button class="ya-card-x" type="button" aria-label="Close">✕</button><div class="ya-cardbox-in"></div>';
+  host.append(root);
+  const inner = root.querySelector<HTMLElement>('.ya-cardbox-in');
+  const close = root.querySelector<HTMLElement>('.ya-card-x');
+  if (!inner || !close) throw new Error('The card has no frame.');
+
+  let subject: Subject | null = null;
+  let places: { el: HTMLElement; name: string; html: string | null }[] = [];
+  let ctx: HudContext | null = null;
+  let shown: { model: Model | null; second: number; minute: number } | null = null;
+  let box: ReturnType<Card['measure']> = null;
+  let before: Element | null = null;
+
+  // The card's own place, without the turn of its entry. It is read only when the size changes.
+  const read = (): void => {
+    box = root.hidden
+      ? null
+      : {
+          left: root.offsetLeft,
+          top: root.offsetTop,
+          width: root.offsetWidth,
+          height: root.offsetHeight,
+        };
+  };
+  const sizes = new ResizeObserver(read);
+  sizes.observe(root);
+  sizes.observe(host);
+
+  function write(): void {
+    if (!subject) return;
+    const next = {
+      model: ctx?.model ?? null,
+      second: Math.floor((ctx?.view.t ?? 0) / 1000),
+      minute: Math.floor((ctx?.nowMs ?? 0) / 60_000),
+    };
+    if (
+      shown &&
+      shown.model === next.model &&
+      shown.second === next.second &&
+      shown.minute === next.minute
+    ) {
+      return;
+    }
+    shown = next;
+    const parts = cardParts(subject, ctx);
+    for (const p of places) {
+      const html = parts[p.name] ?? '';
+      if (html === p.html) continue;
+      p.html = html;
+      p.el.innerHTML = html;
+    }
+  }
+
+  function hide(): void {
+    if (root.hidden) return;
+    const inside = root.contains(document.activeElement);
+    root.hidden = true;
+    subject = null;
+    box = null;
+    document.removeEventListener('keydown', onKey);
+    if (inside && before instanceof HTMLElement) {
+      // The name tags are off during a visit. They come back with the next frame.
+      const back = before;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (root.hidden && document.activeElement === document.body) {
+            back.focus({ preventScroll: true });
+          }
+        }),
+      );
+    }
+    before = null;
+  }
+  function dismiss(): void {
+    hide();
+    opts.onClose();
+  }
+  function onKey(ev: KeyboardEvent): void {
+    // Another view of the page can be on top, and an open panel takes the key first.
+    if (ev.key !== 'Escape' || ev.defaultPrevented || host.dataset.active === 'false') return;
+    ev.preventDefault();
+    dismiss();
+  }
+  close.addEventListener('click', dismiss);
+
+  return {
+    root,
+    show(next) {
+      if (root.hidden) before = document.activeElement;
+      subject = next;
+      shown = null;
+      root.hidden = false;
+      const kind = isLead(next) ? 'license' : isPass(next) ? 'pass' : 'tag';
+      root.dataset.kind = kind;
+      root.setAttribute(
+        'aria-label',
+        isLead(next)
+          ? `Pilot license of ${LEAD_NAME[next]}`
+          : isPass(next)
+            ? `Boarding pass of ${PASSES[next].name}`
+            : `Luggage tag of ${TAGS[next].name}`,
+      );
+      // New content starts the entry motion again.
+      inner.innerHTML = isLead(next)
+        ? licenseHTML(next)
+        : isPass(next)
+          ? passHTML(next)
+          : tagHTML(next);
+      inner.scrollTop = 0;
+      places = [...inner.querySelectorAll<HTMLElement>('[data-slot]')].map((el) => ({
+        el,
+        name: el.dataset.slot ?? '',
+        html: null,
+      }));
+      write();
+      read();
+      document.addEventListener('keydown', onKey);
+      root.focus({ preventScroll: true });
+    },
+    update(next) {
+      ctx = next;
+      if (!root.hidden) write();
+    },
+    measure: () => box,
+    hide,
+  };
+}

@@ -23,10 +23,65 @@ function filesOf(live: Partial<LiveFile>, day: Partial<DayFile> = {}): Files {
     days: new Map([[D, makeDay(D, { rows: [], events: [], ...day })]]),
     route: null,
     totals: null,
+    hourBefore: new Map(),
   };
 }
 
 describe('stateAt', () => {
+  it('gives the batch that ran at t when the file already tells the next one', () => {
+    const batch = { n: 2, of: 8, done: 1, steps: 60 };
+    const events = [
+      { t: T('11:50'), pc: 'sonnet', kind: 'step_done' },
+      { t: T('11:56'), pc: 'sonnet', kind: 'step_done' },
+      { t: T('11:56'), pc: 'sonnet', kind: 'batch_done' },
+      { t: T('11:59'), pc: 'sonnet', kind: 'step_done' },
+    ] as const;
+    const m = buildModel(
+      filesOf({ pcs: [makePc('sonnet', { batch }), makePc('opus')], events: [...events] }),
+    );
+    expect(stateAt(m, at('12:00')).pcs.sonnet.batch).toMatchObject({ n: 2, done: 1 });
+    expect(stateAt(m, at('11:57')).pcs.sonnet.batch).toMatchObject({ n: 2, done: 0 });
+    expect(stateAt(m, at('11:55')).pcs.sonnet.batch).toMatchObject({ n: 1, done: 59 });
+  });
+
+  it('keeps the last batch when the file still tells it after its end', () => {
+    const batch = { n: 8, of: 8, done: 9, steps: 9 };
+    const events = [
+      { t: T('11:58'), pc: 'sonnet', kind: 'step_done' },
+      { t: T('11:58'), pc: 'sonnet', kind: 'batch_done' },
+    ] as const;
+    const pcs = [makePc('sonnet', { batch }), makePc('opus')];
+    const m = buildModel(filesOf({ pcs, events: [...events] }));
+    expect(stateAt(m, at('11:57')).pcs.sonnet.batch).toMatchObject({ n: 8, done: 8, steps: 9 });
+  });
+
+  it('holds the values of an hour back until 5 minutes after its end', () => {
+    const hour = makePc('sonnet').hour;
+    if (!hour) throw new Error('The sample has no hour.');
+    const files = filesOf({
+      built_at: T('12:06'),
+      pcs: [makePc('sonnet', { hour: { ...hour, from: T('11:00'), memory: 0.9 } }), makePc('opus')],
+    });
+    const memory = (f: Files, hm: string) =>
+      stateAt(buildModel(f), at(hm)).pcs.sonnet.now?.hour?.memory ?? null;
+    expect(memory(files, '12:05')).toBe(0.9);
+    expect(memory(files, '12:03')).toBeNull();
+    // The last hour of a PC that gave no answer for long is not the hour of the heading.
+    const old = filesOf({
+      built_at: T('12:06'),
+      pcs: [makePc('sonnet', { hour: { ...hour, from: T('08:00') } }), makePc('opus')],
+    });
+    expect(memory(old, '12:06')).toBeNull();
+    const before = new Map([['sonnet' as const, { ...hour, from: T('10:00'), memory: 0.2 }]]);
+    expect(memory({ ...files, hourBefore: before }, '12:03')).toBe(0.2);
+  });
+
+  it('gives the state of the live file only near its build', () => {
+    const m = buildModel(filesOf({}));
+    expect(stateAt(m, at('11:56')).pcs.sonnet.now).not.toBeNull();
+    expect(stateAt(m, at('11:40')).pcs.sonnet.now).toBeNull();
+  });
+
   it('takes the row at the play time and not the newest one', () => {
     const m = buildModel(
       filesOf({
@@ -90,7 +145,8 @@ describe('stateAt', () => {
       const { bags, copyFailed } = stateAt(m, at(hm)).pcs.opus;
       return [bags, copyFailed];
     };
-    expect(opus('10:16')).toEqual([1, false]);
+    // No good copy is on record before this time, so nobody knows the number.
+    expect(opus('10:16')).toEqual([null, false]);
     expect(opus('10:18')).toEqual([0, false]);
     expect(opus('11:01')).toEqual([2, false]);
     expect(opus('11:31')).toEqual([3, true]);
@@ -134,10 +190,10 @@ describe('the record', () => {
     ]);
   });
 
-  it('is old news 10 minutes after the last file', () => {
+  it('is old news 6 minutes after the last file', () => {
     const m = buildModel(filesOf({}));
-    expect(staleSince(m, at('12:10'))).toBeNull();
-    expect(staleSince(m, at('12:11'))).toBe(at('12:00'));
+    expect(staleSince(m, at('12:06'))).toBeNull();
+    expect(staleSince(m, at('12:07'))).toBe(at('12:00'));
   });
 });
 

@@ -13,7 +13,7 @@ import { LAYOUTS, type Layout } from './layout';
 import type { Demo } from './types';
 
 type DemoFile = { demo(layout: Layout): Demo };
-const files = import.meta.glob<DemoFile>(['./*.demo.ts', '../cast/*.demo.ts']);
+const files = import.meta.glob<DemoFile>(['./*.demo.ts', '../cast/*.demo.ts', '../hud/*.demo.ts']);
 
 export async function mountCrashGallery(host: HTMLElement): Promise<void> {
   const q = new URLSearchParams(location.search);

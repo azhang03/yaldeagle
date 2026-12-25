@@ -4,7 +4,7 @@
 // Every file must pass the upload check (check.ts) here too. A file that fails is ignored, and
 // the last good one stays. A 204 means that the file is not in the store: the client forgets it
 // at once, so a file that was taken out of the store also leaves the open pages.
-import type { DayFile, LiveFile, RouteFile, TotalsFile } from './contract';
+import type { DayFile, LiveFile, Pc, PcId, RouteFile, TotalsFile } from './contract';
 import { checkYaldairUpload } from './check';
 import { YALDAIR_PREFIX } from './feed-paths';
 
@@ -17,6 +17,8 @@ export interface Files {
   readonly days: ReadonlyMap<string, DayFile>;
   readonly route: RouteFile | null;
   readonly totals: TotalsFile | null;
+  /** The full hour before the one of `live`. The page plays behind, so it still needs it. */
+  readonly hourBefore: ReadonlyMap<PcId, Pc['hour']>;
 }
 
 export interface Feed {
@@ -34,6 +36,8 @@ const POLL_MS = 60_000;
 const DAY_MS = 10 * 60_000;
 const ROUTE_MS = 5 * 60_000;
 const TOTALS_MS = 60 * 60_000;
+/** A request that never ends would stop all later ones. */
+const WAIT_MS = 20_000;
 
 /** A good file, a file that is not in the store, or no usable answer. */
 type Got<T> = { ok: true; file: T | null } | { ok: false };
@@ -55,6 +59,7 @@ export function createFeed(
   let route: RouteFile | null = null;
   let totals: TotalsFile | null = null;
   const days = new Map<string, DayFile>();
+  const hourBefore = new Map<PcId, Pc['hour']>();
   /** The days that the page asked for. The client keeps these fresh. */
   const wanted = new Set<string>();
   /** The time of the last good answer for each path. */
@@ -70,14 +75,18 @@ export function createFeed(
 
   async function get<T>(path: string): Promise<Got<T>> {
     try {
-      const r = await fetchFn(base + path, { cache: 'no-cache' });
+      const r = await fetchFn(base + path, {
+        cache: 'no-cache',
+        signal: AbortSignal.timeout(WAIT_MS),
+      });
       if (r.status !== 200) {
         // Read the body (empty for a 204). Else the browser logs a failed request.
         await r.text();
         return r.status === 204 ? { ok: true, file: null } : { ok: false };
       }
       const data: unknown = await r.json();
-      const good = checkYaldairUpload(YALDAIR_PREFIX + path, data, now());
+      // The store refused a file from the future already. The clock of a visitor can be wrong.
+      const good = checkYaldairUpload(YALDAIR_PREFIX + path, data, Infinity);
       return good.ok ? { ok: true, file: data as T } : { ok: false };
     } catch {
       return { ok: false };
@@ -103,7 +112,7 @@ export function createFeed(
 
   function publish(): void {
     if (!live) return;
-    files = { live, days: new Map(days), route, totals };
+    files = { live, days: new Map(days), route, totals, hourBefore: new Map(hourBefore) };
     status = 'live';
     emit();
   }
@@ -113,6 +122,7 @@ export function createFeed(
     status = next;
     files = live = route = totals = null;
     days.clear();
+    hourBefore.clear();
     asked.clear();
     if (changed) emit();
   }
@@ -135,6 +145,10 @@ export function createFeed(
     if (live && live.days_rev !== next.days_rev) {
       // An old day was replaced: ask again for each day file.
       for (const path of [...asked.keys()]) if (path.startsWith('days/')) asked.delete(path);
+    }
+    for (const old of live?.pcs ?? []) {
+      const pc = next.pcs.find((p) => p.id === old.id);
+      if (old.hour && old.hour.from !== pc?.hour?.from) hourBefore.set(old.id, old.hour);
     }
     live = next;
     const listed = new Set(next.days);
