@@ -16,7 +16,7 @@ import {
   type Side,
   type WebGLRenderer,
 } from 'three';
-import { runBetweenFrames, type Steps } from './steps';
+import { nextFrame, runBetweenFrames, type Steps } from './steps';
 
 /** The side that the shadow map draws for each side of a material (WebGLShadowMap in Three.js). */
 const SHADOW_SIDE: Readonly<Record<Side, Side>> = {
@@ -39,9 +39,11 @@ function shadowOf(look: Material): MeshDepthMaterial {
  */
 function compileShadows(renderer: WebGLRenderer, scene: Scene, camera: Camera): Promise<unknown> {
   const own: [Mesh, Mesh['material']][] = [];
-  // The shadow map is a render target, and that changes the shader.
+  // The shadow map is a render target and has no fog, and both change the shader.
   const target = new WebGLRenderTarget(1, 1);
+  const { fog } = scene;
   try {
+    scene.fog = null;
     scene.traverse((o) => {
       const mesh = o as Mesh;
       const look = mesh.material;
@@ -54,6 +56,7 @@ function compileShadows(renderer: WebGLRenderer, scene: Scene, camera: Camera): 
     renderer.setRenderTarget(target);
     return renderer.compileAsync(scene, camera);
   } finally {
+    scene.fog = fog;
     for (const [mesh, look] of own) mesh.material = look;
     renderer.setRenderTarget(null);
     target.dispose();
@@ -67,13 +70,6 @@ function* readShaders(renderer: WebGLRenderer): Steps<void> {
     yield;
   }
 }
-
-/** A hidden tab has no frames, so there the work just goes on. */
-const nextFrame = (): Promise<unknown> =>
-  new Promise((resolve) => {
-    if (document.hidden) setTimeout(resolve);
-    else requestAnimationFrame(resolve);
-  });
 
 /** How many models draw for the first time in one frame of the page. */
 const MODELS_PER_FRAME = 4;

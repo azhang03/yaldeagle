@@ -5,6 +5,7 @@
 // the documents of the record come from it, and the day runner acts out the trading day.
 import { Box3, Mesh, Object3D, Vector3 } from 'three';
 import { easeInOutCubic, smoothstep } from '../lib/ease';
+import { gap } from '../lib/steps';
 import { createFeed, type Feed } from './data/feed';
 import type { LiveFile } from './data/contract';
 import { prepare, type Scene, type SessionInfo } from './data/model';
@@ -153,12 +154,17 @@ const SKELETON = `<div class="yd-stage"></div><div class="yd-tags"></div>`;
 
 /**
  * Mounts the sky into `host`. The sky starts hidden: setActive(true) shows it and starts its
- * frame loop. opts.onVisitChange runs when a visit starts or ends.
+ * frame loop. opts.onVisitChange runs when a visit starts or ends. opts.first: the page opens with
+ * this view. Without it another view runs, so the sky gets ready in the free time between frames.
  */
-export function mountSky(
+export async function mountSky(
   host: HTMLElement,
-  opts: { onVisitChange(visiting: boolean): void },
-): SkyView {
+  opts: { first: boolean; onVisitChange(visiting: boolean): void },
+): Promise<SkyView> {
+  const rest = async (): Promise<void> => {
+    if (!opts.first) await gap();
+  };
+  await rest();
   host.innerHTML = SKELETON;
   const $ = (sel: string): HTMLElement => {
     const el = host.querySelector<HTMLElement>(sel);
@@ -167,11 +173,14 @@ export function mountSky(
   };
   const stage = createSkyStage<string>($('.yd-stage'));
   const { scene, camera, cam } = stage;
+  await rest();
   const light = createSkyLight(scene);
   const heavens = createHeavens(scene);
   const clouds = createClouds(scene);
+  await rest();
   const set = buildSet();
   scene.add(set.root);
+  await rest();
   const hud = createHud(host);
   const tags = createTags($('.yd-tags'), stage.grab);
   const feed = createFeed(import.meta.env.DEV ? DEV_YALDAWN_FEED_URL : YALDAWN_FEED_URL);
@@ -251,6 +260,7 @@ export function mountSky(
   }
   const themis = addGod('themis', THEMIS_AT, '#3f6e9e', 'the read');
   const tyche = addGod('tyche', TYCHE_AT, '#2f8f8a', 'random books');
+  await rest();
   const eagleFigure = buildFigure('eagle', null);
   eagleFigure.fuse();
   const eagle = addMember(
@@ -566,6 +576,8 @@ export function mountSky(
     }
   }
 
+  // From here on, events read values that come later. So the next pause is after all of them.
+  await rest();
   /** The key of the figure or landmark under the mouse on the canvas, or null. */
   let hoverKey: string | null = null;
   stage.onHover((key) => {
@@ -986,6 +998,7 @@ export function mountSky(
   }).observe(host);
   void document.fonts?.ready.then(() => tags.measure());
 
+  await rest();
   applyRoster();
   stage.setFree(hud.free(false));
   stage.jumpHome();
@@ -994,8 +1007,10 @@ export function mountSky(
     setActive(active) {
       if (active) {
         host.dataset.active = 'true';
+        stage.setRunning(true);
         // A view that mounted hidden has a 1 px canvas until its resize observer runs. Read
-        // the size now, so an arrival at once fits the home view to the real screen.
+        // the size now, so an arrival at once fits the home view to the real screen. A running
+        // stage also draws at once, so no blank frame shows.
         stage.measure();
         hud.measure();
         tags.measure();
@@ -1008,7 +1023,6 @@ export function mountSky(
           lifting(false);
           stage.jumpHome();
         }
-        stage.setRunning(true);
         feed.start();
         day.setActive(true);
         refreshCards();
@@ -1080,5 +1094,7 @@ export function mountSky(
     }
   });
   applyFeed();
+  // Only a head start. Without it, the first picture compiles the shaders and comes later.
+  await stage.warmUp(!opts.first).catch((err: unknown) => console.warn('No warm-up.', err));
   return view;
 }
