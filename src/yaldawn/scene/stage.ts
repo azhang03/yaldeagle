@@ -13,6 +13,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { compileScene } from '../../lib/compile';
 import { easeInOutCubic } from '../../lib/ease';
 import { createPacer } from '../../lib/pace';
 import { renderProfile } from '../../lib/profile';
@@ -90,6 +91,11 @@ export interface SkyStage<T> {
   /** Runs update(dt, t) each frame after the camera moved, then renders. dt is at most 0.05 s. */
   start(update: (dt: number, t: number) => void): void;
   setRunning(running: boolean): void;
+  /**
+   * Gets the first picture ready while the view is hidden and stopped. Call it after start.
+   * `gently`: another view runs, and it must keep its frames.
+   */
+  warmUp(gently: boolean): Promise<void>;
   dispose(): void;
 }
 
@@ -164,6 +170,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
   let width = 1;
   let height = 1;
   const sizeOut = { width, height };
+  /** The frame loop runs. */
+  let running = false;
   /** The outer box of the free part of the screen. Away from home, the view centers on it. */
   let free: Free = { left: 0, top: 0, right: 0, bottom: 0 };
   /** The parts of the free area, as setFree gave them. */
@@ -427,17 +435,28 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
         update(dt, clock);
         renderer.render(scene, camera);
       };
+      running = true;
       renderer.setAnimationLoop(frame);
     },
-    setRunning(running) {
-      if (!running) {
+    setRunning(on) {
+      if (!on) {
+        running = false;
         renderer.setAnimationLoop(null);
         return;
       }
       if (!frame) return;
+      running = true;
       pacer.reset();
       last = performance.now();
       renderer.setAnimationLoop(frame);
+    },
+    warmUp(gently) {
+      const draw = (): void => {
+        pacer.reset();
+        last = performance.now();
+        frame?.(last);
+      };
+      return compileScene(renderer, scene, camera, draw, gently);
     },
     dispose() {
       renderer.setAnimationLoop(null);
@@ -504,7 +523,8 @@ export function createSkyStage<T>(container: HTMLElement): SkyStage<T> {
       cam.target.copy(homeView.target);
     }
     stepCamera(0);
-    renderer.render(scene, camera);
+    // A stopped view is hidden. To draw it here would make the page wait for its shaders.
+    if (running) renderer.render(scene, camera);
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);

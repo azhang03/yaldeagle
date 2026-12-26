@@ -16,12 +16,37 @@ export function runNow<T>(steps: Steps<T>): T {
   }
 }
 
-const gap = (): Promise<void> =>
-  new Promise((resolve) => {
+/** What the builds wait for now. null: they go on. */
+let hold: Promise<unknown> | null = null;
+
+/** The builds wait until `until` ends. A lift uses this, because it needs all frames. */
+export async function holdBuilds(until: Promise<unknown>): Promise<void> {
+  hold = until;
+  try {
+    await until;
+  } finally {
+    if (hold === until) hold = null;
+  }
+}
+
+/** The next free time of the page. */
+export async function gap(): Promise<void> {
+  await hold;
+  await new Promise<void>((resolve) => {
     if ('requestIdleCallback' in globalThis) {
       requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS });
     } else setTimeout(resolve, 16);
   });
+}
+
+/** The next frame of the page. A hidden tab has no frames, so there the work just goes on. */
+export async function nextFrame(): Promise<void> {
+  await hold;
+  await new Promise<void>((resolve) => {
+    if (document.hidden) setTimeout(resolve);
+    else requestAnimationFrame(() => resolve());
+  });
+}
 
 /** Runs the build in the time that the frames of the page leave free. */
 export async function runBetweenFrames<T>(steps: Steps<T>): Promise<T> {

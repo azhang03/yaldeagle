@@ -7,6 +7,7 @@
 // loads with the sky's code and draws itself at each frame of a lift.
 import type { CloudLayer } from './clouds';
 import { startNick } from './room/nick';
+import { holdBuilds } from './lib/steps';
 import {
   FLOORS,
   cloudHeight,
@@ -41,8 +42,8 @@ const TITLE: Readonly<Partial<Record<ViewName, string>>> = { yaldaq: 'YALDAQ', y
 
 /** The longest step of the lift's clock (s). It is the same as in the frame loops of the views. */
 const MAX_STEP_S = 0.05;
-/** After the page loads, the first view gets this time alone (ms). Then the crash gets ready. */
-const CRASH_DELAY_MS = 2000;
+/** After the page loads, the first view gets this time alone (ms). Then the others get ready. */
+const READY_DELAY_MS = 2000;
 
 const loadCrash = () => import('./yaldair/entry');
 const loadSky = () => import('./yaldawn/entry');
@@ -88,15 +89,13 @@ export function startSwitch(): void {
 
   function mount(view: 'yaldaq' | 'yaldawn'): Promise<View> {
     const host = containers[view];
-    const opts = { onVisitChange: onVisitChange(view) };
-    if (view === 'yaldaq') {
-      const first = shown === 'yaldaq';
-      return loadCrash().then((m) => m.mountCrash(host, { ...opts, first, drill }));
-    }
-    return Promise.all([loadSky(), loadClouds()]).then(([m, c]) => {
+    const opts = { first: shown === view, onVisitChange: onVisitChange(view) };
+    if (view === 'yaldaq') return loadCrash().then((m) => m.mountCrash(host, { ...opts, drill }));
+    return Promise.all([loadSky(), loadClouds()]).then(async ([m, c]) => {
+      const mounted = await m.mountSky(host, opts);
       clouds = c.createCloudLayer();
       document.body.append(clouds.canvas);
-      return (sky = m.mountSky(host, opts));
+      return (sky = mounted);
     });
   }
 
@@ -212,7 +211,7 @@ export function startSwitch(): void {
       // shaft. It sinks into the floor during the move and needs no settle.
       if (view === 'yaldawn') sky?.arrive(m.durationS + m.settleS);
       if (from === 'yaldawn') sky?.depart(m.durationS);
-      await lift(from, view, moving);
+      await holdBuilds(lift(from, view, moving));
     }
 
     for (const v of moving) containers[v].style.transform = '';
@@ -242,18 +241,19 @@ export function startSwitch(): void {
   });
 
   // Load the code of the other views in the background after the page loads, so a switch is quick.
-  // The crash also builds its room then, because the room takes longer than its code.
+  // Then the views also build their scenes, because a scene takes longer than its code.
   const preload = (): void => {
     const idle = (): void => {
       // Only a head start: a failure here is not an error. A click loads it again.
-      if (shown !== 'yaldaq') {
-        loadCrash().catch(() => {});
-        setTimeout(() => create('yaldaq').catch(() => {}), CRASH_DELAY_MS);
-      }
+      if (shown !== 'yaldaq') loadCrash().catch(() => {});
       if (shown !== 'yaldawn') {
         loadSky().catch(() => {});
         loadClouds().catch(() => {});
       }
+      setTimeout(async () => {
+        // One after the other, so the view on the screen keeps its frames.
+        for (const view of ['yaldaq', 'yaldawn'] as const) await create(view).catch(() => {});
+      }, READY_DELAY_MS);
     };
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
