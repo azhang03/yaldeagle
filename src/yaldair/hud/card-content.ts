@@ -31,6 +31,8 @@ export interface HudContext {
   nowMs: number;
   /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
   old: number | null;
+  /** Peerless is up for a drill (drill.ts). */
+  drill?: boolean;
 }
 
 export const PC_OF: Readonly<Record<LeadId, PcId>> = { michael: 'sonnet', freddy: 'opus' };
@@ -711,7 +713,11 @@ function callsHTML(ctx: HudContext, calls: readonly PcView[]): string {
   const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
   const quiet = pcs.filter((pc) => pc.state === 'silent' || pc.state === null);
   const names = (list: readonly PcView[]): string => list.map(label).join(' and ');
-  let main = mainHTML('Who needs a person?', 'Nobody', 'All of it runs by itself.');
+  let main = mainHTML(
+    'Who needs a person?',
+    'Nobody',
+    ctx.drill ? 'This is only a drill. He does not know.' : 'All of it runs by itself.',
+  );
   if (calls.length) {
     main = mainHTML('Who needs a person?', names(calls), 'The work stopped. A person has to look.');
   } else if (quiet.length) {
@@ -754,7 +760,7 @@ export function cardParts(subject: Subject, ctx: HudContext | null): Record<stri
     const { pcs, t } = ctx.view;
     const calls = PC_IDS.map((id) => pcs[id]).filter((pc) => needsPerson(pc, t));
     // With old news he sleeps, whatever the last report said.
-    const out = calls.length > 0 && ctx.old === null;
+    const out = ctx.drill || (calls.length > 0 && ctx.old === null);
     return { news, body: callsHTML(ctx, calls), stamp: stampHTML(out) };
   }
   if (!ctx) {

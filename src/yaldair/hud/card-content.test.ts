@@ -181,6 +181,10 @@ describe('the prisoner card', () => {
     // He sleeps when the news is old, also when the last report was a stop.
     if (!stopped) throw new Error('No case.');
     expect(text('peerless', { ...stopped, old: stopped.model.end })).toContain('In custody');
+    // In a drill he is up too, and the card does not say that a PC needs a person.
+    const drill = text('peerless', { ...inState('working'), drill: true });
+    expect(drill).toContain('On the run');
+    expect(drill).toContain('Nobody This is only a drill.');
   });
 });
 

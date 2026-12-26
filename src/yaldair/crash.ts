@@ -18,6 +18,7 @@ import {
   type ViewState,
 } from './data/model';
 import { FAST, createDirector } from './director';
+import { createDrill } from './drill';
 import { createBoardTexture } from './hud/board';
 import { boardPage, type BoardPage } from './hud/board-content';
 import { createBoardPanel } from './hud/board-panel';
@@ -112,8 +113,22 @@ export async function mountCrash(
     onTap: (key) => open(key),
   });
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  /** Peerless is up, because a PC needs a person. */
+  /** Peerless is up, because a PC needs a person or the page shows the drill. */
   let up = false;
+  const drill = createDrill(new URLSearchParams(location.search).has('malediction'), {
+    help(on, still) {
+      world.port.help(on, still || calm.matches);
+      const wakes = on && !up && !still && !calm.matches;
+      up = on;
+      if (!on && visit.shot) visit.leave();
+      // In a fast replay he is down again before the camera is there. A visitor who is with him
+      // already, or who reads the board or the map, stays.
+      if (!wakes || (clock && clock.speed > FAST)) return;
+      if (visit.subject === 'peerless' || panel.isOpen() || map.isOpen()) return;
+      visit.shoot('peerless');
+    },
+    say: (who, text, secs) => tags.say(who, text, secs),
+  });
   const director = createDirector({
     leadState: (...a) => world.port.leadState(...a),
     leadPace: (...a) => world.port.leadPace(...a),
@@ -126,20 +141,10 @@ export async function mountCrash(
     unload: (...a) => world.port.unload(...a),
     cash: (...a) => world.port.cash(...a),
     heat: (...a) => world.port.heat(...a),
-    help(on, still) {
-      world.port.help(on, still || calm.matches);
-      const wakes = on && !up && !still && !calm.matches;
-      up = on;
-      if (!on && visit.shot) visit.leave();
-      // In a fast replay he is down again before the camera is there. A visitor who is with him
-      // already, or who reads the board or the map, stays.
-      if (!wakes || (clock && clock.speed > FAST)) return;
-      if (visit.subject === 'peerless' || panel.isOpen() || map.isOpen()) return;
-      visit.shoot('peerless');
-    },
+    help: (on, still) => drill.help(on, still),
     cool: () => world.port.cool(),
     tag: (who, line, detail, tone) => tags.setLine(who, line, detail, tone),
-    say: (who, text, secs) => tags.say(who, text, secs),
+    say: (who, text, secs) => (who === 'peerless' ? drill.say(text) : tags.say(who, text, secs)),
     clearBubbles: () => tags.clearBubbles(),
   });
 
@@ -161,7 +166,7 @@ export async function mountCrash(
 
   /** What the cards and the board read. null: there is no feed. */
   const context = (): HudContext | null =>
-    model && view ? { view, model, nowMs: wallNow(), old: oldNews() } : null;
+    model && view ? { view, model, nowMs: wallNow(), old: oldNews(), drill: drill.on } : null;
   /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
   const oldNews = (): number | null => (model && clock?.live ? staleSince(model, wallNow()) : null);
 
@@ -234,7 +239,10 @@ export async function mountCrash(
       // shapes go to the graphics card at the stroke, while the picture is one white page.
       void stage.renderer.compileAsync(stage.scene, stage.camera);
       if (view) jump(view);
-      else director.reset();
+      else {
+        director.reset();
+        drill.help(false, true);
+      }
     }
     updateInsets();
     visit.resized();
@@ -340,6 +348,8 @@ export async function mountCrash(
       }
       replay?.update();
     }
+    // The first news sets the scene at once, so the drill waits for it.
+    if (feed.status !== 'connecting') drill.update(dt);
     const now = performance.now();
     if (now - lastState > STATE_EVERY_MS) {
       lastState = now;
@@ -384,6 +394,7 @@ export async function mountCrash(
       } else {
         feed.stop();
         stage.setRunning(false);
+        drill.restart();
         host.dataset.active = 'false';
       }
     },
