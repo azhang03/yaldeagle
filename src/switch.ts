@@ -64,6 +64,8 @@ export function startSwitch(): void {
   };
   const toggle = element('#view-toggle');
   const nickTitle = document.title;
+  /** ?malediction (src/yaldair/drill.ts). A switch of the view drops the options of the address. */
+  const drill = new URLSearchParams(location.search).has('malediction');
   const views: Partial<Record<ViewName, View>> = {};
   const loads: Partial<Record<ViewName, Promise<View>>> = {};
   let sky: SkyView | null = null;
@@ -89,7 +91,7 @@ export function startSwitch(): void {
     const opts = { onVisitChange: onVisitChange(view) };
     if (view === 'yaldaq') {
       const first = shown === 'yaldaq';
-      return loadCrash().then((m) => m.mountCrash(host, { ...opts, first }));
+      return loadCrash().then((m) => m.mountCrash(host, { ...opts, first, drill }));
     }
     return Promise.all([loadSky(), loadClouds()]).then(([m, c]) => {
       clouds = c.createCloudLayer();

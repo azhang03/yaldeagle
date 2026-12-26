@@ -31,8 +31,6 @@ export interface HudContext {
   nowMs: number;
   /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
   old: number | null;
-  /** Peerless is up for a drill (drill.ts). */
-  drill?: boolean;
 }
 
 export const PC_OF: Readonly<Record<LeadId, PcId>> = { michael: 'sonnet', freddy: 'opus' };
@@ -713,11 +711,7 @@ function callsHTML(ctx: HudContext, calls: readonly PcView[]): string {
   const pcs = PC_IDS.map((id) => ctx.view.pcs[id]);
   const quiet = pcs.filter((pc) => pc.state === 'silent' || pc.state === null);
   const names = (list: readonly PcView[]): string => list.map(label).join(' and ');
-  let main = mainHTML(
-    'Who needs a person?',
-    'Nobody',
-    ctx.drill ? 'This is only a drill. He does not know.' : 'All of it runs by itself.',
-  );
+  let main = mainHTML('Who needs a person?', 'Nobody', 'All of it runs by itself.');
   if (calls.length) {
     main = mainHTML('Who needs a person?', names(calls), 'The work stopped. A person has to look.');
   } else if (quiet.length) {
@@ -750,18 +744,31 @@ export const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
 export const nameOf = (s: AliveId): string =>
   isLead(s) ? LEAD_NAME[s] : isPass(s) ? PASSES[s].name : INMATE.name;
 
-/** The parts of a card that change with the time, as HTML by the name of their place. */
-export function cardParts(subject: Subject, ctx: HudContext | null): Record<string, string> {
+/**
+ * The parts of a card that change with the time, as HTML by the name of their place. `drill`:
+ * Peerless is up for a drill (drill.ts).
+ */
+export function cardParts(
+  subject: Subject,
+  ctx: HudContext | null,
+  drill = false,
+): Record<string, string> {
   if (isTag(subject)) return {};
   const news = newsText(ctx);
   if (isPass(subject)) return { news, body: ctx ? PASS_BODY[subject](ctx) : '' };
   if (subject === 'peerless') {
-    if (!ctx) return { news, body: '', stamp: stampHTML(false) };
-    const { pcs, t } = ctx.view;
-    const calls = PC_IDS.map((id) => pcs[id]).filter((pc) => needsPerson(pc, t));
+    const calls = ctx
+      ? PC_IDS.map((id) => ctx.view.pcs[id]).filter((pc) => needsPerson(pc, ctx.view.t))
+      : [];
     // With old news he sleeps, whatever the last report said.
-    const out = ctx.drill || (calls.length > 0 && ctx.old === null);
-    return { news, body: callsHTML(ctx, calls), stamp: stampHTML(out) };
+    const called = calls.length > 0 && ctx?.old === null;
+    const why =
+      drill && !called ? '<p class="ya-drill">This is only a drill. He does not know.</p>' : '';
+    return {
+      news,
+      body: why + (ctx ? callsHTML(ctx, calls) : ''),
+      stamp: stampHTML(drill || called),
+    };
   }
   if (!ctx) {
     return {

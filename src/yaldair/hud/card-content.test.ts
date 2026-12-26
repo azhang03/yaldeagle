@@ -43,8 +43,8 @@ const inState = (state: PcState, pc: Partial<Pc> = {}, events: FeedEvent[] = [])
   });
 };
 /** What a visitor reads on a card. */
-const text = (subject: Subject, ctx: HudContext | null): string =>
-  Object.values(cardParts(subject, ctx))
+const text = (subject: Subject, ctx: HudContext | null, drill = false): string =>
+  Object.values(cardParts(subject, ctx, drill))
     .join(' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ');
@@ -181,10 +181,18 @@ describe('the prisoner card', () => {
     // He sleeps when the news is old, also when the last report was a stop.
     if (!stopped) throw new Error('No case.');
     expect(text('peerless', { ...stopped, old: stopped.model.end })).toContain('In custody');
-    // In a drill he is up too, and the card does not say that a PC needs a person.
-    const drill = text('peerless', { ...inState('working'), drill: true });
-    expect(drill).toContain('On the run');
-    expect(drill).toContain('Nobody This is only a drill.');
+  });
+  it('says in each case that a drill is a drill, but not during a real call', () => {
+    const stopped = CASES.stopped?.() ?? null;
+    if (!stopped) throw new Error('No case.');
+    const old = { ...stopped, old: stopped.model.end };
+    for (const ctx of [inState('working'), CASES.silent?.() ?? null, old, null]) {
+      expect(text('peerless', ctx, true)).toContain('This is only a drill.');
+      expect(text('peerless', ctx, true)).toContain('On the run');
+      expect(text('peerless', ctx)).not.toContain('drill');
+    }
+    expect(text('peerless', stopped, true)).not.toContain('drill');
+    expect(text('peerless', stopped, true)).toContain('On the run');
   });
 });
 

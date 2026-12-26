@@ -26,8 +26,8 @@ export type { HudContext, Subject } from './card-content';
 export interface Card {
   readonly root: HTMLElement;
   show(subject: Subject): void;
-  /** Writes the values at the play time. null: there is no feed yet. */
-  update(ctx: HudContext | null): void;
+  /** Writes the values at the play time. null: there is no feed yet. `drill`: see drill.ts. */
+  update(ctx: HudContext | null, drill?: boolean): void;
   /** The place of the open card in the host, in px. null: no card is open. */
   measure(): { left: number; top: number; width: number; height: number } | null;
   hide(): void;
@@ -549,7 +549,14 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
   let subject: Subject | null = null;
   let places: { el: HTMLElement; name: string; html: string | null }[] = [];
   let ctx: HudContext | null = null;
-  let shown: { model: Model | null; second: number; minute: number; old: boolean } | null = null;
+  let drill = false;
+  let shown: {
+    model: Model | null;
+    second: number;
+    minute: number;
+    old: boolean;
+    drill: boolean;
+  } | null = null;
   let box: ReturnType<Card['measure']> = null;
   let before: Element | null = null;
 
@@ -575,18 +582,20 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
       second: Math.floor((ctx?.view.t ?? 0) / 1000),
       minute: Math.floor((ctx?.nowMs ?? 0) / 60_000),
       old: ctx?.old != null,
+      drill,
     };
     if (
       shown &&
       shown.model === next.model &&
       shown.second === next.second &&
       shown.minute === next.minute &&
-      shown.old === next.old
+      shown.old === next.old &&
+      shown.drill === next.drill
     ) {
       return;
     }
     shown = next;
-    const parts = cardParts(subject, ctx);
+    const parts = cardParts(subject, ctx, drill);
     for (const p of places) {
       const html = parts[p.name] ?? '';
       if (html === p.html) continue;
@@ -656,8 +665,9 @@ export function createCard(host: HTMLElement, opts: { onClose(): void }): Card {
       document.addEventListener('keydown', onKey);
       root.focus({ preventScroll: true });
     },
-    update(next) {
+    update(next, isDrill = false) {
       ctx = next;
+      drill = isDrill;
       if (!root.hidden) write();
     },
     measure: () => box,

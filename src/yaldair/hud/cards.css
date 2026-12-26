@@ -984,6 +984,12 @@
       }
     }
   }
+  .ya-drill {
+    margin: 0 0 6px;
+    color: var(--i-red);
+    font-size: 13px;
+    font-weight: 700;
+  }
   .ya-inmate-stamp {
     position: absolute;
     right: -2px;

@@ -67,11 +67,12 @@ function clockOptions(): { t: number | null; speed: number | null; paused: boole
 /**
  * Mounts the view into `host`. It starts hidden: setActive(true) shows it and starts the feed. The
  * room is large, so it gets ready in small steps while another view runs. `first`: the page opens
- * with this view, so no other view runs and the room gets ready as fast as it can.
+ * with this view, so no other view runs and the room gets ready as fast as it can. `drill`: see
+ * drill.ts.
  */
 export async function mountCrash(
   host: HTMLElement,
-  opts: { first: boolean; onVisitChange(visiting: boolean): void },
+  opts: { first: boolean; drill: boolean; onVisitChange(visiting: boolean): void },
 ): Promise<Crash> {
   host.classList.add('ya-ui');
   host.innerHTML = SKELETON;
@@ -115,7 +116,7 @@ export async function mountCrash(
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   /** Peerless is up, because a PC needs a person or the page shows the drill. */
   let up = false;
-  const drill = createDrill(new URLSearchParams(location.search).has('malediction'), {
+  const drill = createDrill(opts.drill, {
     help(on, still) {
       world.port.help(on, still || calm.matches);
       const wakes = on && !up && !still && !calm.matches;
@@ -166,7 +167,7 @@ export async function mountCrash(
 
   /** What the cards and the board read. null: there is no feed. */
   const context = (): HudContext | null =>
-    model && view ? { view, model, nowMs: wallNow(), old: oldNews(), drill: drill.on } : null;
+    model && view ? { view, model, nowMs: wallNow(), old: oldNews() } : null;
   /** The time of the last news when the live page is old. null: the news is fresh, or a replay. */
   const oldNews = (): number | null => (model && clock?.live ? staleSince(model, wallNow()) : null);
 
@@ -174,7 +175,7 @@ export async function mountCrash(
     stage,
     place: (s) => world.place(s),
     show(s) {
-      card.update(context());
+      card.update(context(), drill.on);
       card.show(s);
       world.showDead(isTag(s));
     },
@@ -309,7 +310,7 @@ export async function mountCrash(
     const ctx = context();
     const old = oldNews();
     page = boardPage(ctx, performance.now() / 1000, old);
-    if (visit.subject) card.update(ctx);
+    if (visit.subject) card.update(ctx, drill.on);
     if (panel.isOpen()) panel.update(ctx);
     if (!model || !clock || !view) {
       const kind = feed.status === 'live' ? 'connecting' : feed.status;
@@ -348,8 +349,10 @@ export async function mountCrash(
       }
       replay?.update();
     }
-    // The first news sets the scene at once, so the drill waits for it.
-    if (feed.status !== 'connecting') drill.update(dt);
+    // The first news sets the scene at once, so the drill waits for it. The board and the large map
+    // hide the words that say that it is a drill, so it does not start behind them.
+    const covered = panel.isOpen() || map.isOpen();
+    if (feed.status !== 'connecting' && (drill.on || !covered)) drill.update(dt);
     const now = performance.now();
     if (now - lastState > STATE_EVERY_MS) {
       lastState = now;
