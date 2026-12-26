@@ -3,6 +3,7 @@
 //   &aura=centipede|spider|bee&s=<seconds>  holds the cycle at this second of the show
 //   &up=1                                   he is awake, at the end state
 import { Group, Mesh, MeshLambertMaterial, PlaneGeometry } from 'three';
+import { runNow } from '../../lib/steps';
 import type { Layout } from '../scene/layout';
 import type { Demo } from '../scene/types';
 import { buildPeerless } from './peerless';
@@ -14,8 +15,10 @@ export function demo(layout: Layout): Demo {
   const second = Number(q.get('s'));
   let shift = 0;
   const wall = (): number => Date.now() / 1000;
-  const model = buildPeerless(
-    held ? () => startOf(held) + (Number.isFinite(second) ? second : 0) : () => wall() + shift,
+  const model = runNow(
+    buildPeerless(
+      held ? () => startOf(held) + (Number.isFinite(second) ? second : 0) : () => wall() + shift,
+    ),
   );
   const [u, v, turn = 0] = layout.still.peerless;
   model.root.position.set(u, 0, v);

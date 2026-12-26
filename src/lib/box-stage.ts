@@ -18,6 +18,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { AZ, EL, at, clamp, clamp01, deg, lerpAngle } from './box-kit';
+import { compileScene } from './compile';
 import { createPacer } from './pace';
 import { renderProfile } from './profile';
 
@@ -89,6 +90,11 @@ export interface BoxStage {
   start(update: (dt: number, t: number) => void): void;
   /** false stops the frame loop. true starts it again (no effect before start). */
   setRunning(running: boolean): void;
+  /**
+   * Gets the first picture ready while the view is hidden and stopped. The shaders compile next to
+   * the page, and then one frame draws out of sight. Call it after start.
+   */
+  warmUp(): Promise<void>;
 }
 
 interface Flight {
@@ -157,6 +163,8 @@ export function createBoxStage(
   const cam: CameraState = { target: new Vector3(), az: AZ, el: EL, fov: 10, h: 4 };
   let width = 1;
   let height = 1;
+  /** The frame loop runs. */
+  let running = false;
   let room: Required<Rect> = { ...opts.rect, top: opts.rect.top ?? 1.6 };
   let pads: Insets = { top: 0, right: 0, bottom: 0, left: 0, ...opts.insets };
 
@@ -279,7 +287,8 @@ export function createBoxStage(
     renderer.setSize(width, height);
     clampView();
     updateCamera(0);
-    renderer.render(scene, camera);
+    // A stopped view is hidden. To draw it here would make the page wait for its shaders.
+    if (running) renderer.render(scene, camera);
   }
   new ResizeObserver(resize).observe(container);
 
@@ -448,18 +457,27 @@ export function createBoxStage(
         updateCamera(dt);
         renderer.render(scene, camera);
       };
+      running = true;
       renderer.setAnimationLoop(frame);
     },
-    setRunning(running) {
-      if (!running) {
+    setRunning(on) {
+      if (!on) {
+        running = false;
         renderer.setAnimationLoop(null);
         return;
       }
       if (!frame) return;
+      running = true;
       pacer.reset();
       // The first step after a pause starts from now, not from the time of the pause.
       last = performance.now();
       renderer.setAnimationLoop(frame);
     },
+    warmUp: () =>
+      compileScene(renderer, scene, camera, () => {
+        pacer.reset();
+        last = performance.now();
+        frame?.(last);
+      }),
   };
 }

@@ -39,6 +39,11 @@ const LABEL: Readonly<Record<ViewName, string>> = {
 };
 const TITLE: Readonly<Partial<Record<ViewName, string>>> = { yaldaq: 'YALDAQ', yaldawn: 'YALDAWN' };
 
+/** The longest step of the lift's clock (s). It is the same as in the frame loops of the views. */
+const MAX_STEP_S = 0.05;
+/** After the page loads, the first view gets this time alone (ms). Then the crash gets ready. */
+const CRASH_DELAY_MS = 2000;
+
 const loadCrash = () => import('./yaldair/entry');
 const loadSky = () => import('./yaldawn/entry');
 const loadClouds = () => import('./clouds');
@@ -130,10 +135,12 @@ export function startSwitch(): void {
   function lift(from: ViewName, to: ViewName, moving: readonly ViewName[]): Promise<void> {
     const m = motionFor(from, to);
     return new Promise((resolve) => {
-      let t0: number | null = null;
+      let last: number | null = null;
+      let s = 0;
       const frame = (now: number): void => {
-        t0 ??= now;
-        const s = (now - t0) / 1000;
+        // After a late frame the move goes on from its place. It does not skip a part of the way.
+        if (last !== null) s += Math.min((now - last) / 1000, MAX_STEP_S);
+        last = now;
         place(moving, shaftFrame(s / m.durationS, from, to, innerHeight));
         if (s >= m.durationS + m.settleS) resolve();
         else requestAnimationFrame(frame);
@@ -230,10 +237,14 @@ export function startSwitch(): void {
   });
 
   // Load the code of the other views in the background after the page loads, so a switch is quick.
+  // The crash also builds its room then, because the room takes longer than its code.
   const preload = (): void => {
     const idle = (): void => {
-      // Only a cache warm-up: a failure here is not an error. A click loads it again.
-      if (shown !== 'yaldaq') loadCrash().catch(() => {});
+      // Only a head start: a failure here is not an error. A click loads it again.
+      if (shown !== 'yaldaq') {
+        loadCrash().catch(() => {});
+        setTimeout(() => create('yaldaq').catch(() => {}), CRASH_DELAY_MS);
+      }
       if (shown !== 'yaldawn') {
         loadSky().catch(() => {});
         loadClouds().catch(() => {});

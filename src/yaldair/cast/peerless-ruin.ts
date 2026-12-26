@@ -32,6 +32,7 @@ import {
 } from 'three';
 import { EL, type Vec3, clamp, clamp01, deg, ease, smooth, texture } from '../../lib/box-kit';
 import { createRandom, type Random } from '../../lib/rng';
+import type { Steps } from '../../lib/steps';
 import type { FloorPoint, Layout } from '../scene/layout';
 import { sheet } from '../scene/wreck-kit';
 import { engineSpot } from '../scene/wreck-room';
@@ -1659,10 +1660,11 @@ function slash(origin: FloorPoint): { root: Group; play(s: number): void } {
  * Builds the ruin of a room. All of `live` must stand at its place, because the build reads it.
  * The numbers have a fixed seed, so the ruin is the same on each load.
  */
-export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
+export function* buildRuin({ layout: L, live, origin }: RuinContext): Steps<Ruin> {
   // With these numbers most of the name on the plane stays clear of the cut and the pieces.
   const random = createRandom(L.name === 'wide' ? 47 : 141);
   const survey = surveyOf(L, live);
+  yield;
   const B = L.bounds;
 
   /** The shape of the ground: low piles where things stood, and small bumps in the open. */
@@ -1690,6 +1692,7 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
       d.fromBufferAttribute(P, i + 2),
       (cell, y) => (base[cell] = y),
     );
+  yield;
   const high = base.slice();
   const heap = heapOf(origin, random);
   const yard: Yard = {
@@ -1704,9 +1707,11 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
   };
   layFloor(yard);
   layWalls(yard);
+  yield;
   layHull(yard);
   layDesks(yard);
   layChunks(yard);
+  yield;
   // The paper and the plants lie on top of the pieces.
   heap.each((x, y, z) =>
     raster(grid, x, y, z, (cell, h) => (high[cell] = Math.max(high[cell] ?? 0, h))),
@@ -1714,12 +1719,14 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
   layPaper(yard);
   layScar(yard);
   const beds = bedsOf(yard);
+  yield;
 
   // The meshes.
   const root = new Group();
   const body = new Group();
   const ground = new Mesh(land, new MeshLambertMaterial({ vertexColors: true, map: strokes() }));
   const { solid, outlines } = heap.build();
+  yield;
   const pieces = new Mesh(
     solid,
     new MeshLambertMaterial({ vertexColors: true, map: prints(L.plane.tail), side: DoubleSide }),
@@ -1732,7 +1739,9 @@ export function buildRuin({ layout: L, live, origin }: RuinContext): Ruin {
   );
   ground.receiveShadow = pieces.receiveShadow = grass.receiveShadow = true;
   for (const mesh of [ground, pieces, lines, grass]) mesh.frustumCulled = false;
+  yield;
   const garden = buildGarden(beds);
+  yield;
   body.add(ground, pieces, lines, grass, garden.root);
   body.visible = false;
   const stroke = slash(origin);
