@@ -65,11 +65,12 @@ function clockOptions(): { t: number | null; speed: number | null; paused: boole
 
 /**
  * Mounts the view into `host`. It starts hidden: setActive(true) shows it and starts the feed. The
- * room is large, so it gets ready in small steps while another view runs.
+ * room is large, so it gets ready in small steps while another view runs. `first`: the page opens
+ * with this view, so no other view runs and the room gets ready as fast as it can.
  */
 export async function mountCrash(
   host: HTMLElement,
-  opts: { onVisitChange(visiting: boolean): void },
+  opts: { first: boolean; onVisitChange(visiting: boolean): void },
 ): Promise<Crash> {
   host.classList.add('ya-ui');
   host.innerHTML = SKELETON;
@@ -97,7 +98,8 @@ export async function mountCrash(
   stage.ground.visible = false;
 
   const hooks = { onPickup: (who: 'michael' | 'freddy', n: number) => director.pickedUp(who, n) };
-  let world: World = await runBetweenFrames(buildWorld(stage, layoutName, hooks));
+  const steps = buildWorld(stage, layoutName, hooks);
+  let world: World = opts.first ? runNow(steps) : await runBetweenFrames(steps);
   stage.setRect(world.layout.rect);
 
   const tags = createTags<LivingName>(part('ya-names'), {
@@ -368,7 +370,8 @@ export async function mountCrash(
       info: () => ({ ...stage.renderer.info.render }),
     });
   }
-  await stage.warmUp();
+  // Only a head start. Without it, the first picture compiles the shaders and comes later.
+  await stage.warmUp(!opts.first).catch((err: unknown) => console.warn('No warm-up.', err));
 
   return {
     setActive(active) {

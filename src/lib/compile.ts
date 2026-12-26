@@ -39,24 +39,24 @@ function shadowOf(look: Material): MeshDepthMaterial {
  */
 function compileShadows(renderer: WebGLRenderer, scene: Scene, camera: Camera): Promise<unknown> {
   const own: [Mesh, Mesh['material']][] = [];
-  scene.traverse((o) => {
-    const mesh = o as Mesh;
-    const look = mesh.material;
-    if (!look) return;
-    own.push([mesh, look]);
-    mesh.material = mesh.castShadow
-      ? (mesh.customDepthMaterial ?? [look].flat().map(shadowOf))
-      : [];
-  });
   // The shadow map is a render target, and that changes the shader.
   const target = new WebGLRenderTarget(1, 1);
-  renderer.setRenderTarget(target);
   try {
+    scene.traverse((o) => {
+      const mesh = o as Mesh;
+      const look = mesh.material;
+      if (!look) return;
+      own.push([mesh, look]);
+      mesh.material = mesh.castShadow
+        ? (mesh.customDepthMaterial ?? [look].flat().map(shadowOf))
+        : [];
+    });
+    renderer.setRenderTarget(target);
     return renderer.compileAsync(scene, camera);
   } finally {
+    for (const [mesh, look] of own) mesh.material = look;
     renderer.setRenderTarget(null);
     target.dispose();
-    for (const [mesh, look] of own) mesh.material = look;
   }
 }
 
@@ -68,7 +68,12 @@ function* readShaders(renderer: WebGLRenderer): Steps<void> {
   }
 }
 
-const nextFrame = (): Promise<unknown> => new Promise(requestAnimationFrame);
+/** A hidden tab has no frames, so there the work just goes on. */
+const nextFrame = (): Promise<unknown> =>
+  new Promise((resolve) => {
+    if (document.hidden) setTimeout(resolve);
+    else requestAnimationFrame(resolve);
+  });
 
 /** How many models draw for the first time in one frame of the page. */
 const MODELS_PER_FRAME = 4;
@@ -86,17 +91,24 @@ async function drawInParts(renderer: WebGLRenderer, scene: Scene, camera: Camera
     await nextFrame();
     for (const [o] of own) o.layers.mask = 0;
     for (const [o, mask] of own.slice(i, i + MODELS_PER_FRAME)) o.layers.mask = mask;
-    renderer.render(scene, camera);
-    for (const [o, mask] of own) o.layers.mask = mask;
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      for (const [o, mask] of own) o.layers.mask = mask;
+    }
   }
 }
 
-/** After this, `draw` makes the first picture with no wait for a shader. */
+/**
+ * Compiles the shaders and then calls `draw` for the first picture. `gently`: another view runs, so
+ * the first draws take more frames and do not hold it up.
+ */
 export async function compileScene(
   renderer: WebGLRenderer,
   scene: Scene,
   camera: Camera,
   draw: () => void,
+  gently: boolean,
 ): Promise<void> {
   await Promise.all([
     renderer.compileAsync(scene, camera),
@@ -104,6 +116,6 @@ export async function compileScene(
     nextFrame().then(() => compileShadows(renderer, scene, camera)),
   ]);
   await runBetweenFrames(readShaders(renderer));
-  await drawInParts(renderer, scene, camera);
+  if (gently) await drawInParts(renderer, scene, camera);
   draw();
 }

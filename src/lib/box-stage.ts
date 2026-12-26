@@ -92,9 +92,10 @@ export interface BoxStage {
   setRunning(running: boolean): void;
   /**
    * Gets the first picture ready while the view is hidden and stopped. The shaders compile next to
-   * the page, and then one frame draws out of sight. Call it after start.
+   * the page, and then one frame draws out of sight. Call it after start. `gently`: another view
+   * runs, and it must keep its frames.
    */
-  warmUp(): Promise<void>;
+  warmUp(gently: boolean): Promise<void>;
 }
 
 interface Flight {
@@ -473,11 +474,13 @@ export function createBoxStage(
       last = performance.now();
       renderer.setAnimationLoop(frame);
     },
-    warmUp: () =>
-      compileScene(renderer, scene, camera, () => {
+    warmUp(gently) {
+      const draw = (): void => {
         pacer.reset();
         last = performance.now();
         frame?.(last);
-      }),
+      };
+      return compileScene(renderer, scene, camera, draw, gently);
+    },
   };
 }

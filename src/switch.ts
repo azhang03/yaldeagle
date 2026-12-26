@@ -87,7 +87,10 @@ export function startSwitch(): void {
   function mount(view: 'yaldaq' | 'yaldawn'): Promise<View> {
     const host = containers[view];
     const opts = { onVisitChange: onVisitChange(view) };
-    if (view === 'yaldaq') return loadCrash().then((m) => m.mountCrash(host, opts));
+    if (view === 'yaldaq') {
+      const first = shown === 'yaldaq';
+      return loadCrash().then((m) => m.mountCrash(host, { ...opts, first }));
+    }
     return Promise.all([loadSky(), loadClouds()]).then(([m, c]) => {
       clouds = c.createCloudLayer();
       document.body.append(clouds.canvas);
