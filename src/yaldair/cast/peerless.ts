@@ -7,6 +7,7 @@
 import { MathUtils, Mesh, MeshBasicMaterial, type Object3D } from 'three';
 import { clamp01, smooth, unitBox } from '../../lib/box-kit';
 import { createRandom } from '../../lib/rng';
+import type { Steps } from '../../lib/steps';
 import type { Model } from '../scene/types';
 import { buildBee } from './peerless-bee';
 import { buildCentipede, buildTendrils } from './peerless-centipede';
@@ -62,11 +63,13 @@ export interface Peerless extends Model {
  * now: the clock of the idle cycle, in seconds. The wall clock gives each visitor the same aura at
  * the same moment, and a visitor who comes in can find any aura in the middle of its show.
  */
-export function buildPeerless(now: () => number = () => Date.now() / 1000): Peerless {
+export function* buildPeerless(now: () => number = () => Date.now() / 1000): Steps<Peerless> {
   const figure = buildFigure();
+  yield;
   const root = figure.root;
   // The model is still at the origin with no turn, so this measures in model space.
   const ground = (measured ??= groundOf(figure.seat));
+  yield;
   const context: AuraContext = {
     ground,
     marks: figure.marks,
@@ -79,8 +82,10 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
     spider: buildSpider(context),
     bee: buildBee(context),
   };
+  yield;
   const tendrils = buildTendrils(context);
   const swarm = buildSwarm(context);
+  yield;
 
   // The garden on his own rubble. The garden of the room keeps clear of it.
   const random = createRandom(31);
@@ -93,6 +98,7 @@ export function buildPeerless(now: () => number = () => Date.now() / 1000): Peer
     beds.push({ p: [x, ground.height(x, z), z], r: 0.2 + random() * 0.1, at: random() * 0.5 });
   }
   const garden = buildGarden(beds);
+  yield;
 
   // A tap finds him by a box that nobody sees. It grows with him when he floats. The energy, the
   // butterflies, and the flowers reach far from him and take no tap.

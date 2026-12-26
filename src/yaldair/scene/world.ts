@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { AZ } from '../../lib/box-kit';
 import type { BoxStage } from '../../lib/box-stage';
+import type { Steps } from '../../lib/steps';
 import { buildDead } from '../cast/dead';
 import { buildDragon } from '../cast/dragon';
 import { buildCamel } from '../cast/camel';
@@ -86,27 +87,33 @@ const SPAN_UP = { wide: 7, tall: 5 } as const;
 /** The sky while the room is flat: the paper of the ground, so no edge of the ground shows. */
 const PAPER_SKY = new Color('#ece8e4');
 
-export function buildWorld(
+export function* buildWorld(
   stage: BoxStage,
   name: 'wide' | 'tall',
   hooks: { onPickup(who: LeadName, n: number): void },
-): World {
+): Steps<World> {
   const layout = LAYOUTS[name];
   const root = new Group();
   root.rotation.y = AZ;
   const wreck = buildWreck(layout);
+  yield;
   const dead = buildDead(layout);
+  yield;
   wreck.windshield.add(dead.bodies.pricer);
   root.add(wreck.root, dead.root);
   lightWreck(stage, layout);
   const night = stage.scene.background;
 
   const michael = buildMichael();
+  yield;
   const freddy = buildFreddy();
+  yield;
   const jensen = buildJensen();
+  yield;
   const beast = buildBeast();
   const monkeys = buildMonkeys();
-  const peerless = buildPeerless();
+  yield;
+  const peerless = yield* buildPeerless();
   const moai = buildMoai();
   const still: Record<StillName, Model> = {
     michael,
@@ -125,6 +132,7 @@ export function buildWorld(
   }
 
   const dragon = buildDragon(layout);
+  yield;
   const camel = buildCamel(layout);
   camel.onPickup = hooks.onPickup;
   root.add(dragon.root, camel.root);
@@ -135,9 +143,10 @@ export function buildWorld(
       if (o instanceof InstancedMesh) o.boundingSphere = new Sphere(new Vector3(), 40);
     });
   }
+  yield;
   // The ruin reads the room to make the rubble, so all of it must stand at its place now.
   const [peerlessU, peerlessV] = layout.still.peerless;
-  const ruin = buildRuin({
+  const ruin = yield* buildRuin({
     layout,
     live: root.children.filter((part) => part !== peerless.root),
     origin: [peerlessU, peerlessV],
@@ -145,9 +154,6 @@ export function buildWorld(
   root.add(ruin.root);
   stage.scene.add(root);
   root.updateMatrixWorld(true);
-  // The shaders of the hidden parts compile now, so the first wake does not wait for them. The
-  // shapes go to the graphics card at the stroke, while the picture is one white page.
-  void stage.renderer.compileAsync(stage.scene, stage.camera);
 
   const leads = { michael, freddy };
   /** With no cash left, a lead with no work looks at the bare floor beside him. */

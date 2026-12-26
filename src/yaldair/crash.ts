@@ -5,6 +5,7 @@
 // replay. With no news the page says so, and nothing in the room pretends to work.
 import { createBoxStage } from '../lib/box-stage';
 import { createClock, type Clock } from '../lib/clock';
+import { runBetweenFrames, runNow } from '../lib/steps';
 import { createFeed } from './data/feed';
 import { DEV_YALDAIR_FEED_URL, YALDAIR_FEED_URL } from './data/feed-paths';
 import {
@@ -62,11 +63,15 @@ function clockOptions(): { t: number | null; speed: number | null; paused: boole
   };
 }
 
-/** Mounts the view into `host`. It starts hidden: setActive(true) shows it and starts the feed. */
-export function mountCrash(
+/**
+ * Mounts the view into `host`. It starts hidden: setActive(true) shows it and starts the feed. The
+ * room is large, so it gets ready in small steps while another view runs. `first`: the page opens
+ * with this view, so no other view runs and the room gets ready as fast as it can.
+ */
+export async function mountCrash(
   host: HTMLElement,
-  opts: { onVisitChange(visiting: boolean): void },
-): Crash {
+  opts: { first: boolean; onVisitChange(visiting: boolean): void },
+): Promise<Crash> {
   host.classList.add('ya-ui');
   host.innerHTML = SKELETON;
   const part = (name: string): HTMLElement => {
@@ -93,7 +98,8 @@ export function mountCrash(
   stage.ground.visible = false;
 
   const hooks = { onPickup: (who: 'michael' | 'freddy', n: number) => director.pickedUp(who, n) };
-  let world: World = buildWorld(stage, layoutName, hooks);
+  const steps = buildWorld(stage, layoutName, hooks);
+  let world: World = opts.first ? runNow(steps) : await runBetweenFrames(steps);
   stage.setRect(world.layout.rect);
 
   const tags = createTags<LivingName>(part('ya-names'), {
@@ -219,11 +225,14 @@ export function mountCrash(
     if (want !== layoutName) {
       layoutName = want;
       world.dispose();
-      world = buildWorld(stage, layoutName, hooks);
+      world = runNow(buildWorld(stage, layoutName, hooks));
       stage.setRect(world.layout.rect);
       stage.resetView();
       world.showDead(visit.subject !== null && isTag(visit.subject));
       hangBoard();
+      // The shaders of the hidden parts compile now, so the first wake does not wait for them. The
+      // shapes go to the graphics card at the stroke, while the picture is one white page.
+      void stage.renderer.compileAsync(stage.scene, stage.camera);
       if (view) jump(view);
       else director.reset();
     }
@@ -361,6 +370,8 @@ export function mountCrash(
       info: () => ({ ...stage.renderer.info.render }),
     });
   }
+  // Only a head start. Without it, the first picture compiles the shaders and comes later.
+  await stage.warmUp(!opts.first).catch((err: unknown) => console.warn('No warm-up.', err));
 
   return {
     setActive(active) {
