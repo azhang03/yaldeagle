@@ -744,18 +744,31 @@ export const isTag = (s: Subject): s is DeadName => Object.hasOwn(TAGS, s);
 export const nameOf = (s: AliveId): string =>
   isLead(s) ? LEAD_NAME[s] : isPass(s) ? PASSES[s].name : INMATE.name;
 
-/** The parts of a card that change with the time, as HTML by the name of their place. */
-export function cardParts(subject: Subject, ctx: HudContext | null): Record<string, string> {
+/**
+ * The parts of a card that change with the time, as HTML by the name of their place. `drill`:
+ * Peerless is up for a drill (drill.ts).
+ */
+export function cardParts(
+  subject: Subject,
+  ctx: HudContext | null,
+  drill = false,
+): Record<string, string> {
   if (isTag(subject)) return {};
   const news = newsText(ctx);
   if (isPass(subject)) return { news, body: ctx ? PASS_BODY[subject](ctx) : '' };
   if (subject === 'peerless') {
-    if (!ctx) return { news, body: '', stamp: stampHTML(false) };
-    const { pcs, t } = ctx.view;
-    const calls = PC_IDS.map((id) => pcs[id]).filter((pc) => needsPerson(pc, t));
+    const calls = ctx
+      ? PC_IDS.map((id) => ctx.view.pcs[id]).filter((pc) => needsPerson(pc, ctx.view.t))
+      : [];
     // With old news he sleeps, whatever the last report said.
-    const out = calls.length > 0 && ctx.old === null;
-    return { news, body: callsHTML(ctx, calls), stamp: stampHTML(out) };
+    const called = calls.length > 0 && ctx?.old === null;
+    const why =
+      drill && !called ? '<p class="ya-drill">This is only a drill. He does not know.</p>' : '';
+    return {
+      news,
+      body: why + (ctx ? callsHTML(ctx, calls) : ''),
+      stamp: stampHTML(drill || called),
+    };
   }
   if (!ctx) {
     return {

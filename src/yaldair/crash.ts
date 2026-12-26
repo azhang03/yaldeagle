@@ -18,6 +18,7 @@ import {
   type ViewState,
 } from './data/model';
 import { FAST, createDirector } from './director';
+import { createDrill } from './drill';
 import { createBoardTexture } from './hud/board';
 import { boardPage, type BoardPage } from './hud/board-content';
 import { createBoardPanel } from './hud/board-panel';
@@ -66,11 +67,12 @@ function clockOptions(): { t: number | null; speed: number | null; paused: boole
 /**
  * Mounts the view into `host`. It starts hidden: setActive(true) shows it and starts the feed. The
  * room is large, so it gets ready in small steps while another view runs. `first`: the page opens
- * with this view, so no other view runs and the room gets ready as fast as it can.
+ * with this view, so no other view runs and the room gets ready as fast as it can. `drill`: see
+ * drill.ts.
  */
 export async function mountCrash(
   host: HTMLElement,
-  opts: { first: boolean; onVisitChange(visiting: boolean): void },
+  opts: { first: boolean; drill: boolean; onVisitChange(visiting: boolean): void },
 ): Promise<Crash> {
   host.classList.add('ya-ui');
   host.innerHTML = SKELETON;
@@ -112,8 +114,22 @@ export async function mountCrash(
     onTap: (key) => open(key),
   });
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  /** Peerless is up, because a PC needs a person. */
+  /** Peerless is up, because a PC needs a person or the page shows the drill. */
   let up = false;
+  const drill = createDrill(opts.drill, {
+    help(on, still) {
+      world.port.help(on, still || calm.matches);
+      const wakes = on && !up && !still && !calm.matches;
+      up = on;
+      if (!on && visit.shot) visit.leave();
+      // In a fast replay he is down again before the camera is there. A visitor who is with him
+      // already, or who reads the board or the map, stays.
+      if (!wakes || (clock && clock.speed > FAST)) return;
+      if (visit.subject === 'peerless' || panel.isOpen() || map.isOpen()) return;
+      visit.shoot('peerless');
+    },
+    say: (who, text, secs) => tags.say(who, text, secs),
+  });
   const director = createDirector({
     leadState: (...a) => world.port.leadState(...a),
     leadPace: (...a) => world.port.leadPace(...a),
@@ -126,20 +142,10 @@ export async function mountCrash(
     unload: (...a) => world.port.unload(...a),
     cash: (...a) => world.port.cash(...a),
     heat: (...a) => world.port.heat(...a),
-    help(on, still) {
-      world.port.help(on, still || calm.matches);
-      const wakes = on && !up && !still && !calm.matches;
-      up = on;
-      if (!on && visit.shot) visit.leave();
-      // In a fast replay he is down again before the camera is there. A visitor who is with him
-      // already, or who reads the board or the map, stays.
-      if (!wakes || (clock && clock.speed > FAST)) return;
-      if (visit.subject === 'peerless' || panel.isOpen() || map.isOpen()) return;
-      visit.shoot('peerless');
-    },
+    help: (on, still) => drill.help(on, still),
     cool: () => world.port.cool(),
     tag: (who, line, detail, tone) => tags.setLine(who, line, detail, tone),
-    say: (who, text, secs) => tags.say(who, text, secs),
+    say: (who, text, secs) => (who === 'peerless' ? drill.say(text) : tags.say(who, text, secs)),
     clearBubbles: () => tags.clearBubbles(),
   });
 
@@ -169,7 +175,7 @@ export async function mountCrash(
     stage,
     place: (s) => world.place(s),
     show(s) {
-      card.update(context());
+      card.update(context(), drill.on);
       card.show(s);
       world.showDead(isTag(s));
     },
@@ -234,7 +240,10 @@ export async function mountCrash(
       // shapes go to the graphics card at the stroke, while the picture is one white page.
       void stage.renderer.compileAsync(stage.scene, stage.camera);
       if (view) jump(view);
-      else director.reset();
+      else {
+        director.reset();
+        drill.help(false, true);
+      }
     }
     updateInsets();
     visit.resized();
@@ -301,7 +310,7 @@ export async function mountCrash(
     const ctx = context();
     const old = oldNews();
     page = boardPage(ctx, performance.now() / 1000, old);
-    if (visit.subject) card.update(ctx);
+    if (visit.subject) card.update(ctx, drill.on);
     if (panel.isOpen()) panel.update(ctx);
     if (!model || !clock || !view) {
       const kind = feed.status === 'live' ? 'connecting' : feed.status;
@@ -340,6 +349,10 @@ export async function mountCrash(
       }
       replay?.update();
     }
+    // The first news sets the scene at once, so the drill waits for it. The board and the large map
+    // hide the words that say that it is a drill, so it does not start behind them.
+    const covered = panel.isOpen() || map.isOpen();
+    if (feed.status !== 'connecting' && (drill.on || !covered)) drill.update(dt);
     const now = performance.now();
     if (now - lastState > STATE_EVERY_MS) {
       lastState = now;
@@ -384,6 +397,7 @@ export async function mountCrash(
       } else {
         feed.stop();
         stage.setRunning(false);
+        drill.restart();
         host.dataset.active = 'false';
       }
     },
