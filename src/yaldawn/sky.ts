@@ -1007,8 +1007,10 @@ export async function mountSky(
     setActive(active) {
       if (active) {
         host.dataset.active = 'true';
+        stage.setRunning(true);
         // A view that mounted hidden has a 1 px canvas until its resize observer runs. Read
-        // the size now, so an arrival at once fits the home view to the real screen.
+        // the size now, so an arrival at once fits the home view to the real screen. A running
+        // stage also draws at once, so no blank frame shows.
         stage.measure();
         hud.measure();
         tags.measure();
@@ -1021,7 +1023,6 @@ export async function mountSky(
           lifting(false);
           stage.jumpHome();
         }
-        stage.setRunning(true);
         feed.start();
         day.setActive(true);
         refreshCards();

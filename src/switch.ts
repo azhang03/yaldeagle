@@ -273,8 +273,9 @@ export function startSwitch(): void {
     document.title = TITLE[first] ?? nickTitle;
     create(first).then(
       (view) => {
-        // A click on another view can come before the code loads. Then this view stays off.
-        if (shown === first && !lifting) view.setActive(true);
+        // A click on another view can come before this one is ready. This view shows until the lift
+        // to the other one ends.
+        if (shown === first) view.setActive(true);
       },
       (err: unknown) => {
         console.warn(`The ${LABEL[first]} view did not load.`, err);

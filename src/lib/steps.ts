@@ -31,21 +31,26 @@ export async function holdBuilds(until: Promise<unknown>): Promise<void> {
 
 /** The next free time of the page. */
 export async function gap(): Promise<void> {
-  await hold;
-  await new Promise<void>((resolve) => {
-    if ('requestIdleCallback' in globalThis) {
-      requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS });
-    } else setTimeout(resolve, 16);
-  });
+  // A lift can start during the wait, so look again after it.
+  do {
+    await hold;
+    await new Promise<void>((resolve) => {
+      if ('requestIdleCallback' in globalThis) {
+        requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS });
+      } else setTimeout(resolve, 16);
+    });
+  } while (hold);
 }
 
 /** The next frame of the page. A hidden tab has no frames, so there the work just goes on. */
 export async function nextFrame(): Promise<void> {
-  await hold;
-  await new Promise<void>((resolve) => {
-    if (document.hidden) setTimeout(resolve);
-    else requestAnimationFrame(() => resolve());
-  });
+  do {
+    await hold;
+    await new Promise<void>((resolve) => {
+      if (document.hidden) setTimeout(resolve);
+      else requestAnimationFrame(() => resolve());
+    });
+  } while (hold);
 }
 
 /** Runs the build in the time that the frames of the page leave free. */
