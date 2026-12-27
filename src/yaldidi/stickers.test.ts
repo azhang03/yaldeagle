@@ -4,7 +4,7 @@ import { knownSticker, sticker } from './stickers';
 
 describe('sticker', () => {
   it('gives each known sticker its own drawing', () => {
-    const ids = ['star', 'heart', 'feather', 'hard-hat', 'bagel'];
+    const ids = ['star', 'heart', 'feather', 'hard-hat', 'bagel', 'cake'];
     const svgs = new Set(ids.map((id) => sticker(id).svg));
     expect(svgs.size).toBe(ids.length);
     expect(svgs.has(sticker('unknown').svg)).toBe(false);

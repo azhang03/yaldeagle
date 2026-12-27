@@ -73,6 +73,26 @@ const STICKERS: Readonly<Record<string, Sticker>> = {
       </g>
     </g>`,
   },
+  cake: {
+    name: 'Birthday cake sticker',
+    draw: `<g stroke-linejoin="round" stroke-linecap="round">
+      <path fill="white" stroke="white" stroke-width="3.5" d="M16 1.9 17.8 4.6V11h-3.6V4.6ZM19 12l2-3.4 2.2-1.2.2 4.6ZM6.8 13.2a9.2 3.3 0 0 1 18.4 0v9H6.8ZM2.4 22.7a13.6 5.4 0 0 1 27.2 0c0 3.7-5 6-13.6 6s-13.6-2.3-13.6-6Z"/>
+      <path fill="#c3d7dc" stroke="#51606a" stroke-width=".75" d="M2.4 22.7a13.6 5.4 0 0 1 27.2 0c0 3.7-5 6-13.6 6s-13.6-2.3-13.6-6Z"/>
+      <ellipse cx="16" cy="22.5" rx="13.55" ry="5.2" fill="white" stroke="#51606a" stroke-width=".7"/>
+      <ellipse cx="16" cy="22.8" rx="11" ry="3.7" fill="#d5e2e4"/>
+      <path fill="#eba94f" stroke="#7d4520" stroke-width=".8" d="M7.1 13.4v8.3a8.9 3.1 0 0 0 17.8 0v-8.3Z"/>
+      <path fill="none" stroke="#fff3d6" stroke-width="1.1" d="M7.8 20.3a8.3 2.9 0 0 0 16.4 0"/>
+      <path fill="#fffdf6" stroke="#7d5a4a" stroke-width=".75" d="M6.8 13.2a9.2 3.3 0 0 1 18.4 0v2.5c0 1.6-2.2 1.7-2.4.3-.2-.7-1-.6-1.1.1v1.6c-.1 1.6-2.5 1.7-2.7.1-.1-.9-1.4-.9-1.6-.1-.3 1.3-2.4 1.3-2.6 0-.2-.9-1.4-.9-1.6 0v1c-.2 1.5-2.4 1.3-2.5-.2v-2.1c-.2-.9-1.2-1-1.5-.4-.4 1.1-2.4.9-2.4-.7Z"/>
+      <path fill="none" stroke="#dccfc8" stroke-width=".8" d="M8 13.8c1.4 1.7 4.4 2.3 8 2.3s6.6-.6 8-2.3"/>
+      <path fill="#4fb0dc" stroke="#235a78" stroke-width=".7" d="M14.6 6.6h2.8v6.6q-1.4.7-2.8 0Z"/>
+      <path fill="none" stroke="#e9f8ff" stroke-width=".95" d="m15.1 9 1.8-1.1m-1.8 3.4 1.8-1.1m-1.8 3.2 1.8-1.1"/>
+      <path fill="#ffab1f" stroke="#c9560c" stroke-width=".65" d="M16 1.7c2 2 2.2 4.4 0 4.7-2.2-.3-2-2.7 0-4.7Z"/>
+      <path fill="#fff2a8" d="M16 3.7c.9 1 .9 2 0 2.1-.9-.1-.9-1.1 0-2.1Z"/>
+      <path fill="none" stroke="#4c7a35" stroke-width=".85" d="M21 10.4q.2-2.2 2-3"/>
+      <circle cx="21" cy="12.1" r="2.1" fill="#e0273a" stroke="#84121f" stroke-width=".7"/>
+      <path fill="none" stroke="#ffc2c6" stroke-width=".7" d="M19.9 11.7q.2-.7.9-.8"/>
+    </g>`,
+  },
 };
 
 /** The plain sticker for an ID that the site does not know: a round kraft dot. */
